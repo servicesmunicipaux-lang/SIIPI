@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # v0.15.86 — la position d'un engin (PATCH /trucks/:id/position).
-# Constat E6 de docs/specs_metier/SPEC_F_releve_terrain.md (02/11/2026).
+# Constat E6 de docs/specs_metier/SPEC_F_releve_terrain_v1_2026-11-02.md.
 #
 # La route doublait la RLS de `vehicules` d'un contrôle à elle, sur le
 # rattachement PRINCIPAL du compte (`users.commune_id`). La RLS rendait déjà

@@ -1,455 +1,455 @@
-# SIIPI — Jalon F : le relevé de terrain
-## L'application de collecte de l'agent, synchronisée à SIIPI
+# SIIPI — Jalon F : application de collecte de terrain, feuille de route
 
-**FNCT · 2 novembre 2026 · ouvert par Nacer le 28/10/2026 · statut : spécification v1, quatre décisions signées le 02/11/2026 (§ 2), amendée le même jour (§ 8 : lots F1c à F1f), rien n'est codé**
+Version du 12 novembre 2026 · Karim Larguech (FNCT)
 
-L'analyse fonctionnelle de l'existant (niveaux 1 et 2, registre des licences) est dans
-`sources/terrain/ANALYSE_EXISTANT.md`. Ce document s'appuie dessus et sur une lecture du dépôt
-à la v0.15.85 ; chaque constat porte son renvoi `fichier:ligne`.
+> Copie de référence pour le développement dans Claude Code. Toute décision nouvelle est reportée ici.
 
----
+## Objet et décisions prises
 
-## 0. Le but
+Le jalon F livre une application mobile de collecte de terrain reliée à SIIPI, découpée en dix sous-jalons, de F0 (cadrage) à F8 (éditeur complet de formulaires). Ce document en fixe l'architecture, les sous-jalons, leurs livrables et leurs critères de sortie. Il sert de base à `docs/specs_metier/SPEC_F_releve_terrain.md`.
 
-Aujourd'hui, la donnée de terrain suit un chemin fait à la main. L'agent relève avec une
-application tierce (GPS Waypoints, My Track, Geo Tracker), le fichier est exporté, puis
-l'administrateur de la commune l'importe dans SIIPI. Ce chemin marche : c'est celui des données
-de Dar Chaâbane et de Djerba. Il laisse trois fragilités, toutes constatées :
+La feuille de route SIIPI demandait quatre décisions avant toute spécification. Avec celles prises depuis, cinq sont arrêtées et deux restent à prendre en F0.
 
-1. **le vocabulaire est libre** : SIIPI tient un dictionnaire et des motifs pour deviner un type
-   à partir d'étiquettes tapées (`backend/src/services/kml.ts:262-345`) ;
-2. **l'heure est piégée** : les fichiers Waypoints écrivent l'heure locale suivie de `Z`
-   (`kml.ts:27-36`, `kml.ts:381-384`) ;
-3. **le relevé n'arrive pas** si personne n'exporte le fichier.
+| Décision                   | État                    | Contenu                                                                                                                                                                                                                                                                           |
+|----------------------------|-------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Forme de l'application     | Prise                   | Application mobile native. Une trace GPS écran éteint n'est pas fiable dans un navigateur, ce qui écarte la PWA. Flutter, prévu au cahier des charges, est le choix par défaut. Android seulement.                                                                                |
+| Formulaire                 | Prise                   | Le formulaire est un XLSForm conçu dans Kobo ou dans l'éditeur de SIIPI, stocké dans SIIPI, puis téléchargé par l'application. Les données vont dans SIIPI, jamais sur le serveur Kobo.                                                                                           |
+| Hors-ligne                 | Prise dans son principe | Collecte complète sans connexion, envoi différé. Les règles détaillées sont fixées en F0 et construites en F3.                                                                                                                                                                    |
+| Rôle « agent de terrain »  | À prendre en F0         | Le cahier des charges avait supprimé ce rôle. L'application en a besoin : un compte, rattaché à une commune, limité à la collecte.                                                                                                                                                |
+| Premier périmètre          | À confirmer en F0       | Proposition : le relevé d'un circuit de collecte (engin, équipe, trajet découpé par type, points).                                                                                                                                                                                |
+| Développement              | Prise                   | Le développement est assuré par Claude. Karim Larguech passe les commandes, en concertation avec Nacer.                                                                                                                                                                           |
+| Conception des formulaires | Prise                   | Le super administrateur conçoit des formulaires pour toutes les communes ; chaque commune conçoit ses propres formulaires. Un formulaire conçu par une commune peut être amélioré par le super administrateur et partagé comme formulaire type, accessible à toutes les communes. |
 
-Le jalon F donne à l'agent un outil qui saisit dans la nomenclature de SIIPI, écrit lui-même son
-heure, garde la saisie sans réseau et l'envoie à la reprise. **La donnée arrive avec sa
-provenance, `releve_terrain`, jamais confondue avec un import de fichier.**
+SIIPI aura sa propre application web de conception de formulaires, comme Kobo, ODK ou Survey123, en deux temps. Un éditeur simple arrive tôt, en F1b, pour les formulaires courants ; l'éditeur complet vient en F8, après l'essai terrain. Les deux produisent le même format que le XLSForm téléversé, et Kobo reste utilisable en parallèle.
 
-### Les lignes rouges (`SPEC_v0.16.md`) tiennent ici aussi
+Les besoins exprimés qui dépassent ce que fait Kobo sont au cœur du jalon :
 
-- **Pas de GPS individuel**, ni sur un balayeur ni sur aucun agent. Une trace appartient à un
-  véhicule et à un circuit, jamais à une personne nommée.
-- Pas de notation de l'agent, pas d'agrégat par auteur de relevé.
-- Aucun nom d'agent saisi, chargé ou envoyé par l'application.
-- Les règles d'or de `CLAUDE.md` s'appliquent sans exception : un relevé en attente n'est compté
-  nulle part (1.1) ; le cloisonnement vit dans la base (1.2) ; l'heure est celle de Tunis (1.3) ;
-  rien ne s'efface (1.4) ; un conflit se montre, il ne se réconcilie pas en silence (1.5).
+- la carte affichée pendant la collecte ;
 
----
+- le trajet enregistré automatiquement à intervalle choisi, découpable en tronçons, avec des données par tronçon ;
 
-## 1. Ce que l'étude a trouvé dans le dépôt
+- la vitesse et la précision enregistrées à chaque point, comme dans OsmAnd ;
 
-### 1.1 Des défauts déjà présents, à corriger quel que soit le choix
+- les notes, sons, vidéos et images pris à tout moment, sans être liés à une question ;
 
-| # | Constat | Portée | Renvoi |
+- les listes préremplies depuis SIIPI, avec saisie manuelle possible sur le terrain.
+
+## Architecture
+
+L'application ne parle qu'à l'API de SIIPI, et une collecte n'entre dans les tables métier qu'après validation par la commune.
+
+```mermaid
+flowchart LR
+  K["Kobo<br/>Édition du XLSForm"] --> API
+  subgraph S["Serveur SIIPI"]
+    API["API terrain<br/>Formulaires, listes, envois"] --> ZD["Zone de dépôt<br/>Données brutes reçues"]
+    ZD -- après validation --> TM["Tables métier<br/>Circuits et points validés"]
+  end
+  subgraph M["Application mobile"]
+    ST["Saisie et trace<br/>Formulaire, GPS"] --> BL["Base locale<br/>Tout, hors ligne"] --> FE["File d'envoi<br/>Dès le réseau"]
+  end
+  API -- téléchargement --> ST
+  FE -- envoi --> API
+```
+
+architecture de la collecte · Kobo, serveur SIIPI, application mobile
+
+Le formulaire descend de Kobo vers SIIPI puis vers le téléphone ; les relevés remontent du téléphone vers la zone de dépôt, puis vers les tables métier.
+
+### Liaison avec SIIPI
+
+L'application utilise l'API existante de SIIPI : REST, jeton JWT, cloisonnement par commune. Un groupe de routes « terrain » s'y ajoute. L'application n'accède jamais à la base de données, et Kobo ne reçoit aucune donnée collectée.
+
+### Une seule base, trois lieux de stockage
+
+Les collectes sont enregistrées dans la base PostgreSQL/PostGIS de SIIPI, dans des tables séparées, et non dans une base intermédiaire. Une seconde base obligerait à synchroniser deux bases et à dupliquer les droits d'accès, sans rien protéger de plus.
+
+| Lieu                              | Ce qu'il contient                                                                                                         | Qui y écrit                                |
+|-----------------------------------|---------------------------------------------------------------------------------------------------------------------------|--------------------------------------------|
+| Base locale du téléphone (SQLite) | Formulaires et listes téléchargés ; collectes en cours et en attente d'envoi                                              | L'application                              |
+| Zone de dépôt, dans la base SIIPI | Les collectes telles qu'elles arrivent : réponses, points GPS avec vitesse et précision, tronçons, points relevés, médias | L'API terrain                              |
+| Tables métier, dans la base SIIPI | Circuits, itinéraires, arrêts, registre des engins et du personnel                                                        | Le service d'intégration, après validation |
+
+La zone de dépôt garde la donnée brute intacte. Un relevé raté ou incomplet ne peut donc pas abîmer un circuit existant, et une intégration peut être refaite.
+
+### Synchronisation
+
+La synchronisation a deux sens, de nature différente.
+
+- **Descendante, de SIIPI vers le téléphone.** Formulaires et listes sont en lecture seule sur le téléphone. Chacun porte un numéro de version ; l'application ne retélécharge que ce qui a changé.
+
+- **Montante, du téléphone vers SIIPI.** Chaque collecte reçoit sur le téléphone un identifiant unique et attend dans une file d'envoi. Si l'envoi est coupé puis rejoué, SIIPI reconnaît l'identifiant et ne crée pas de doublon.
+
+- **Médias.** Ils partent après les données, par morceaux, avec reprise après coupure.
+
+- **Conflits.** Il n'y en a presque pas : le terrain ajoute des relevés et ne modifie pas les données de SIIPI. Un engin ou un agent absent des listes arrive comme élément « proposé ».
+
+- **Repères.** Chaque collecte garde la version du formulaire utilisée, et toutes les heures sont enregistrées en UTC.
+
+## Le formulaire XLSForm
+
+Le formulaire est un XLSForm standard : l'application en lit un sous-ensemble arrêté en F0, et trois besoins sont traités en dehors de XLSForm.
+
+### Sous-ensemble proposé
+
+- **Types de questions :** text, `integer`, `datetime`, note, `calculate`, `select_one`, `select_multiple`, `select_one_from_file`, image, audio, `geopoint`, `geotrace`.
+
+- **Structure :** groupes, groupes imbriqués, groupes répétés.
+
+- **Colonnes :** required, relevant, constraint et son message, `calculation`, `choice_filter`, default, parameters, traductions français et arabe.
+
+- **Fonctions :** selected, if, concat, `coalesce`, sum, regex, position, once, now, `pulldata`, `jr:choice-name`.
+
+### Ce que XLSForm ne couvre pas
+
+1.  **Le trajet découpé.** `geotrace` donne une seule ligne. Le besoin est un trajet continu, coupé en tronçons, chacun avec son type de collecte, et la vitesse à chaque point.
+
+2.  **Les objets libres.** Dans XLSForm, une photo ou un son est toujours la réponse à une question.
+
+3.  **Les listes vivantes.** `select_one_from_file` lit un fichier CSV joint au formulaire, figé au moment du téléversement.
+
+Ces trois besoins sont traités par l'application et par des conventions de nommage, fixées en F0. Le formulaire reste un XLSForm valide, que Kobo ouvre et modifie sans erreur.
+
+## Vue d'ensemble des sous-jalons
+
+Dix sous-jalons se suivent en deux couloirs : le serveur et le portail SIIPI d'un côté, l'application mobile de l'autre. F1 et F2 avancent en parallèle, puis l'application se construit de F3 à F5.
+
+```mermaid
+flowchart LR
+  F0["F0 Cadrage"] --> F1["F1 XLSForm"]
+  F0 --> F2["F2 API, dépôt"]
+  F1 --> F1b["F1b Éditeur simple"] --> F8["F8 Éditeur complet"]
+  F1 --> F3["F3 Socle mobile"]
+  F2 --> F3 --> F4["F4 Trace GPS"] --> F5["F5 Objets libres"] --> F7["F7 Essai terrain"]
+  F4 --> F6["F6 Validation"] --> F7 --> F8
+```
+
+enchaînement des sous-jalons · F0 à F8, deux couloirs
+
+Une flèche signifie « doit être terminé avant ». F4 est mis en avant parce que l'enregistrement de la trace écran éteint est la partie la plus incertaine, et que la validation (F6) comme l'essai terrain (F7) en dépendent.
+
+| Sous-jalon                        | Ce qu'il livre                                                                                   | Dépend de                  |
+|-----------------------------------|--------------------------------------------------------------------------------------------------|----------------------------|
+| F0 — Cadrage                      | La spécification écrite, le rôle d'agent de terrain, les conventions du formulaire               | Rien                       |
+| F1 — Formulaires dans SIIPI       | Téléversement, contrôle, versions et affectation des XLSForm ; bibliothèque de formulaires types | F0                         |
+| F1b — Éditeur simple              | Une application web dans SIIPI pour concevoir les formulaires courants                           | F1                         |
+| F2 — API terrain et zone de dépôt | Les routes de l'application et les tables où arrivent les collectes                              | F0                         |
+| F3 — Socle mobile                 | Connexion, formulaire hors ligne, base locale, file d'envoi                                      | F1, F2                     |
+| F4 — Trace et carte               | Trajet automatique, carte en direct, découpage en tronçons, vitesse et précision                 | F3                         |
+| F5 — Objets libres                | Notes, sons, vidéos et images pris à tout moment                                                 | F3, de préférence après F4 |
+| F6 — Validation dans SIIPI        | Écran de contrôle, rattachement des objets libres, intégration dans les circuits, exports        | F2, F4                     |
+| F7 — Essai terrain                | Une commune, de vrais agents, de vrais circuits                                                  | F3 à F6                    |
+| F8 — Éditeur complet              | La logique avancée dans l'éditeur, pour ne plus dépendre de Kobo                                 | F1b, après F7              |
+
+Aucune durée n'est indiquée : elle sera estimée en F0, le développement étant assuré par Claude sous le pilotage de Karim Larguech.
+
+## Méthode de travail
+
+Le jalon F se déroule dans Claude Code, sur le dépôt GitHub de SIIPI, un sous-jalon à la fois, et aucun code n'est écrit avant validation des étapes. Ce document est versé au dépôt sous `docs/specs_metier/SPEC_F_releve_terrain.md` ; cette copie fait foi pendant le développement.
+
+1.  **Présentation.** Au début de chaque sous-jalon, Claude présente les étapes à réaliser : ce qui sera créé ou modifié, dans quel ordre, et comment ce sera vérifié.
+
+2.  **Validation.** Karim Larguech valide, corrige ou refuse, en concertation avec Nacer.
+
+3.  **Codage.** Claude code sur une branche propre au sous-jalon, avec sa campagne de tests.
+
+4.  **Vérification.** Les tests du sous-jalon et les campagnes existantes passent, et le critère de sortie est contrôlé. Pour F3 à F5, la version est aussi essayée sur téléphone.
+
+5.  **Fusion.** La branche est fusionnée sur GitHub.
+
+6.  **Mise à jour.** L'état du sous-jalon est reporté dans ce document et dans la feuille de route SIIPI, puis Claude présente le sous-jalon suivant.
+
+## État des sous-jalons
+
+Tenu à jour par Claude Code à la fin de chaque sous-jalon (étape 6 de la méthode de travail).
+
+| Sous-jalon | État | Branche | Date de fusion |
 |---|---|---|---|
-| **E1** | Le service worker sert **toute** requête `GET` de même origine depuis le cache, en premier. Depuis que l'API est sous `/api` sur l'origine du site, cela vaut pour les réponses de l'API : une fois lue, une réponse est resservie indéfiniment ; elle est rangée sous son adresse seule, sans le jeton, donc lisible par le compte suivant sur un appareil partagé ; un 401 ou un 500 est rangé comme une réponse valable ; le `no-store` des impressions est contourné. | **Toute instance construite pour la production** (le service worker n'est enregistré qu'en production : `web/src/main.tsx:13-17`). Invisible sur la pile d'essai, qui tourne en développement. Touchera R1 dès la première connexion. | `web/public/sw.js:80-94`, `web/src/lib/api.ts:14`, `backend/exploitation/frontal/Caddyfile:62-64` |
-| **E2** | La version du service worker est figée (`siipi-v1`) et la page est servie depuis le cache : une nouvelle version du front **ne s'installe jamais** chez un utilisateur déjà venu. | Toute mise à jour après l'installation. | `sw.js:16`, `sw.js:80-94` |
-| **E3** | L'import d'un fichier avec `remplacer` (le défaut) supprime logiquement **tous** les points du circuit, quelle que soit leur source, et impute la suppression par `req.user!.sub` (contraire à `CLAUDE.md` § 5). | Le jour où relevé et import coexistent, un import efface les relevés. | `backend/src/routes/pointsCollecte.routes.ts:429`, `:557-563` |
-| **E4** | Une trace importée (`gps_observe`) **remplace** l'itinéraire prévu (`kmz_prevu`) dans `circuits.trace`, sans date ni engin ; les heures des points de trace sont jetées. | La « voie de transition » (trace par application tierce) détruit l'itinéraire de référence au premier import. | `pointsCollecte.routes.ts:602-619`, `kml.ts:473-478` |
-| **E5** | Tout KML qui porte `<Track` est classé « trace » et ses marqueurs sont jetés ; tout KML qui porte des points horodatés est lu en « heure locale suivie de Z », quel que soit son producteur. Un KML OpenTracks (heure avec décalage, marqueurs) serait mal lu deux fois. | Toute application autre que celles de Dar Chaâbane et Djerba. | `kml.ts:468-494`, `kml.ts:381-384`, `kml.ts:559` |
-| **E6** | `PATCH /trucks/:id/position` contrôle le rattachement **principal** (`req.user!.communeId`) et non `app.mes_communes()`, et répond 403 au lieu de 404. *Rectifié le 02/11/2026 :* un prestataire ne pouvait pas déplacer n'importe quel engin, la RLS de `vehicules` l'en empêchait déjà ; le contrôle de la route ne refusait que des comptes légitimes. | **Corrigé en v0.15.86** (campagne `position-engins`), avec les bornes du corps et la position retirée du journal d'audit (migration 094). | `backend/src/routes/trucks.routes.ts` |
-
-E1 et E2 sont le préalable **F0** (§ 5) : ils touchent l'espace citoyen et le portail en production
-avant même la première ligne du jalon F.
-
-### 1.2 Ce qui manque pour un relevé hors ligne
-
-- **Aucune écriture rejouable.** Aucune clé d'idempotence nulle part (`backend/src`,
-  `backend/migrations`). `POST /circuits/:id/points` rejoué sans `ordre` crée un second point
-  (`pointsCollecte.routes.ts:255-257`).
-- **Deux écritures où le dernier gagne en silence** : le constat du jour
-  (`circuits.routes.ts:317-323`, contrainte `029_voyages_par_jour.sql:50-53`) et la déclaration
-  de passage (`passages.routes.ts:70`). Un envoi de 14 h remplacerait le constat de 10 h.
-- **L'heure ne porte pas de date.** `points_collecte.heure_observee` est un `TIME`
-  (`028_module2_circuits_points_collecte.sql:117`) ; plusieurs routes posent
-  `COALESCE($x::date, CURRENT_DATE)` (`circuits.routes.ts:316`) : un envoi rejoué le lendemain
-  serait daté du jour du rejeu. Une chaîne `…+01:00` convertie en `::time` perd son décalage.
-- **La saisie manuelle ne garde ni la précision ni l'heure observée** : elle écrit
-  `heure_estimee` et `source='saisie'` (`pointsCollecte.routes.ts:215-275`).
-- **Le type a une valeur par défaut** (`porte_a_porte`) dans le schéma
-  (`pointsCollecte.routes.ts:229`) et en base (`028:106`) ; à l'import, un point sans aucune
-  étiquette devient aussi `porte_a_porte`, une étiquette inconnue `autre` (`kml.ts:344`).
-- **Une photo de point n'a nulle part où aller** : aucune colonne de photo dans `points_collecte`,
-  aucun usage de fichier pour un relevé (`083_logos_communes.sql:31-34`), et la même photo
-  envoyée deux fois fait deux fichiers (`041`, empreinte non unique).
-- **`releve_terrain` n'existe pas** : `points_collecte.source` n'admet que `import_kml`, `saisie`,
-  `suggestion_citoyen` (`042_points_suggeres.sql:91-93`). `traces_engins.provenance` n'admet que
-  `gps_fournisseur` et la table n'a pas de circuit (`085_connecteur_gps.sql:127-143`).
-- **Le jeton dure 8 h** et ne se renouvelle pas (`backend/src/config.ts:33`) ; au premier 401, le
-  client referme la session (`web/src/lib/api.ts:48-58`). Un compte désactivé reste utilisable
-  jusqu'à l'expiration de son jeton (`is_active` lu à la connexion seulement,
-  `auth.routes.ts:66`, `middleware/auth.ts:31-45`).
-- **`GET /circuits` renvoie le nom du chauffeur** (`circuits.routes.ts:36-43`) : le mettre en
-  cache sur un téléphone chargerait des noms d'agents.
-- **Le journal d'audit enregistre la ligne entière d'un point**, position comprise
-  (`047`, déclencheur `trg_audit_points_collecte`) ; pour les véhicules, la position en est exclue
-  (`014_journal_audit.sql:180-186`). Sous un compte nominatif, des points relevés à la chaîne
-  feraient du journal une trace horodatée d'une personne.
-
-### 1.3 Ce qui existe et sert
-
-- Un seul lecteur de fichiers, `lireKml()`, qui découpe un relevé en voyages par les repères
-  `debut_collecte` / `fin_collecte` (`kml.ts:598-634`) ; les repères sont des **types de points**
-  de la nomenclature (`028:135-145`).
-- La proposition puis l'adoption, déjà pratiquées pour les points suggérés par les habitants
-  (`042_points_suggeres.sql`, `pointsSuggeres.routes.ts:149`, `:225`) et la mesure d'un doublon
-  probable (`app.point_voisin`, `042:110-127`).
-- L'écriture par une seule fonction avec `ON CONFLICT DO NOTHING` et la position gardée non
-  rattachée avec son motif, du connecteur GPS (`085:154-166`, `085:260-330`).
-- La photo par `<input capture="environment">` (`ConstatDuJour.tsx:216`) et le retrait des EXIF au
-  dépôt, la position rendue à l'appelant (`fichiers.routes.ts:163-165`).
-
----
-
-## 2. Les quatre décisions
-
-Chacune a été instruite (options, coûts, risques, contre-argument) ; les instructions sont résumées
-ici. **Les quatre sont signées par Nacer le 02/11/2026.** F-1, F-3 et F-4 suivent la recommandation ;
-F-2 retient le chef d'équipe nommé (option D) plutôt que l'appareil d'engin (option C).
-
-### Décision F-1 — La forme
-
-| Option | Ce qu'elle permet | Ce qu'elle coûte | Risque principal |
-|---|---|---|---|
-| A. PWA seule, trace comprise (écran tenu allumé) | Un seul code, aucun magasin | Peu | **La trace s'arrête écran éteint, sur Android comme sur iOS, sans standard en vue** (WebKit 193946 fermé « LATER » en 2025 ; W3C geolocation-api #74). Une trace trouée se lirait comme un circuit non fait : du faux qui ressemble à du vrai (règle 1.1). |
-| **B. PWA pour la saisie, trace par une application tierce admise ou par le boîtier 17.4** | Points, constats, compteurs, pleins hors ligne sur les deux plateformes ; aucune position prise par SIIPI sur un téléphone | La file d'envoi (commune à toutes les options), et la correction de E4 et E5 pour que la trace importée soit **datée, rattachée à un engin et à un circuit, à part de l'itinéraire prévu** | La fragilité 3 demeure pour la trace seulement ; une application tierce peut porter publicité et traceurs (My Track en a trois selon Exodus) : la liste admise les écarte |
-| C. Enveloppe Capacitor autour de la PWA, Android seulement, diffusée par MDM | Trace en arrière-plan (service de premier plan), envoi automatique | Projet Gradle, clé de signature à garder, MDM ou Play Store et déclaration du service de localisation, inscription de la FNCT comme développeur vérifiée (annoncée pour 2027) | La notification permanente « position utilisée » se lit comme un suivi de la personne : tenable seulement sur un téléphone **affecté à l'engin** (décision F-2) |
-| D. Application native (Flutter) | Conformité au TDR, iOS et Android | Une seconde base de code complète, bilingue et RTL, et des formulaires en double (contraire à `verifier-ajout.mjs`) | N'apporte rien que C n'apporte, pour bien plus cher |
-
-**Recommandation : B**, avec C en réserve sur un critère mesuré pendant la recette (la part des
-sorties qui ont une trace reste sous le seuil fixé par la FNCT, et la commune a des téléphones
-Android de service affectés aux engins). Une seule forme pour l'agent et pour le citoyen (Jalon 9) :
-la PWA, avec une entrée et un manifeste propres au terrain.
-
-*Correction au dossier de la feuille de route :* `DECISIONS_2026-10-16.md` ne tranche pas la forme de
-l'application de l'agent. Elle dit « attendre » pour l'espace citoyen et « pas d'application native
-par commune ». F-1 se tranche donc avec le Jalon 9, comme la feuille de route le demande.
-
-> **Décidé le 02/11/2026 (Nacer) :** l'application de terrain est une PWA, installée sans magasin,
-> avec une entrée distincte de l'espace citoyen. **La trace d'un véhicule ne vient jamais du
-> navigateur** : pendant la transition, elle vient du fichier d'une application tierce admise,
-> importé, daté et rattaché à un engin et à un circuit, sans jamais remplacer l'itinéraire prévu ; à
-> terme, du boîtier 17.4. Aucune enveloppe ni application native n'est construite. La question se
-> rouvre si, pendant la recette, la part des sorties qui ont une trace reste sous le seuil fixé par
-> la FNCT.
-
-### Décision F-2 — Qui écrit depuis le terrain
-
-Constats préalables :
-- **« Le TDR l'avait supprimé » n'a pas de source dans le dépôt.** La seule trace est la migration
-  `010_realign_rbac_kpi_pilots_cdc.sql:21-30`, qui reclasse l'ancien `field_agent` en
-  `admin_commune` pour s'aligner sur la matrice à quatre rôles **du CDC**. Ouvrir un rôle serait un
-  écart à cette matrice, à motiver par écrit.
-- **En régie, personne d'autre que la FNCT ne peut déclarer un passage** : la politique
-  `declarations_insert` n'admet que la FNCT ou le prestataire sur ses circuits
-  (`020_prestataires_passages_incidents.sql:252-258`). Dar Chaâbane et Djerba sont chargées en
-  régie : leur confrontation déclaration / constat ne produit rien aujourd'hui.
-
-| Option | Pour | Contre |
-|---|---|---|
-| A. Le compte du directeur sur le téléphone de terrain | Rien à coder | Droits complets dans une cabine, jeton non révocable, personnel nominatif lisible, faux auteur au journal. **À interdire.** |
-| B. Un rôle nominatif « agent de terrain », un compte par agent | Chaque relevé a un auteur | Un 5ᵉ rôle à faire passer dans 270 politiques et 20 migrations qui emploient `is_authenticated` ; un courriel unique par agent (`002_users.sql:6`) ; **le journal d'audit devient un GPS nominatif** ; la ligne rouge 2 tient à une requête près |
-| **C. Un appareil enrôlé, rattaché à un engin, sans compte de personne** | Identité machine, comme le boîtier 17.4 ; refusée par défaut par les 270 politiques ; formation quasi nulle ; révocable appareil par appareil | Une table d'appareils, un jeton d'appareil relu à chaque requête, des fonctions d'écriture étroites ; **un téléphone de service par engin** ; aucune vue ne doit joindre engin × heure × `carnets_de_bord.chauffeur_id` |
-| D. Un chef d'équipe nommé qui propose, le directeur qui valide | Une pièce attribuable à un responsable ; tient la règle du balayage saisi par le chef d'équipe (`SPEC_v0.16.md:25-27`) | Un 5ᵉ rôle (moins de comptes) ; une proposition non validée n'alimente rien |
-
-**Recommandation de l'instruction : C pour les faits du jour d'un engin, D seulement si le balayage
-entre au périmètre, A interdite. Décision : D.** L'appareil écrit trace, début et fin de collecte, passage au centre,
-carnet, plein sans bon et, en régie, la déclaration de passage. Il **propose** les points d'un
-circuit, que la commune adopte. Il n'écrit **ni le constat de la commune** (sinon la commune se
-contrôlerait elle-même), **ni un bon de carburant scellé** (un rejeu émettrait un second numéro,
-`exploitation.routes.ts:204-221`). Ses écritures ne sont pas auditées ligne à ligne pour la position.
-
-**Ce que la recommandation ne règle pas, et qui la ferait tomber.** Si les engins n'ont pas de
-téléphone de service, les agents prendront le leur, et un jeton d'appareil sur un téléphone personnel
-est une trace qui rentre à la maison. Dans ce cas, D sans aucune trace est plus honnête. Le texte de
-la feuille de route (« l'agent est un rôle de la commune, pas un profil de suivi ») va dans le sens
-de B ou D : **c'est à la FNCT de trancher.**
-
-> **Décidé le 02/11/2026 (Nacer) :** SIIPI ouvre un rôle nominatif **`chef_equipe`**, un compte par
-> chef d'équipe (pas un compte par agent), créé par le directeur de sa commune. Ce rôle **propose
-> seulement** : ce qu'il saisit attend l'adoption de la commune, et n'alimente aucun indicateur avant
-> elle. Il ne porte **aucune trace** : la trace d'un engin vient de l'application tierce admise ou du
-> boîtier 17.4 (F-1). Il ne lit ni le personnel nominatif, ni les documents, ni les comptes, ni
-> l'informel, ni la configuration GPS ; il n'émet aucun document scellé. Le compte d'un directeur ne va
-> jamais sur un téléphone de terrain. `agent_nom` n'est jamais rempli par l'application. Aucun agrégat,
-> aucune liste ni aucun export par chef d'équipe n'est produit (ligne rouge 2 : l'évaluation est
-> collective). L'écart à la matrice à quatre rôles du CDC est motivé par cette décision.
-
-**Ce que la décision emporte.**
-- **Le coût du 5ᵉ rôle**, assumé : la contrainte `users_role_check` (`010:35-40`), `UserRole`
-  (`middleware/auth.ts:7`), `ROLES_COMMUNAUX` et l'énumération des comptes (`comptes.routes.ts:103`) ;
-  des politiques **INSERT seulement** sur les tables de proposition, sur le modèle de
-  `points_suggeres_insert` (`042:154-164`) ; la relecture des politiques qui emploient
-  `is_authenticated` et des prédicats négatifs (`093:116`, `093:199`), pour que le nouveau rôle n'y
-  lise rien ; une campagne qui commence par les refus.
-- **La révocation relue à chaque requête** : un compte de chef d'équipe vit sur un téléphone de
-  terrain, qui se perd. `is_active` ne se lit aujourd'hui qu'à la connexion (`auth.routes.ts:66`) ; le
-  lot F1 le relit à chaque requête, pour tous les rôles.
-- **Le journal d'audit ne devient pas un GPS nominatif** : la position et l'heure des éléments
-  proposés ne sont pas journalisées ligne à ligne ; l'adoption, geste du directeur, l'est.
-- **Un courriel par compte** (`002_users.sql:6`) : un par chef d'équipe, pas par agent.
-- **Restent ouverts** : la déclaration de passage en régie (le chef d'équipe, côté exécution, la
-  propose-t-il ?) et le constat du jour (le chef d'équipe est du côté de l'exécution, le constat est le
-  contrôle de la commune : qui le saisit ?) — à trancher avec F2, devant le chef de dépôt.
-
-### Décision F-3 — Le premier périmètre
-
-| Option | Pour | Contre |
-|---|---|---|
-| **A. Le relevé de circuit** (remplace GPS Waypoints) : points à type fermé, photo, précision, heure observée datée, repères début, fin, centre de transfert et parc | Règle les trois fragilités sur l'objet qui les a toutes produites ; sert dès R1 (13 circuits sans point, `docs/recette/R1_DAR_CHAABANE.md:149`) ; aucun rôle nouveau : il est fait par le directeur ou l'équipe FNCT de démarrage, **sur leur propre appareil** | Un relevé se fait une fois par circuit : faible fréquence ; ne remplit aucun registre quotidien |
-| B. A + le constat du jour hors ligne | Une donnée quotidienne | Impossible sans F-2 (ses utilisateurs réels n'ont pas de compte) et sans revoir l'écrasement du constat |
-| C. La journée d'engin (carnet, pleins, début et fin, centre, trace) | Nourrit consommation, coût de collecte, voyages | Suppose F-2 sous forme C, et une trace fiable, donc rouvre F-1 ; lignes rouges serrées ; un lot énorme |
-| D. La trace d'abord, le téléphone comme boîtier 17.4 | Fragilité 3 réglée pour la trace | Enveloppe native ; double le connecteur 17.4 qui ne touche aucun téléphone |
-
-**Recommandation : A.** Ordre des lots suivants, chacun sous sa condition : **F2** le constat du jour
-hors ligne (après F-2 et F-4) ; **F3** carnet de bord et pleins simples (après le jeton d'appareil ; les
-bons scellés jamais hors ligne) ; **F4** la trace dans l'application et les événements datés, seulement
-si la recette montre que ni le boîtier 17.4 ni l'application tierce ne suffisent.
-
-**Contre-argument retenu comme critère.** F1 règle un problème qui se pose une fois par circuit ; ce
-qui reste vide, ce sont les registres quotidiens. Si, dans les premières semaines de R1, les circuits
-reçoivent leurs points par l'import existant sans difficulté mais que les constats du jour restent
-vides, F2 passe avant F1. **C'est au chef de dépôt, devant `recette:etat` et le compteur « attendus /
-saisis » de l'accueil, de confirmer l'ordre.**
-
-> **Décidé le 02/11/2026 (Nacer) :** le premier lot du jalon F est le **relevé de circuit** :
-> points à type fermé, photo, précision et heure observée datée en heure de Tunis, repères début,
-> fin, centre de transfert et parc posés comme types de points, hors ligne, chaque relevé arrivant
-> une seule fois comme une proposition que la commune adopte. Il est fait par un chef d'équipe
-> (F-2), ou par le directeur ou l'équipe FNCT de démarrage sur leur propre appareil. Suivront F2
-> (constat), F3 (carnet et pleins simples), F4 (trace), chacun sous sa condition. L'ordre F1/F2 est
-> confirmé par le chef de dépôt.
-
-### Décision F-4 — Le hors-ligne
-
-| Option | Pour | Contre |
-|---|---|---|
-| A. En ligne seulement, brouillon local envoyé à la main | Presque rien à coder | Déplace la fragilité 3 de l'export à l'envoi ; rejeu = doublon ; date = jour du rejeu |
-| **B. File d'envoi en ajout seulement, journal des envois côté serveur** | Rend le test de validation **vérifiable par une campagne** ; un conflit est gardé et montré ; marche en PWA comme dans une enveloppe | Une table, une route, un écran « en écart / non rattachés » ; IndexedDB non chiffrée |
-| C. Synchronisation dans les deux sens | L'agent corrige hors ligne | Version par ligne, contrôle de concurrence partout, fusion automatique contraire à la règle 1.5 |
-| D. Le relevé comme fichier, déposé par la voie d'import | Le fichier survit à tout, se transmet par n'importe quel canal | Garde les défauts de l'import (E3, date perdue) ; provenance `import_kml` |
-
-**Recommandation : B**, avec en secours l'**export du journal** au même format, réimportable par une
-route qui reprend la même clé d'envoi (le meilleur de D, sans ses défauts).
-
-> **Décidé le 02/11/2026 (Nacer) :** le relevé de terrain fonctionne hors ligne en **ajout
-> seulement**. L'appareil garde les circuits de la commune, figés et datés, sans nom d'agent, la
-> nomenclature et les tuiles déjà vues. Chaque élément porte un identifiant créé sur l'appareil et
-> son horodatage avec décalage. Le serveur tient un journal des envois : un envoi rejoué ne crée
-> rien. Le terrain ne modifie jamais un objet existant ; un doublon probable est mesuré ; un relevé
-> sur un circuit retiré est gardé et montré, jamais jeté. La carte hors ligne garantie et la
-> synchronisation dans les deux sens sont hors du premier périmètre.
-
----
-
-## 3. Ce que fait F1
-
-### 3.1 Le relevé, objet daté qui attend son adoption
-
-- Un **relevé** est fait par un **chef d'équipe** (rôle `chef_equipe`, F-2), par le directeur ou par
-  l'équipe FNCT de démarrage. Il porte : commune, circuit, date d'observation, engin facultatif, compte
-  qui l'a fait (lu par la commune pour adopter, jamais agrégé),
-  identifiant tiré par l'appareil (unique en base), état (`recu`, `adopte`, `ecarte` avec motif,
-  `non_rattache` avec motif). **Aucun nom d'agent.**
-- Ses **points** vivent dans une table d'attente, pas dans `points_collecte` : une ligne non adoptée
-  y serait comptée tout de suite (inventaire des points noirs `089_indicateurs_guide.sql:164-169`,
-  bibliothèque `084:122-125`, complétude `070:146`) et heurterait l'index unique
-  `(circuit_id, voyage, ordre)` (`028:151-152`).
-- Chaque point porte : type de la nomenclature, **obligatoire, sans valeur par défaut** ; précision
-  (avis au-delà de 15 m, comme à l'import) ; **horodatage avec décalage** (`timestamptz`) ; observation
-  libre ; photo facultative. L'état d'un point (« cassé », « déborde ») est un champ fermé séparé du
-  type, si le chef de dépôt le confirme.
-- **La commune adopte** : les points en place de source `releve_terrain` ou `import_kml` du circuit
-  sont supprimés logiquement, ceux du relevé entrent dans `points_collecte` avec
-  `source='releve_terrain'`, la date et l'heure observées. Le relevé reste gardé. Deux relevés du même
-  circuit restent deux relevés : l'écart est montré, pas fusionné.
-- **Le découpage en voyages est une seule fonction**, partagée par l'import et le relevé
-  (`kml.ts:598-634` en est la source) : sans cela, l'égalité du test de validation ne tiendrait pas.
-- La **date métier** d'un point relevé est sa date d'observation, jamais `created_at` : un relevé
-  envoyé le mois suivant ne tombe pas dans le mauvais mois.
-- `points_collecte` gagne l'horodatage observé daté ; l'import le remplit quand le fichier porte la
-  date (Waypoints, GPX), au lieu de la jeter.
-
-### 3.2 L'envoi
-
-- L'appareil tient un **journal IndexedDB** : un élément par relevé, son identifiant, ses points, ses
-  photos en `Blob`, son état. L'écran dit « en attente d'envoi : N », **jamais « envoyé » avant
-  l'accusé de réception**. `navigator.storage.persist()` est demandé au premier lancement et son
-  résultat affiché.
-- Un relevé part **entier**, en une transaction, par une route dédiée. Rejoué, il rend le premier
-  résultat (journal `envois_terrain`, clé client unique). Les photos partent ensuite, chacune sous sa
-  propre clé ; un relevé reçu sans toutes ses photos est dit « photos en attente », pas « complet ».
-- La date et l'heure viennent **toujours de l'appareil**, jamais de `CURRENT_DATE`. Le serveur mesure
-  l'écart entre l'horloge de l'appareil à l'envoi et la sienne ; au-delà d'un seuil, c'est un **avis**,
-  jamais une correction.
-- **Le journal ne dépend pas de la session.** Un 401 ne vide pas la file : elle attend une nouvelle
-  connexion. Une déconnexion avec des éléments en attente le dit avant de purger quoi que ce soit.
-- Déclencheur : Background Sync sur Android ; à l'ouverture, à l'événement `online` ou par « Envoyer
-  maintenant » sur iOS.
-- Secours : le journal s'exporte en fichier, réimportable par la même route avec les mêmes clés.
-
-### 3.3 Les conflits
-
-| Cas | Ce que fait SIIPI |
-|---|---|
-| Le même relevé envoyé deux fois | Rien de nouveau : le premier résultat est rendu |
-| Le même point relevé deux fois (deux relevés) | Deux relevés gardés ; le doublon probable est **mesuré** (`app.point_voisin`) et montré dans « À vérifier », avec son modèle arabe (règle v0.15.67) |
-| Un circuit retiré pendant que l'appareil était hors ligne | Relevé gardé, `non_rattache`, avec son motif |
-| Un circuit modifié depuis le chargement | Avis « relevé fait sur l'état du <date> » ; la commune décide à l'adoption |
-| Un import de fichier après une adoption | L'import ne supprime plus que des points `import_kml` (correction de E3) |
-
-### 3.4 Ce que l'appareil garde
-
-- Les circuits de la commune et leurs points, par une **route de lecture propre au terrain**, sans
-  nom de chauffeur ni équipe, rangés dans IndexedDB et non dans le cache HTTP, marqués « état au
-  <horodatage> ».
-- La nomenclature fermée des types.
-- Les tuiles déjà vues, dans un cache borné. **La carte hors ligne garantie n'est pas dans F1** :
-  poser un point demande la position et la liste, pas le fond de carte. Une carte garantie
-  demanderait des tuiles servies par la FNCT (la politique d'usage d'OpenStreetMap interdit le
-  préchargement en masse) ; les adresses de tuiles ne vivent que dans `FondsDeCarte.tsx`.
-
-### 3.5 L'application dans le front
-
-- Une entrée `/terrain` avec son manifeste (`id`, `start_url`, `scope` propres), sur la même origine
-  et le même service worker que le portail et l'espace citoyen.
-- Les formulaires de création restent uniques (`verifier-ajout.mjs`) : la file d'envoi appelle une
-  route nouvelle, déclarée au registre `web/src/composants/ajout/appels-creation.json`.
-- FR / AR, RTL, téléphone d'abord ; chaque chaîne dans les deux fichiers de langues.
-
-### 3.6 Données personnelles
-
-- Le chef d'équipe est la seule personne nommée du jalon, et seulement comme auteur d'une
-  proposition : aucun compte, aucune liste ni aucun export par chef d'équipe.
-- Aucun nom d'agent n'est saisi, chargé ou envoyé. Un nom libre d'arrêt peut porter un nom tapé par
-  erreur (constaté à Djerba) : la saisie propose le type, l'observation reste libre mais bornée.
-- La position et l'heure des points relevés ne sont pas journalisées ligne à ligne au journal d'audit ;
-  l'**adoption** (un geste du directeur) l'est.
-- Les éléments reçus sont purgés de l'appareil après accusé de réception ; une durée de garde des
-  éléments non envoyés est fixée avec la DSI (appareil perdu).
-- La géolocalisation d'engins conduits par des agents identifiables relève peut-être d'une
-  déclaration à l'INPDP au titre de la **loi organique n° 2004-63** : à confirmer par un juriste de la
-  FNCT avant F3 et F4. F1 ne pose que des lieux, pas une trace.
-
----
-
-## 4. Le test de validation, réécrit
-
-Le test de la feuille de route ne peut pas passer tel qu'il est écrit : un fichier My Tracks ne
-produit **aucun** point (`kml.ts:493`), et un point sans type est accepté par l'import
-(`kml.ts:344`) alors qu'il serait refusé par l'application. Il devient :
-
-1. **Un relevé fait hors ligne arrive complet, une seule fois**, avec son heure de Tunis et sa
-   provenance `releve_terrain` : la campagne envoie deux fois le même relevé, coupe une transaction au
-   milieu, puis compte les lignes.
-2. **Un point sans type de la nomenclature est refusé** à la saisie et par la route, avec un message
-   qui dit quoi faire.
-3. **Aucune trace ni aucun point relevé n'est rattaché à une personne** : ni colonne, ni vue, ni ligne
-   du journal d'audit ne joint un relevé à un nom.
-4. **Un fichier Waypoints (ou un GPX), dont chaque point est typé, et le même relevé saisi dans
-   l'application donnent, après adoption, les mêmes lignes de `points_collecte`, la provenance
-   exceptée.** Les valeurs attendues viennent d'un **témoin indépendant**
-   (`releve_terrain_attendus.py`) qui ne lit que le fichier et la méthode de découpage.
-5. **Une trace importée ne remplace jamais l'itinéraire prévu** (correction de E4, dès que F-1 est
-   signée sous la forme B).
-
----
-
-## 5. Découpage en lots
-
-| Lot | Contenu | Condition |
-|---|---|---|
-| **F0** | Réécriture du service worker (E1, E2) : version liée au build ; `/api/*` jamais servi depuis le cache, sauf la liste blanche citoyenne en réseau d'abord ; `reponse.ok` contrôlé ; purge des caches à la déconnexion ; une campagne qui charge le **vrai** `sw.js` (aujourd'hui remplacé par un factice dans `proxy-https.sh:49`). Et la correction de E3 : l'import ne supprime plus que des points `import_kml` | **Aucune** : ne dépend d'aucune décision, et touche l'espace citoyen et le portail dès la première instance de production |
-| **F1** | Le rôle `chef_equipe` en proposition seule (création par le directeur, politiques INSERT seulement, campagne des refus), la révocation relue à chaque requête, et le relevé de circuit (§ 3) | Décisions signées le 02/11/2026 ; F0 livré |
-| **F1b** | La trace importée datée, rattachée à un engin et à un circuit, à part de l'itinéraire prévu (E4) ; le producteur du fichier lu et gardé (E5) ; la liste des applications tierces admises | F-1 signée sous la forme B |
-| **F2** | Le constat du jour hors ligne ; une double saisie gardée et montrée, au lieu de l'écrasement | F-2 et F-4 ; ordre confirmé par le chef de dépôt |
-| **F3** | Carnet de bord et pleins simples, proposés par le chef d'équipe et adoptés par la commune ; jamais un bon scellé hors ligne | Ordre confirmé par le chef de dépôt |
-| **F4** | La trace par l'application, les événements datés | Seulement si la recette montre que 17.4 et l'application tierce ne suffisent ; rouvre F-1 |
-
----
-
-## 6. Questions qui ne se tranchent qu'avec une personne
-
-| Qui | Question |
-|---|---|
-| **Nacer / FNCT** | Le seuil de réouverture de F-1 ; la liste des applications tierces admises pour la trace (les quatre décisions sont signées le 02/11/2026) |
-| **Chef de dépôt** | Combien de chefs d'équipe, et ont-ils un téléphone (de service ou personnel) ? Y a-t-il du réseau au dépôt ? Ordre F1 / F2. Qui saisit le constat du jour et la déclaration de passage en régie. Les états d'un point (« cassé », « vide »). Le sort de `autre` à la saisie |
-| **Prestataire réel** | Qui déclare le passage chez lui ; ses engins sont-ils dans `vehicules` de la commune |
-| **Juriste de la FNCT** | Déclaration INPDP pour la trace d'engins conduits par des agents identifiables (loi 2004-63), et information des agents |
-| **DSI** | Le parc de téléphones (Android, iOS ; de service ou personnels) ; un MDM ; des tuiles hébergées par la FNCT pour le hors-ligne ; la durée de garde des éléments non envoyés |
-
----
-
-## 7. Hors du jalon F, signalé
-
-- **`agent_nom`** (`020:170-174`), prévu « tant que les chauffeurs n'ont pas de compte », n'est envoyé
-  par aucun écran : son retrait par une migration nouvelle est à décider.
-
----
-
-## 8. Amendements du 2 novembre 2026 (Nacer)
-
-Issus d'une revue avec Nacer inspirée des outils de collecte du marché (ArcGIS Field Maps et QuickCapture, KoboToolbox, OsmAnd). Ils précisent F1 et ouvrent trois lots. **Les décisions F-1 à F-4 ne changent pas** ; en cas de doute, elles priment.
-
-### 8.1 Décidé
-
-| # | Décision |
-|---|---|
-| **A-1 Photo** | **Facultative par défaut.** Dans son profil de collecte, la commune peut la rendre obligatoire pour certains types qui entraînent une dépense ou un litige (bac cassé, dépôt sauvage facturé). SIIPI n'impose aucune photo à toutes les communes. |
-| **A-2 Faire évoluer un point** | Le terrain **ne modifie jamais** un point existant (F-4). Il **ajoute un constat daté** sur ce point (« cassé », « à laver », « débordement », puis « réparé », « lavé »). L'état affiché d'un point est son **dernier constat adopté** ; l'historique reste entier. Déplacer ou retirer un point reste une proposition que la commune adopte. |
-| **A-3 Lien avec les actions** | Un constat qui appelle une intervention (cassé, à laver) devient une **proposition d'action dans « À vérifier »**. La commune la planifie d'un clic, dans les actions planifiées existantes (`actions_planifiees`, `actions_points`) — ce geste vaut adoption du constat — ou l'écarte avec un motif. Une fois l'action faite, le chef d'équipe pointe « fait » sur le terrain ; le point redevient conforme. |
-| **A-4 Porte-à-porte** | Mode **« début / fin de tronçon »** : deux clics déclarent explicitement le tronçon desservi ; le segment est pris **sur l'itinéraire prévu** entre les deux repères projetés, sans trace GPS continue (F-1). Entre les deux, l'agent ne signale que des **exceptions** (ruelle bloquée, dépôt sauvage, encombrants). **Aucun service n'est réputé fait sans déclaration** (règle 1.1) : sans les deux repères, le tronçon est « non déclaré », pas « fait ». Sans itinéraire prévu, les repères sont gardés et le segment est « non calculable ». |
-| **A-5 Saisie automatique** | Remplis seuls, sans geste de l'agent : date et heure observées (`timestamptz`, horloge de l'appareil), coordonnées, précision, identifiants du relevé et du point (tirés sur l'appareil), commune, circuit choisi au départ, version de la nomenclature, état « en attente d'envoi », écart d'horloge mesuré à l'envoi (avis, jamais correction). **Le secteur** est calculé à l'adoption à partir du découpage de la commune. |
-| **A-6 Pré-remplis, modifiables** | Le **dernier type** est **mis en avant, jamais présélectionné** : l'agent tape toujours le bouton. Les **attributs** (volume, matériau) peuvent reprendre ceux du point précédent, affichés comme pré-remplis. La photo obligatoire ou non découle du type (A-1). Alerte d'éloignement (> 200 m du circuit) et alerte de précision (> 15 m) : l'agent confirme ou repositionne, rien n'est corrigé seul. |
-| **A-7 Jamais remplis** | Nom d'agent ou de chauffeur ; type par défaut ; position « aimantée » au circuit (l'aimantation est **visuelle seulement**, la coordonnée brute reste en base) ; heure du serveur à la place de l'heure observée ; montant ou coût ; toute correction silencieuse ; adoption d'un point par le terrain. |
-| **A-8 L'auteur** | Le compte qui a fait le relevé est porté **une fois par relevé**, jamais point par point ; aucune vue, aucun export ne rapproche un compte des positions et des heures de ses points (ligne rouge 2, décision F-2). |
-
-### 8.2 Retenu, avec ses ajustements
-
-- **Profils de collecte** : définis par la commune (par exemple « Inventaire des bacs », « Points noirs ») ; ils filtrent les boutons affichés. Un profil fixe aussi les types dont la photo est obligatoire (A-1).
-- **Saisie « coup de poing »** : une grille de gros boutons ; un appui pose le type, la position, l'heure et la précision en une fois. Chaque type de la nomenclature peut porter **une image fournie par la commune** (la photo de son propre bac), avec une icône par défaut. Libellé toujours visible sous l'image, en français et en arabe.
-- **Changement de régime** : passer en porte-à-porte ou en apport volontaire change la grille affichée (exceptions en porte-à-porte ; bacs et débordements en apport volontaire).
-- **Qualité spatiale** : indicateur de précision vert / orange / rouge ; alerte d'éloignement ; aimantation visuelle seulement (A-7).
-- **États d'envoi sur la carte** : en attente (gris, pointillé), reçu (bleu plein), échec (rouge, avec la raison et « réessayer »). Jamais « envoyé » avant l'accusé de réception (§ 3.2).
-- **Doublon probable hors ligne** : à partir des points et constats du circuit en cache, l'application signale « un bac cassé a déjà été signalé ici le … » et propose d'**ajouter un constat sur le point existant** plutôt que d'en créer un nouveau. L'agent décide ; le doublon reste mesuré côté serveur (§ 3.3).
-- **Dictée** : **le micro du clavier du téléphone**, pas l'API `SpeechRecognition` du navigateur (qui envoie le son à un service extérieur, ne marche pas hors ligne et reconnaît mal le dialecte). Rien à coder.
-- **Carte hors ligne sur l'emprise du circuit** (couloir autour du tracé) : **lot conditionnel** — la politique d'OpenStreetMap interdit le préchargement en masse ; il faut des tuiles servies par la FNCT, donc la réponse de la DSI (§ 3.4 inchangé pour F1).
-- **Temps et coût par régime** : le **temps** passé en porte-à-porte et en apport volontaire est **mesuré** (heures des repères). Le **tonnage** ne l'est pas par régime (une pesée couvre un voyage) : un coût à la tonne par régime est une **répartition**, affichée comme telle, jamais comme une mesure.
-
-### 8.3 Effet sur le découpage en lots
-
-| Lot | Contenu | Condition |
-|---|---|---|
-| **F1** (complété) | § 3, plus A-1, A-5 à A-8, profils de collecte, grille à images, qualité spatiale, états d'envoi, doublon hors ligne | Inchangée |
-| **F1c** | Constats sur un point existant (A-2), proposition d'action et lien avec les actions planifiées, « fait » pointé sur le terrain (A-3) | F1 livré |
-| **F1d** | Porte-à-porte par tronçon (A-4), changement de régime, temps par régime | F1 livré ; un itinéraire prévu sur les circuits concernés |
-| **F1e** | Carte hors ligne sur l'emprise du circuit | Tuiles servies par la FNCT (réponse de la DSI) |
-
-### 8.4 Ouvert, avec valeur par défaut
-
-| Question | Défaut |
-|---|---|
-| Le « fait » pointé par un chef d'équipe sur une action : adopté un par un, ou confirmé en lot par la commune ? | Confirmé en lot par la commune, depuis l'action |
-| Distance du doublon probable hors ligne | Celle de `app.point_voisin`, la même qu'au serveur |
-| Les images des types : qui les dépose ? | La commune ; la FNCT fournit les icônes par défaut |
-
-### 8.5 À explorer (choisi par Nacer le 2 novembre)
-
-**Le mode « inventaire »** — lot **F1c** (il repose sur les constats de A-2).
-- L'application liste les points connus du circuit (cache du matin) ; le chef d'équipe les passe en revue un par un : **conforme**, **cassé**, **absent**, ou **non vu**.
-- Chaque réponse est un **constat** (A-2), jamais une modification du point.
-- **« Non vu » n'est pas « conforme »** (règle 1.1) : un point non passé en revue reste sans constat, et l'avancement le dit (« 34 points passés en revue sur 120 »).
-- Un point trouvé sur place mais absent de la liste s'ajoute comme un point nouveau, proposé à l'adoption.
-
-**Les réclamations visibles sur la carte terrain** — lot **F1f**.
-- Le chef d'équipe voit, sur son circuit, les réclamations ouvertes : **position, catégorie, date, statut** seulement. Ni nom, ni téléphone, ni adresse du citoyen ; la photo du citoyen n'est pas chargée sur l'appareil.
-- Il peut ajouter un constat **« vérifié sur place »** (avec photo facultative, A-1). C'est une proposition : **la commune décide** du statut de la réclamation et de la réponse au citoyen. Aucune réponse automatique au citoyen (ligne rouge).
-- La lecture des réclamations par un chef d'équipe est un **accès à une donnée citoyenne** : elle est journalisée comme les autres (journal des accès, 1 an).
-- Test de sortie : la route du terrain ne rend aucun champ nominatif ; un chef d'équipe ne voit que les réclamations des circuits de sa commune ; « vérifié sur place » ne change aucun statut sans la commune.
-
-| Lot | Contenu | Condition |
-|---|---|---|
-| **F1c** (complété) | Constats, lien avec les actions, mode inventaire | F1 livré |
-| **F1f** | Réclamations sur la carte terrain, constat « vérifié sur place » | F1c livré |
+| F0 — Cadrage | À faire | | |
+| F1 — Formulaires dans SIIPI | À faire | | |
+| F1b — Éditeur simple | À faire | | |
+| F2 — API terrain et zone de dépôt | À faire | | |
+| F3 — Socle mobile | À faire | | |
+| F4 — Trace et carte | À faire | | |
+| F5 — Objets libres | À faire | | |
+| F6 — Validation dans SIIPI | À faire | | |
+| F7 — Essai terrain | À faire | | |
+| F8 — Éditeur complet | À faire | | |
+
+## F0 — Cadrage et spécification
+
+F0 produit la spécification écrite du jalon ; aucun code n'est écrit avant sa validation. Il ne dépend de rien et conditionne tous les autres sous-jalons.
+
+**Contenu**
+
+- **F0.1 — Rôle « agent de terrain ».** Définir le compte : rattaché à une commune, limité au téléchargement des formulaires et des listes et à l'envoi de collectes. Dire qui le crée (l'administrateur de la commune) et ce qu'il ne voit pas.
+
+- **F0.2 — Premier périmètre.** Confirmer le relevé de circuit comme premier formulaire, et en établir le formulaire de référence.
+
+- **F0.3 — Sous-ensemble XLSForm.** Arrêter la liste des types, colonnes et fonctions supportés, et le message affiché pour chaque élément refusé.
+
+- **F0.4 — Conventions de nommage.** Fixer les noms réservés qui relient le formulaire à SIIPI (voir le tableau ci-dessous).
+
+- **F0.5 — Modèle de données.** Décrire les objets d'une collecte : session, réponses, trace, tronçons, points, objets libres, éléments proposés.
+
+- **F0.6 — Règles du hors-ligne.** Fixer la durée de validité d'une connexion sans réseau, la taille maximale des médias, le comportement quand un formulaire change pendant une collecte.
+
+- **F0.7 — Registre des licences.** Consigner que le code d'OsmAnd (GPL) est étudié pour son comportement et n'est pas copié, selon la méthode de la feuille de route.
+
+**Conventions proposées, à valider en F0.4**
+
+| Besoin                  | Convention dans le XLSForm                                                                                               | Effet dans l'application                                                                           |
+|-------------------------|--------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|
+| Liste fournie par SIIPI | Liste de choix ou fichier dont le nom commence par `siipi_` (`siipi_engins`, `siipi_personnel`, `siipi_circuits`, `siipi_points`) | La liste est remplie par SIIPI pour la commune de l'agent et mise à jour à chaque synchronisation  |
+| Formulaire du tronçon   | Groupe nommé `troncon`                                                                                                     | Ses questions sont posées à chaque découpage du trajet                                             |
+| Formulaire du point     | Groupe répété nommé `point`                                                                                                | Ses questions sont posées à chaque point posé sur la carte ; la position est prise automatiquement |
+| Réglages de la trace    | Question `geotrace` nommée `trajet`, colonne `parameters`                                                                      | L'intervalle d'enregistrement par défaut vient du formulaire ; l'agent peut le changer             |
+| Saisie hors liste       | Choix `autre` dans une liste `siipi_`                                                                                       | La saisie manuelle crée un élément « proposé » dans SIIPI                                          |
+
+**Livrables.** `SPEC_F_releve_terrain.md`, le formulaire de référence, la liste des conventions, le registre des licences.
+
+**Critère de sortie.** La spécification est validée par la FNCT, et le formulaire de référence s'ouvre sans erreur dans Kobo.
+
+## F1 — Les formulaires dans SIIPI
+
+F1 permet de téléverser un XLSForm dans SIIPI, de le contrôler et de le mettre à disposition des communes. Il dépend de F0.
+
+**Contenu**
+
+- **F1.1 — Téléversement.** Un écran « Formulaires de terrain » dans le portail, ouvert au super administrateur, pour toutes les communes, et à l'administrateur de chaque commune, pour ses propres formulaires.
+
+- **F1.2 — Contrôle.** SIIPI lit le fichier, vérifie sa structure et refuse ce qui sort du sous-ensemble, en citant la ligne et la raison.
+
+- **F1.3 — Conversion.** Le XLSForm est converti en une définition JSON, seule forme que l'application lit. Le fichier d'origine est conservé pour être réouvert dans Kobo.
+
+- **F1.4 — Versions.** Chaque téléversement crée une version numérotée. Les états sont : brouillon, publié, retiré. Une version publiée n'est plus modifiable.
+
+- **F1.5 — Affectation.** Le super administrateur affecte un formulaire publié à toutes les communes ou à une liste de communes ; le formulaire conçu par une commune reste dans cette commune.
+
+- **F1.6 — Aperçu.** Le portail affiche le formulaire tel que l'agent le verra, pour le vérifier avant publication.
+
+<!-- -->
+
+- **F1.7 — Formulaires types.** SIIPI garde une bibliothèque de formulaires types, enregistrés une fois et réutilisables par toutes les communes. Un formulaire type se publie tel quel, ou se copie pour être adapté ; la copie devient un formulaire à part, avec ses propres versions.
+
+| Formulaire type                   | Objet                           | État                                  |
+|-----------------------------------|---------------------------------|---------------------------------------|
+| Collecte des données primaires    | Le formulaire actuel            | Premier formulaire type, établi en F0 |
+| Collecte des circuits de commerce | Relevé des circuits de commerce | À établir                             |
+| Formulaire citoyen                | À définir                       | Plus tard                             |
+
+Les formulaires types sont accessibles à toutes les communes. Un formulaire conçu par une commune peut être repris par le super administrateur, amélioré, puis partagé comme formulaire type.
+
+**Livrables.** Tables des formulaires et de leurs versions, service de contrôle et de conversion, écran du portail, campagne de tests.
+
+**Critère de sortie.** Le formulaire de référence est téléversé, publié et affecté à une commune ; un formulaire contenant un type non supporté est refusé avec un message qui nomme la ligne fautive.
+
+## F1b — Éditeur simple de formulaires dans SIIPI
+
+F1b ajoute au portail une application web de conception de formulaires, pour créer les formulaires courants sans passer par Kobo. Il dépend de F1 et avance en parallèle de l'application mobile ; il ne bloque ni F3 ni l'essai terrain.
+
+**Contenu**
+
+- **F1b.1 — Éditeur visuel.** Ajouter, ordonner, dupliquer et supprimer des questions ; libellés en français et en arabe.
+
+- **F1b.2 — Types courants.** Texte, nombre, date et heure, choix unique, choix multiple, photo, son, position, note.
+
+- **F1b.3 — Blocs propres à SIIPI.** Trajet, tronçon, point, et listes `siipi_` (engins, personnel, circuits, points), posés comme des blocs prêts à l'emploi.
+
+- **F1b.4 — Logique simple.** Question obligatoire, et condition d'affichage selon la réponse à une autre question, choisies par des menus.
+
+- **F1b.5 — Structure.** Groupes et groupes répétés.
+
+- **F1b.6 — Même format.** L'éditeur enregistre la même définition que le téléversement ; versions, publication, affectation et aperçu sont ceux de F1.
+
+- **F1b.7 — Export XLSForm.** Un formulaire créé dans SIIPI s'exporte en XLSForm, pour être complété dans Kobo quand il faut une logique avancée.
+
+<!-- -->
+
+- **F1b.8 — Départ d'un formulaire type.** Un nouveau formulaire peut partir d'une copie d'un formulaire type, puis être modifié dans l'éditeur et enregistré à son tour comme formulaire type.
+
+**Livrables.** Écran d'édition dans le portail, export XLSForm, campagne de tests.
+
+**Critère de sortie.** Un formulaire de relevé de circuit, avec trajet, tronçon, points et listes d'engins et de personnel, est créé et publié entièrement dans SIIPI, puis exporté et rouvert dans Kobo sans erreur.
+
+## F2 — API terrain et zone de dépôt
+
+F2 ouvre le canal entre l'application et SIIPI, et crée l'endroit où les collectes arrivent. Il dépend de F0 et peut avancer en parallèle de F1.
+
+**Contenu**
+
+- **F2.1 — Connexion de l'agent.** Le rôle « agent de terrain » est créé, avec le cloisonnement par commune déjà en place dans SIIPI.
+
+- **F2.2 — Routes descendantes.** Liste des formulaires publiés pour la commune, téléchargement d'une définition, téléchargement des listes `siipi_`, chacune avec son numéro de version.
+
+- **F2.3 — Routes montantes.** Envoi d'une collecte, envoi d'un média par morceaux, consultation de l'état d'un envoi.
+
+- **F2.4 — Envoi sans doublon.** Chaque collecte porte un identifiant créé sur le téléphone. Un envoi rejoué après une coupure est reconnu et ne crée rien en double.
+
+- **F2.5 — Zone de dépôt.** Tables séparées des tables métier, dans la même base : sessions, réponses, points de trace, tronçons, points relevés, médias, éléments proposés.
+
+- **F2.6 — Stockage des médias.** Les fichiers suivent les règles de stockage de fichiers déjà définies pour SIIPI.
+
+- **F2.7 — Contrat d'API.** Les nouvelles routes entrent dans le contrat OpenAPI généré depuis le code.
+
+**Livrables.** Migrations de la zone de dépôt, routes du groupe « terrain », campagne de tests rejouable.
+
+**Critère de sortie.** Une collecte complète envoyée par un outil de test arrive dans la zone de dépôt ; renvoyée deux fois, elle n'existe qu'une fois ; un agent d'une autre commune ne peut ni la lire ni télécharger ses listes.
+
+## F3 — Socle de l'application mobile
+
+F3 livre une application Android qui se connecte, télécharge un formulaire, le fait remplir hors ligne et envoie la collecte. Il dépend de F1 et de F2 ; la trace et la carte n'y sont pas encore.
+
+**Contenu**
+
+- **F3.1 — Connexion.** L'agent se connecte une fois avec réseau ; l'application reste utilisable ensuite sans réseau pendant la durée fixée en F0.
+
+- **F3.2 — Téléchargement.** Liste des formulaires de la commune, téléchargement des définitions et des listes `siipi_`, mise à jour de ce qui a changé seulement.
+
+- **F3.3 — Moteur de formulaire.** Affichage des questions du sous-ensemble, conditions d'affichage, contraintes, calculs, filtres de choix, groupes répétés.
+
+- **F3.4 — Base locale.** Toute saisie est enregistrée sur le téléphone au fur et à mesure (SQLite). Une collecte interrompue se reprend là où elle s'est arrêtée.
+
+- **F3.5 — États d'une collecte.** Brouillon, terminée, en cours d'envoi, envoyée, reçue par SIIPI. L'agent voit l'état de chacune.
+
+- **F3.6 — File d'envoi.** Les collectes terminées partent dès qu'une connexion revient, sans action de l'agent. Les données partent avant les médias.
+
+- **F3.7 — Envoi des médias.** Par morceaux, avec reprise après coupure, et une option « Wi-Fi seulement ».
+
+- **F3.8 — Bilinguisme.** Interface en français et en arabe, avec écriture de droite à gauche.
+
+**Livrables.** Application Android installable, base locale, moteur de formulaire avec ses tests, file d'envoi.
+
+**Critère de sortie.** Téléphone en mode avion : l'agent remplit le formulaire de référence (hors trajet), avec une photo. Réseau rétabli : la collecte et la photo arrivent dans la zone de dépôt sans aucune action.
+
+## F4 — Trace et carte
+
+F4 est le cœur du jalon : le trajet enregistré automatiquement, affiché sur la carte, découpé en tronçons. Il dépend de F3 et c'est le sous-jalon le plus risqué.
+
+**Contenu**
+
+- **F4.1 — Enregistrement en arrière-plan.** La trace continue écran éteint et application en arrière-plan, par un service Android déclaré, avec une notification permanente.
+
+- **F4.2 — Intervalle au choix.** L'agent choisit l'intervalle, en secondes ou en mètres ; la valeur par défaut vient du formulaire.
+
+- **F4.3 — Mesures par point.** Chaque point garde latitude, longitude, altitude, précision estimée, vitesse, cap et heure en UTC.
+
+- **F4.4 — Filtrage.** Les points dont la précision est mauvaise sont marqués et écartés du tracé affiché, mais conservés dans les données brutes.
+
+- **F4.5 — Carte en direct.** Le tracé, les points relevés et la position courante s'affichent au fur et à mesure. Les données existantes de SIIPI (points de collecte, circuits) peuvent être affichées en fond.
+
+- **F4.6 — Fond de carte hors ligne.** Le fond OpenStreetMap de la commune est téléchargé à l'avance.
+
+- **F4.7 — Découpage.** Un bouton « couper ici » ferme le tronçon en cours, pose les questions du groupe `troncon` et ouvre le tronçon suivant. Le découpage se corrige après coup sur la carte.
+
+- **F4.8 — Points relevés.** Un appui pose un point à la position courante et ouvre le groupe `point`. Chaque point est rattaché à son tronçon.
+
+- **F4.9 — Pause et reprise.** L'agent peut suspendre la trace ; un arrêt involontaire de l'application ne perd pas la trace déjà enregistrée.
+
+- **F4.10 — Consommation.** La batterie consommée sur une tournée entière est mesurée et consignée.
+
+**Livrables.** Module de trace, carte, découpage, export local GPX pour contrôle.
+
+**Critère de sortie.** Sur une tournée réelle d'au moins deux heures, écran éteint, la trace est continue ; elle est découpée en trois tronçons au moins ; comparée à une trace OsmAnd prise en même temps, elle ne s'en écarte pas plus que la précision annoncée par les deux appareils.
+
+## F5 — Médias et notes libres
+
+F5 permet de prendre une note, un son, une vidéo ou une image à tout moment, sans passer par une question. Il dépend de F3 et gagne à suivre F4, pour rattacher chaque média à la trace.
+
+**Contenu**
+
+- **F5.1 — Bouton permanent.** Un bouton visible sur tous les écrans de collecte ouvre : note écrite, enregistrement sonore, photo, vidéo.
+
+- **F5.2 — Rattachement.** Chaque média porte sa position, son heure, la collecte et le tronçon en cours. Il n'est lié à aucune question au moment de la prise ; il peut être rattaché ensuite à un élément du circuit collecté (voir F6.6).
+
+- **F5.3 — Limites.** Taille des photos, durée des vidéos et des sons sont plafonnées selon F0, pour tenir sur le téléphone et dans l'envoi.
+
+- **F5.4 — Affichage.** Les médias apparaissent sur la carte à leur position, et dans la fiche de la collecte.
+
+**Livrables.** Module de médias, extension de la file d'envoi, extension de la zone de dépôt.
+
+**Critère de sortie.** Pendant une trace, l'agent prend une note, un son, une photo et une vidéo sans quitter la collecte ; les quatre arrivent dans SIIPI à la bonne position sur le tracé.
+
+## F6 — Validation et intégration dans SIIPI
+
+F6 donne à l'administrateur de la commune l'écran où il contrôle les collectes reçues et les fait entrer dans les données de SIIPI. Il dépend de F2 pour démarrer et de F4 pour traiter les trajets.
+
+**Contenu**
+
+- **F6.1 — Liste des collectes reçues.** Par agent, date, formulaire et état : reçue, validée, rejetée, intégrée.
+
+- **F6.2 — Fiche d'une collecte.** Carte du trajet avec ses tronçons colorés par type, points relevés, objets libres, réponses, vitesse le long du tracé.
+
+- **F6.3 — Correction.** L'administrateur peut déplacer un point, corriger un découpage, écarter un tronçon, sans modifier la donnée brute d'origine.
+
+- **F6.4 — Intégration.** Une collecte validée crée ou met à jour un circuit, son itinéraire et ses arrêts, par le même service que l'import GPX et KML actuel.
+
+- **F6.5 — Éléments proposés.** Un engin ou un agent saisi à la main sur le terrain est accepté (il entre au registre), rapproché d'un élément existant, ou rejeté.
+
+- **F6.6 — Identification des objets libres.** Une note, un son, une photo ou une vidéo pris librement peut être rattaché après coup à un élément du circuit collecté : un tronçon, un point relevé ou un arrêt. SIIPI propose l'élément le plus proche d'après la position et l'heure ; l'administrateur confirme ou choisit.
+
+- **F6.7 — Export.** Une collecte s'exporte en GPX, KML et GeoJSON, comme un circuit aujourd'hui.
+
+- **F6.8 — Traçabilité.** Validation, rejet et intégration sont inscrits au journal d'audit.
+
+**Livrables.** Écran « Relevés de terrain » du portail, service d'intégration, campagne de tests.
+
+**Critère de sortie.** Une collecte de circuit mixte, prise sur le terrain, devient dans SIIPI un circuit avec ses tronçons par type et ses arrêts, sans aucun fichier exporté ni réimporté à la main.
+
+## F7 — Essai terrain
+
+F7 éprouve l'ensemble avec de vrais agents sur de vrais circuits, dans une commune de recette. Il dépend de F3, F4, F5 et F6.
+
+**Contenu**
+
+- **F7.1 — Préparation.** Choix de la commune, création des comptes d'agents, formulaire de référence publié, fond de carte téléchargé.
+
+- **F7.2 — Prise en main.** Une séance courte avec les agents, et une fiche d'une page en français et en arabe.
+
+- **F7.3 — Relevés réels.** Plusieurs circuits relevés sans assistance, dont au moins un circuit mixte et un passage en zone sans réseau.
+
+- **F7.4 — Mesures.** Temps de saisie par point, autonomie sur une tournée, nombre de collectes perdues ou envoyées en double, écart avec les tracés déjà connus.
+
+- **F7.5 — Consignation.** Tout défaut entre au journal des corrections, avec sa portée.
+
+**Livrables.** Compte rendu d'essai, journal des corrections mis à jour, liste des corrections à faire avant diffusion à d'autres communes.
+
+**Critère de sortie.** Aucune collecte perdue, aucune donnée saisie deux fois, et l'administrateur de la commune intègre les circuits relevés sans aide.
+
+## F8 — Éditeur complet de formulaires
+
+F8 complète l'éditeur simple (F1b) pour que SIIPI ne dépende plus de Kobo, même pour les formulaires complexes. Il dépend de F1b et vient après l'essai terrain, quand les besoins réels sont connus par l'usage.
+
+**Contenu**
+
+- **F8.1 — Logique avancée.** Contraintes, calculs et filtres de choix en cascade, saisis par des menus, sans écrire de formule.
+
+- **F8.2 — Import dans l'éditeur.** Un XLSForm téléversé s'ouvre dans l'éditeur et s'y modifie.
+
+- **F8.3 — Compléments issus de l'essai.** Types de questions et réglages demandés par les communes pendant F7.
+
+**Livrables.** Éditeur complété, import XLSForm dans l'éditeur.
+
+**Critère de sortie.** Un formulaire avec contraintes, calculs et listes en cascade est construit entièrement dans SIIPI, sans Kobo, et se comporte de la même façon dans l'application.
+
+## Risques et points à trancher
+
+Le risque principal est la trace en arrière-plan sur Android (F4) : certains téléphones arrêtent les applications pour économiser la batterie. Il se réduit par un essai précoce sur les téléphones réellement utilisés par les agents.
+
+| Risque                                                                      | Sous-jalon | Parade                                                                                                                                                                  |
+|-----------------------------------------------------------------------------|------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| La trace s'interrompt écran éteint sur certains téléphones                  | F4         | Prototype de trace dès le début de F3, essayé sur trois modèles de téléphones des communes                                                                              |
+| Le moteur de formulaire grossit sans fin                                    | F1, F3     | Sous-ensemble fermé en F0 ; tout ajout passe par une décision écrite                                                                                                    |
+| La précision attendue dépasse ce qu'un téléphone donne                      | F4         | Un téléphone seul donne quelques mètres ; la précision de chaque point est enregistrée et affichée, sans promesse au-delà                                               |
+| Les vidéos saturent le téléphone ou l'envoi                                 | F5         | Plafonds fixés en F0, envoi par morceaux, option Wi-Fi seulement                                                                                                        |
+| Un formulaire change pendant qu'un agent collecte                           | F1, F3     | Une collecte commencée se termine avec sa version ; la version est enregistrée avec chaque collecte                                                                     |
+| Reprise de code sous licence GPL                                            | F4         | Registre des licences ; on étudie le comportement d'OsmAnd, on ne copie pas son code                                                                                    |
+| Claude écrit l'application mais ne peut pas l'essayer sur un vrai téléphone | F3, F4     | Chaque version est installée et essayée sur téléphone par Karim Larguech, sur le terrain pour la trace ; les défauts constatés sont rapportés avant la version suivante |
+
+**Points à trancher en F0**
+
+- [ ] Quelle commune de recette pour F7 ?
+
+- [ ] Quels téléphones les agents utilisent-ils réellement ?
+
+- [ ] Le jalon F ouvre-t-il le rôle « agent de terrain » à d'autres usages (pleins de carburant, constats) ou seulement au relevé de circuit ? À voir avec Nacer.

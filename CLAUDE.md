@@ -9,7 +9,7 @@ règles qu'on ne discute pas.
 > Propriété intellectuelle : FNCT. Hébergement : Tunisie. Données personnelles :
 > voir « Références légales » au §2.
 
-**Décisions tranchées :** `docs/specs_metier/DECISIONS_2026-10-16.md` (mobile, SMS et courriel, OTP, modèles 16.2, mutualisation D-1 à D-7) et `docs/specs_metier/DECISIONS_2026-10-20.md` (versions fantômes, bases d'essai, SMTP, chantier P de mise en production, populations, noms arabes, matrice des densités 17.2, connecteur GPS 17.4 — avec l'ordre de travail) et `docs/specs_metier/DECISIONS_2026-11-04.md` (jalon G, indicateurs ODD et radar, WaCT et WABI reportés). Elles priment sur les valeurs par défaut et les questions ouvertes des spécifications.
+**Décisions tranchées :** `docs/specs_metier/DECISIONS_2026-10-16.md` (mobile, SMS et courriel, OTP, modèles 16.2, mutualisation D-1 à D-7) et `docs/specs_metier/DECISIONS_2026-10-20.md` (versions fantômes, bases d'essai, SMTP, chantier P de mise en production, populations, noms arabes, matrice des densités 17.2, connecteur GPS 17.4 — avec l'ordre de travail) et `docs/specs_metier/DECISIONS_2026-11-04.md` (jalon G, indicateurs ODD et radar, WaCT et WABI reportés) et `docs/specs_metier/DECISIONS_2026-11-12.md` (jalon F : la feuille de route du 12 novembre remplace la spécification du 2 novembre ; sept points à trancher en F0). Elles priment sur les valeurs par défaut et les questions ouvertes des spécifications.
 
 **Où reprendre :** `FEUILLE_DE_ROUTE.md` § 0 donne l'ordre des jalons (S0, puis v0.16 → v0.19), ce qui
 est prêt et ce qui bloque. Les pièces métier sont dans `docs/specs_metier/` (lire `SPEC_v0.16.md`).
@@ -553,3 +553,29 @@ sa **portée**, pas seulement sa cause.
 et des comptes de test, et rendent des tables nationales qu'elles ont modifiées. `module2` à `module6`
 n'écrivent plus dans Dar Chaabane, elles éprouvent sa copie (JC-015), mais une recette ne partage pas sa
 base avec des essais. Les campagnes se lancent sur une pile d'essai séparée.
+
+---
+
+## 10. Jalon F — un sous-jalon à la fois, et rien avant la validation écrite
+
+Le jalon F (application de collecte de terrain) suit `docs/specs_metier/SPEC_F_releve_terrain.md`
+(feuille de route du 12 novembre 2026, sous-jalons F0 à F8) et `docs/specs_metier/DECISIONS_2026-11-12.md`.
+Karim Larguech passe les commandes, en concertation avec Nacer. **Pour chaque sous-jalon, dans cet ordre :**
+
+1. **Présenter les étapes à réaliser** — ce qui sera créé ou modifié, dans quel ordre, comment ce
+   sera vérifié — **et attendre la validation écrite de Karim Larguech.** Aucun code, aucune
+   migration, aucune branche de code avant elle. Un « ok » sur autre chose n'est pas une validation
+   des étapes ; une correction demandée se présente de nouveau.
+2. **Ensuite seulement, coder sur une branche `jalon-f/<sous-jalon>`** (`jalon-f/f0`, `jalon-f/f1`,
+   `jalon-f/f1b`, …), une branche par sous-jalon, avec sa campagne de tests.
+3. **Faire passer les tests** : le protocole du § 7 en entier (`npm test`, les préconditions, la
+   relecture), et le critère de sortie du sous-jalon écrit dans la spécification.
+4. **Fusionner sur GitHub.**
+5. **Mettre à jour le tableau « État des sous-jalons »** de la spécification (état, branche, date de
+   fusion) et la ligne F de `FEUILLE_DE_ROUTE.md`, puis présenter le sous-jalon suivant.
+
+**Les points ouverts de `DECISIONS_2026-11-12.md` § 3 ne se tranchent pas en codant.** Tant qu'une
+entrée datée ne les a pas tranchés, les lignes rouges de `SPEC_v0.16.md` tiennent : pas de GPS
+individuel, aucune trace rattachée à une personne nommée, aucun agrégat par auteur de relevé.
+La spécification du 2 novembre est archivée (`SPEC_F_releve_terrain_v1_2026-11-02.md`) : ses constats
+sur le dépôt (§ 1) restent à lire avant F2 et F6.
