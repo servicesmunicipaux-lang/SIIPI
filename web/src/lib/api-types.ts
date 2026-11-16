@@ -33865,6 +33865,1358 @@ export interface paths {
         };
         trace?: never;
     };
+    "/formulaires-terrain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Les formulaires de terrain
+         * @description Avec une commune : les siens, puis les nationaux qu’elle peut lire (formulaires types, ou affectés à elle ou à toutes). La FNCT sans commune : la bibliothèque nationale. Le directeur et la FNCT ; ni prestataire ni citoyen.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    communeId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Formulaires. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormulaireTerrain"][];
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Téléverser un formulaire nouveau (version 1, brouillon)
+         * @description La FNCT : un formulaire national (sans communeId). Le directeur : un formulaire de sa commune. Le code est le form_id du fichier, unique dans son périmètre. Le fichier d’origine est gardé pour être rouvert dans Kobo.
+         */
+        post: {
+            parameters: {
+                query?: {
+                    communeId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        nomFichier: string;
+                        contenu: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Formulaire et version 1 enregistrés, en brouillon. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            formulaireId: string;
+                            version: {
+                                /** Format: uuid */
+                                id: string;
+                                numero: number;
+                                /** @enum {string} */
+                                etat: "brouillon" | "publie" | "retire";
+                            };
+                            avis?: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                            resume?: {
+                                questions: number;
+                                groupes: number;
+                                repetitions: number;
+                                listes: number;
+                                langues: ("fr" | "ar")[];
+                            } | null;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Un formulaire de ce code existe déjà dans ce périmètre. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Fichier de plus de 8 Mo. */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Formulaire hors du sous-ensemble : chaque erreur nomme sa feuille et sa ligne. Rien n’est enregistré. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            erreurs: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                            avis: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Le volume de stockage n’a pas pu recevoir le fichier d’origine : rien n’est enregistré. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/en-service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Les versions publiées en service dans une commune
+         * @description Ses formulaires publiés et les nationaux publiés qui lui sont affectés (ou à toutes) : ce que téléchargera le téléphone de ses agents (F3).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    communeId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Versions en service. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            formulaire_id: string;
+                            /** Format: uuid */
+                            version_id: string;
+                            code: string;
+                            titre_fr: string;
+                            titre_ar: string | null;
+                            numero: number;
+                            version_xlsform: string | null;
+                            publie_le: string;
+                            /** @enum {string} */
+                            provenance: "commune" | "nationale";
+                        }[];
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/controle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Contrôler un XLSForm, sans rien enregistrer
+         * @description Le sous-ensemble du cadrage F0 (§ 3) et ses conventions (§ 4) : chaque refus cite la feuille, la ligne et la raison ; la définition JSON est rendue si le formulaire passe. Le contrôle se refait à l’enregistrement : cet aperçu n’est jamais repris.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        nomFichier: string;
+                        contenu: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Résultat du contrôle. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            fichier: string;
+                            valide: boolean;
+                            /** @description Chaque refus, avec sa feuille et sa ligne. Vide si le formulaire passe. */
+                            erreurs: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                            /** @description Ce qui est accepté mais mérite d’être dit. */
+                            avis: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                            resume: {
+                                questions: number;
+                                groupes: number;
+                                repetitions: number;
+                                listes: number;
+                                langues: ("fr" | "ar")[];
+                            } | null;
+                            /** @description La définition JSON (format siipi-formulaire/1), seule forme que lit l’application : docs/specs_metier/jalon_f/DEFINITION_FORMULAIRE.md. */
+                            definition: {
+                                [key: string]: unknown;
+                            } | null;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Fichier de plus de 8 Mo. */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/versions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Une version et sa définition JSON
+         * @description La lecture que fera l’application. Une commune ne voit pas les brouillons d’un formulaire national.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Version. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VersionFormulaireTerrain"] & {
+                            /** @description La définition JSON (format siipi-formulaire/1), seule forme que lit l’application : docs/specs_metier/jalon_f/DEFINITION_FORMULAIRE.md. */
+                            definition: {
+                                [key: string]: unknown;
+                            };
+                            code: string;
+                            titre_fr: string;
+                            titre_ar: string | null;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/versions/{id}/fichier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Télécharger le fichier d’origine (XLSForm) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Le classeur tel qu’il a été téléversé. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Fichier absent du volume de stockage. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/versions/{id}/publication": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publier une version
+         * @description Un brouillon seulement. La version publiée jusque-là est retirée (« Remplacée par la version n ») : une seule version en service par formulaire. Publiée, la version ne se modifie plus (la base le tient). Un formulaire national : la FNCT ; un formulaire communal : sa commune.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Version publiée. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            numero: number;
+                            /** @enum {string} */
+                            etat: "brouillon" | "publie" | "retire";
+                            publie_le: string;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Le geste n’est pas permis dans cet état (dit en mots). */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/versions/{id}/retrait": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retirer une version, avec un motif
+         * @description Un brouillon ou une version publiée. La version reste lisible : une collecte faite sous elle s’accepte.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        motif: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Version retirée. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            numero: number;
+                            /** @enum {string} */
+                            etat: "brouillon" | "publie" | "retire";
+                            retire_le: string;
+                            motif_retrait: string;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Le geste n’est pas permis dans cet état (dit en mots). */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Un formulaire, ses versions et ses affectations */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Formulaire. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormulaireTerrain"] & {
+                            /** @description Les versions, de la plus récente à la plus ancienne. */
+                            versions_liste: components["schemas"]["VersionFormulaireTerrain"][];
+                            /** @description En cours d’abord, puis closes ; une affectation n’est jamais effacée. */
+                            affectations: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @description null : toutes les communes. */
+                                commune_id: string | null;
+                                commune_nom: string | null;
+                                affecte_le: string;
+                                retire_le: string | null;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        /** Changer les titres, ou marquer un formulaire national « type » */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        titreFr?: string;
+                        titreAr?: string | null;
+                        estType?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Formulaire. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormulaireTerrain"];
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Le geste n’est pas permis dans cet état (dit en mots). */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Téléverser une nouvelle version (brouillon)
+         * @description Numérotée à la suite. Un form_id différent du code du formulaire est un avis, pas un refus.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        nomFichier: string;
+                        contenu: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Version enregistrée, en brouillon. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            formulaireId: string;
+                            version: {
+                                /** Format: uuid */
+                                id: string;
+                                numero: number;
+                                /** @enum {string} */
+                                etat: "brouillon" | "publie" | "retire";
+                            };
+                            avis?: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                            resume?: {
+                                questions: number;
+                                groupes: number;
+                                repetitions: number;
+                                listes: number;
+                                langues: ("fr" | "ar")[];
+                            } | null;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Fichier de plus de 8 Mo. */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Formulaire hors du sous-ensemble : chaque erreur nomme sa feuille et sa ligne. Rien n’est enregistré. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            erreurs: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                            avis: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Le volume de stockage n’a pas pu recevoir le fichier d’origine : rien n’est enregistré. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/{id}/affectation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Affecter un formulaire national à toutes les communes ou à une liste
+         * @description La FNCT seule ; un formulaire national qui a une version publiée. Ce qui n’est plus voulu se clôt (jamais effacé) ; ce qui l’est déjà garde sa date. Un formulaire conçu par une commune reste dans cette commune (409).
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        toutes: boolean;
+                        /** @default [] */
+                        communes?: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Affectations en cours. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            formulaireId: string;
+                            toutes: boolean;
+                            affectations: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @description null : toutes les communes. */
+                                commune_id: string | null;
+                                commune_nom: string | null;
+                                affecte_le: string;
+                                retire_le: string | null;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Le geste n’est pas permis dans cet état (dit en mots). */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/{id}/copie": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copier un formulaire (bibliothèque des formulaires types)
+         * @description Le directeur copie un formulaire type dans sa commune ; la FNCT copie tout formulaire (celui d’une commune compris) en formulaire national. La copie est un formulaire à part : sa version 1, en brouillon, reprend la définition et le fichier de la version copiée (la publiée, sauf versionId).
+         */
+        post: {
+            parameters: {
+                query?: {
+                    communeId?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        versionId?: string;
+                        code?: string;
+                        titreFr?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Copie enregistrée. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            formulaireId: string;
+                            version: {
+                                /** Format: uuid */
+                                id: string;
+                                numero: number;
+                                /** @enum {string} */
+                                etat: "brouillon" | "publie" | "retire";
+                            };
+                            avis?: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                            resume?: {
+                                questions: number;
+                                groupes: number;
+                                repetitions: number;
+                                listes: number;
+                                langues: ("fr" | "ar")[];
+                            } | null;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Le geste n’est pas permis dans cet état (dit en mots). */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -36974,6 +38326,73 @@ export interface components {
             voisin_circuit: string | null;
             /** @description Distance au point de collecte actif le plus proche. Une proposition à quinze mètres d'un arrêt déjà desservi est un doublon, et le citoyen ne peut pas le savoir — il ne voit pas la tournée. Ce chiffre le dit en une seconde. Il mesure, il ne conclut pas. */
             voisin_distance_m: number | null;
+        };
+        VersionFormulaireTerrain: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            formulaire_id: string;
+            commune_id: string | null;
+            /** @description Numéro de SIIPI : 1, 2, 3… dans le formulaire. */
+            numero: number;
+            /** @enum {string} */
+            etat: "brouillon" | "publie" | "retire";
+            /** @enum {string} */
+            origine: "televersement" | "copie";
+            /** @description La valeur « version » de la feuille settings, telle quelle. */
+            version_xlsform: string | null;
+            fichier_nom: string;
+            fichier_sha256: string;
+            fichier_taille: number;
+            /** Format: uuid */
+            copie_de_version_id: string | null;
+            avis: {
+                /** @enum {string} */
+                feuille: "classeur" | "survey" | "choices" | "settings";
+                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                ligne: number | null;
+                colonne: string | null;
+                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                message: string;
+            }[];
+            created_at: string;
+            publie_le: string | null;
+            retire_le: string | null;
+            motif_retrait: string | null;
+        };
+        FormulaireTerrain: {
+            /** Format: uuid */
+            id: string;
+            /** @description La commune qui l’a conçu ; null pour un formulaire national (FNCT). */
+            commune_id: string | null;
+            commune_nom: string | null;
+            code: string;
+            titre_fr: string;
+            titre_ar: string | null;
+            /** @description Formulaire type de la bibliothèque nationale : toute commune le lit et le copie. */
+            est_type: boolean;
+            /** Format: uuid */
+            copie_de_version_id: string | null;
+            copie_de_code: string | null;
+            copie_de_numero: number | null;
+            created_at: string;
+            updated_at: string;
+            versions: number;
+            derniere_version: {
+                /** Format: uuid */
+                id: string;
+                numero: number;
+                /** @enum {string} */
+                etat: "brouillon" | "publie" | "retire";
+            } | null;
+            version_publiee: {
+                /** Format: uuid */
+                id: string;
+                numero: number;
+                publie_le: string;
+            } | null;
+            affecte_a_toutes: boolean;
+            communes_affectees: number;
         };
     };
     responses: never;

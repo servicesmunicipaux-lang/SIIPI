@@ -273,6 +273,21 @@ export type AccompagnementActeur = Reponse<'/periode-transitoire/acteurs/{id}', 
 export type ConversionInformel = Reponse<'/periode-transitoire/conversion', 'get'>;
 export type SecteurInformelNational = Reponse<'/periode-transitoire/national', 'get'>;
 export type ElementListeNationale = ReglesInformel['listes'][number]['elements'][number];
+// --- Jalon F, F1 : les formulaires de terrain ---
+export type FormulaireTerrain = Reponse<'/formulaires-terrain/{id}', 'put'>;
+export type FormulaireTerrainDetail = Reponse<'/formulaires-terrain/{id}', 'get'>;
+export type VersionFormulaireTerrain = FormulaireTerrainDetail['versions_liste'][number];
+export type VersionFormulaireAvecDefinition = Reponse<'/formulaires-terrain/versions/{id}', 'get'>;
+export type ControleFormulaireTerrain = Reponse<'/formulaires-terrain/controle', 'post'>;
+export type ConstatFormulaireTerrain = ControleFormulaireTerrain['erreurs'][number];
+export type FormulaireEnService = Reponse<'/formulaires-terrain/en-service', 'get'>[number];
+export type VersionFormulaireCreee = ReponseCreee<'/formulaires-terrain', 'post'>;
+
+/** Le fichier d'origine d'une version (XLSForm), pour le rouvrir dans Kobo. */
+export function telechargerFormulaireOrigine(versionId: string): Promise<void> {
+  return telecharger(`/formulaires-terrain/versions/${encodeURIComponent(versionId)}/fichier`, 'formulaire.xlsx');
+}
+
 // --- Jalon G, lot G1 : les listes des assimilés, les grilles tarifaires ---
 export type ListesAssimiles = Reponse<'/listes-assimiles', 'get'>;
 export type ElementListeAssimiles = ListesAssimiles['listes'][number]['elements'][number];
@@ -1403,6 +1418,37 @@ export const api = {
     requete<ElementListeAssimiles>(`/listes-assimiles/elements/${id}/fin`, { method: 'POST', body: JSON.stringify(saisie) }),
   retirerElementAssimiles: (id: string, motif: string) =>
     requete<ElementListeAssimiles>(`/listes-assimiles/elements/${id}/retrait`, { method: 'POST', body: JSON.stringify({ motif }) }),
+  // --- Jalon F, F1 : les formulaires de terrain --------------------------------
+  formulairesTerrain: (communeId: string | null) =>
+    requete<FormulaireTerrain[]>(`/formulaires-terrain${communeId ? `?communeId=${encodeURIComponent(communeId)}` : ''}`),
+  formulairesEnService: (communeId: string) =>
+    requete<FormulaireEnService[]>(`/formulaires-terrain/en-service?communeId=${encodeURIComponent(communeId)}`),
+  formulaireTerrain: (id: string) => requete<FormulaireTerrainDetail>(`/formulaires-terrain/${encodeURIComponent(id)}`),
+  versionFormulaireTerrain: (id: string) =>
+    requete<VersionFormulaireAvecDefinition>(`/formulaires-terrain/versions/${encodeURIComponent(id)}`),
+  controlerFormulaireTerrain: (saisie: Corps<'/formulaires-terrain/controle', 'post'>) =>
+    requete<ControleFormulaireTerrain>('/formulaires-terrain/controle', { method: 'POST', body: JSON.stringify(saisie) }),
+  televerserFormulaireTerrain: (communeId: string | null, saisie: Corps<'/formulaires-terrain', 'post'>) =>
+    requete<VersionFormulaireCreee>(`/formulaires-terrain${communeId ? `?communeId=${encodeURIComponent(communeId)}` : ''}`, {
+      method: 'POST',
+      body: JSON.stringify(saisie),
+    }),
+  televerserVersionFormulaireTerrain: (id: string, saisie: Corps<'/formulaires-terrain/{id}/versions', 'post'>) =>
+    requete<VersionFormulaireCreee>(`/formulaires-terrain/${encodeURIComponent(id)}/versions`, { method: 'POST', body: JSON.stringify(saisie) }),
+  publierVersionFormulaireTerrain: (id: string) =>
+    requete<unknown>(`/formulaires-terrain/versions/${encodeURIComponent(id)}/publication`, { method: 'POST', body: '{}' }),
+  retirerVersionFormulaireTerrain: (id: string, motif: string) =>
+    requete<unknown>(`/formulaires-terrain/versions/${encodeURIComponent(id)}/retrait`, { method: 'POST', body: JSON.stringify({ motif }) }),
+  modifierFormulaireTerrain: (id: string, saisie: Corps<'/formulaires-terrain/{id}', 'put'>) =>
+    requete<FormulaireTerrain>(`/formulaires-terrain/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(saisie) }),
+  affecterFormulaireTerrain: (id: string, saisie: Corps<'/formulaires-terrain/{id}/affectation', 'put'>) =>
+    requete<unknown>(`/formulaires-terrain/${encodeURIComponent(id)}/affectation`, { method: 'PUT', body: JSON.stringify(saisie) }),
+  copierFormulaireTerrain: (id: string, communeId: string | null, saisie: Corps<'/formulaires-terrain/{id}/copie', 'post'>) =>
+    requete<VersionFormulaireCreee>(
+      `/formulaires-terrain/${encodeURIComponent(id)}/copie${communeId ? `?communeId=${encodeURIComponent(communeId)}` : ''}`,
+      { method: 'POST', body: JSON.stringify(saisie) }
+    ),
+
   // --- Jalon G, lot G1 : les grilles tarifaires (écriture : le directeur) ---------
   grillesTarifaires: (communeId: string) =>
     requete<GrilleTarifaire[]>(`/grilles-tarifaires?communeId=${encodeURIComponent(communeId)}`),

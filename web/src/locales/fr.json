@@ -157,7 +157,8 @@
       "conservation": "Conservation des photos",
       "wapla": "Bilans WaPla étayés",
       "exploitation": "État de l'exploitation",
-      "informel": "Secteur informel"
+      "informel": "Secteur informel",
+      "formulaires": "Formulaires de terrain"
     },
     "demo": {
       "titre": "Mode démo — le jumeau numérique",
@@ -1104,7 +1105,8 @@
       "gps": "Intégration GPS",
       "grillesTarifaires": "Grilles tarifaires",
       "etablissements": "Établissements",
-      "conventions": "Conventions"
+      "conventions": "Conventions",
+      "formulairesTerrain": "Formulaires de terrain"
     },
     "etats": {
       "fait": "Fait",
@@ -4929,6 +4931,97 @@
       "address": "Adresse",
       "responsible_officer": "Responsable de la propreté (nom ou fonction)",
       "responsible_phone": "Téléphone du responsable"
+    }
+  },
+  "formulairesTerrain": {
+    "titre": "Formulaires de terrain",
+    "introNational": "La bibliothèque nationale des formulaires de l'application de terrain : téléversez un XLSForm, contrôlez-le, publiez une version, affectez-la à toutes les communes ou à une liste, et marquez les formulaires types que les communes copient.",
+    "introCommune": "Les formulaires de votre commune, les formulaires types de la FNCT (à copier pour les adapter) et ceux que la FNCT vous a affectés. Une version publiée ne se modifie plus : on en publie une nouvelle.",
+    "televerser": "Téléverser un XLSForm",
+    "televerserAide": "Le fichier .xlsx tel que Kobo l'exporte. Il est d'abord contrôlé, sans rien enregistrer : chaque erreur cite sa feuille et sa ligne.",
+    "controleEnCours": "Contrôle du fichier…",
+    "controleValide": "Le formulaire passe le contrôle.",
+    "controleRefuse": "Formulaire refusé : {{n}} erreur(s) à corriger dans le fichier.",
+    "resume": "{{questions}} questions, {{groupes}} groupes, {{repetitions}} groupe(s) répété(s), {{listes}} listes ; langues : {{langues}}.",
+    "erreurs": "Erreurs (le formulaire n'est pas enregistré)",
+    "avis": "Avis (accepté, mais à savoir)",
+    "voirApercu": "Voir l'aperçu",
+    "enregistrerNouveau": "Enregistrer comme nouveau formulaire",
+    "enregistrerVersion": "Enregistrer comme nouvelle version de « {{titre}} »",
+    "enregistre": "Enregistré : version {{n}}, en brouillon. Vérifiez l'aperçu, puis publiez-la.",
+    "aucun": "Aucun formulaire pour l'instant.",
+    "aucuneEnService": "Aucune",
+    "colonnes": {
+      "formulaire": "Formulaire",
+      "provenance": "Provenance",
+      "enService": "En service",
+      "derniere": "Dernière version",
+      "affectation": "Affectation",
+      "version": "Version",
+      "etat": "État",
+      "fichier": "Fichier d'origine",
+      "dates": "Dates"
+    },
+    "provenance": {
+      "type": "Formulaire type (FNCT)",
+      "national": "National (FNCT)",
+      "commune": "De la commune"
+    },
+    "etats": {
+      "brouillon": "Brouillon",
+      "publie": "Publiée",
+      "retire": "Retirée"
+    },
+    "toutes": "Toutes les communes",
+    "liste": "Une liste de communes",
+    "nCommunes": "{{n}} commune(s)",
+    "nonAffecte": "Non affecté",
+    "ouvrir": "Ouvrir",
+    "copieDe": "Copie de {{code}} (v{{n}})",
+    "copierNational": "Copier en formulaire national",
+    "copierCommune": "Copier dans ma commune",
+    "copieCode": "Code du formulaire copié (unique dans son périmètre) :",
+    "copie": "Copie enregistrée : sa version 1 est en brouillon.",
+    "estType": "Formulaire type (bibliothèque)",
+    "typeModifie": "Bibliothèque des formulaires types mise à jour.",
+    "nAvis": "{{n}} avis",
+    "origineCopie": "copie",
+    "publieLe": "Publiée le {{date}}",
+    "retireLe": "Retirée le {{date}}",
+    "apercuCourt": "Aperçu",
+    "telecharger": "Fichier d'origine",
+    "publier": "Publier",
+    "confirmerPublication": "Publier la version {{n}} ? Elle ne pourra plus être modifiée, et la version en service sera retirée.",
+    "publiee": "Version {{n}} publiée.",
+    "retirer": "Retirer",
+    "motifRetrait": "Motif du retrait (obligatoire) :",
+    "retiree": "Version {{n}} retirée.",
+    "affectationTitre": "Affectation",
+    "affectationSansPublication": "Publiez une version avant d'affecter ce formulaire.",
+    "rechercherCommune": "Rechercher une commune",
+    "affecter": "Enregistrer l'affectation",
+    "affectationEnregistree": "Affectation enregistrée.",
+    "affectationsCloses": "{{n}} affectation(s) close(s), gardée(s) dans l'historique.",
+    "apercuTitre": "Aperçu : {{titre}}",
+    "apercu": {
+      "langue": "Langue de l'aperçu",
+      "montrerCalculs": "Montrer les calculs cachés",
+      "metadonnees": "Rempli par l'application, sans question : {{liste}}.",
+      "affichee": "Affichée si :",
+      "controle": "Contrôle :",
+      "filtre": "Choix filtrés par :",
+      "defaut": "Valeur par défaut :",
+      "calcul": "Calcul caché :",
+      "requis": "obligatoire",
+      "repete": "répété",
+      "troncon": "Posé à chaque tronçon du trajet.",
+      "point": "Posé à chaque point placé sur la carte ; sa position est prise automatiquement.",
+      "listeSiipi": "Liste {{liste}} : fournie par SIIPI pour la commune de l'agent, avec le choix « Autre ».",
+      "photo": "Prendre une photo",
+      "son": "Enregistrer un son",
+      "position": "Position prise automatiquement",
+      "trajet": "Trajet enregistré automatiquement : un point toutes les {{s}} s.",
+      "ligne": "Tracer une ligne"
     }
   }
 }

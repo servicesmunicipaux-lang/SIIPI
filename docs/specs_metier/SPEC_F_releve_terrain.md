@@ -166,7 +166,7 @@ Tenu à jour par Claude Code à la fin de chaque sous-jalon (étape 6 de la mét
 | Sous-jalon | État | Branche | Date de fusion |
 |---|---|---|---|
 | F0 — Cadrage | Rédigé, à valider par la FNCT (`jalon_f/F0_CADRAGE.md`) | `jalon-f/f0` | |
-| F1 — Formulaires dans SIIPI | À faire | | |
+| F1 — Formulaires dans SIIPI | Développé (v0.15.97), non fusionné — GitHub inaccessible | `jalon-f/developpement` | |
 | F1b — Éditeur simple | À faire | | |
 | F2 — API terrain et zone de dépôt | À faire | | |
 | F3 — Socle mobile | À faire | | |

@@ -5,6 +5,78 @@ un lot de fonctionnalités groupées par dépendance réelle, pas par rubrique d
 cahier des charges. Chaque entrée renvoie aux identifiants du cahier des
 charges (`B5.5.2`, `C3.1`, …) tels que suivis dans la feuille de route.
 
+## [0.15.97] — 2026-11-16 — Jalon F, F1 : les formulaires de terrain dans SIIPI
+
+Le sous-jalon F1 du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md`, F1.1 à F1.7), construit sur les
+propositions du cadrage F0 (`docs/specs_metier/jalon_f/F0_CADRAGE.md`, §§ 3 et 4), retenues comme base de travail.
+Les points ouverts de `DECISIONS_2026-11-12.md` § 3 ne sont pas tranchés : F1 tient leurs lignes rouges (aucun nom
+d'agent servi, aucun type de question qui désignerait une personne ou son téléphone).
+
+### Ajouté
+- **Les formulaires de terrain et leurs versions** (migration 105 : `formulaires_terrain`,
+  `formulaires_terrain_versions`, `formulaires_terrain_affectations`). Chaque téléversement crée une **version
+  numérotée** (1, 2, 3…) : brouillon → publiée → retirée (ou brouillon → retirée), avec un motif. **Une version
+  publiée ne se modifie plus** — sa définition, son fichier, son numéro : la base le tient (déclencheur
+  `trg_formulaires_terrain_versions_figee`). **Une seule version en service** par formulaire : publier la version n
+  retire la précédente (« Remplacée par la version n »), qui reste lisible ; une version plus ancienne que la
+  publiée ne se republie pas. Gestes par `app.publier_version_formulaire` et `app.retirer_version_formulaire`, sous
+  le verrou du formulaire et les politiques de l'appelant.
+- **Le contrôle d'un XLSForm** (`services/xlsform.ts`, lu par `services/xlsx.ts`, qui sait désormais lire toutes les
+  feuilles d'un classeur) : le sous-ensemble du cadrage § 3 et les conventions du § 4. **Tout refus cite la feuille,
+  la ligne et la raison**, avec le message du cadrage, et tous les refus sont rendus d'un coup. Refusés : `video`,
+  `or_other`, `start-geopoint`, `username`, `deviceid`, `phonenumber`, `audit`, tout type hors de la liste, un groupe
+  répété dans un autre, un groupe non fermé ou fermé deux fois, une fonction hors de la liste, `pulldata` hors des
+  listes `siipi_` ou sur une colonne non servie, un `${nom}` qui ne désigne rien, les colonnes `appearance`,
+  `read_only`, `repeat_count`, `trigger`, `media::…`, `file` remplie, `randomize=true`, les réglages de trace dans
+  `parameters` ou `default`, `public_key`, `submission_url`, `auto_send`, `auto_delete`, une liste `siipi_` inconnue,
+  **`siipi_personnel` (réservée, non servie : point ouvert 2)**, un nom réservé (`troncon`, `point`, `trajet`,
+  `trajet_intervalle_s`, `trajet_distance_m`, `siipi_…`) employé pour autre chose. Les points « à décider » du
+  cadrage suivent sa proposition (`date`, `decimal`, `start`, `end`, `today`, `hint`, `required_message`, `not`,
+  `true`, `false` lus ; `label` sans langue lu comme français ; contrainte sans message et `style` : un avis).
+- **La définition JSON** (format `siipi-formulaire/1`), seule forme que lit l'application : son format complet est
+  un contrat, `docs/specs_metier/jalon_f/DEFINITION_FORMULAIRE.md` (types, groupes, répétitions, expressions gardées
+  en texte XPath, libellés fr/ar, listes de choix, listes `siipi_` employées et leurs colonnes, réglages de la trace,
+  version). L'application mobile (F3) et l'éditeur (F1b) le suivront.
+- **Le fichier d'origine** gardé sur le volume de stockage, **rangé par son empreinte**
+  (`_formulaires_terrain/<2>/<sha256>.xlsx`) : écrit une fois, partagé par une copie, téléchargeable pour être rouvert
+  dans Kobo. La table `fichiers` exige une commune, qu'un formulaire national n'a pas.
+- **National ou communal.** La FNCT téléverse les formulaires nationaux et les **affecte à toutes les communes ou à
+  une liste** (une affectation se clôt, jamais effacée) ; le directeur téléverse et publie ceux de sa commune, **qui
+  restent dans sa commune** (la base refuse leur affectation) ; la FNCT les lit sans les modifier. Une commune ne voit
+  ni les brouillons d'un formulaire national, ni un formulaire national qui ne lui est pas affecté (sauf un type).
+  `app.formulaires_terrain_en_service(commune)` : les versions publiées en service dans une commune, ce que le
+  téléphone téléchargera (F3).
+- **La bibliothèque des formulaires types** (F1.7) : un formulaire national marqué « type », lisible par toute
+  commune, qui le **copie** pour l'adapter — la copie est un formulaire à part, avec ses propres versions ; la FNCT
+  copie aussi le formulaire d'une commune en formulaire national, puis le marque « type ». **« Collecte des données
+  primaires »**, le formulaire de référence du relevé de circuit, est le premier : chargé et publié par le seed avec
+  le référentiel (`seed/formulairesTypes.ts`), sur toute base, après le même contrôle qu'un téléversement ; rejouable.
+- **Les routes** `/formulaires-terrain` : liste, en service, contrôle (sans enregistrer), téléversement, nouvelle
+  version, lecture d'une version et de sa définition, fichier d'origine, publication, retrait, affectation, copie,
+  titres et marque « type » — toutes au contrat. Un fichier refusé : **422** avec chaque erreur et chaque avis.
+- **L'écran « Formulaires de terrain »** (`web/src/composants/terrain/`) : dans le portail communal (pôle Terrain) et
+  dans l'observatoire national (Outils de la FNCT). Choisir un fichier le contrôle ; ses erreurs s'affichent avec leur
+  feuille et leur ligne ; **l'aperçu montre le formulaire tel que l'agent le verra** (F1.6), en français ou en arabe,
+  les conditions et contrôles écrits sous chaque question, sans être évalués (un second moteur divergerait de celui
+  de l'application) ; versions, publication, retrait, fichier d'origine, affectation (FNCT), copie d'un formulaire
+  type. FR et AR.
+
+### Ce que la campagne `formulaires-terrain` éprouve
+Elle commence par les refus : sans compte, un prestataire, un citoyen, une commune qui téléverse chez une autre, la
+FNCT qui téléverse dans une commune ; dix-neuf formulaires fautifs fabriqués par la campagne (dont le **type non
+supporté, refusé avec un message qui nomme la ligne 3**, au contrôle et au téléversement), un fichier qui n'est pas un
+classeur ; puis, en base, une version publiée réécrite, un état qui recule, deux versions publiées, un formulaire
+communal affecté ou « type ». Le parcours suit le **critère de sortie** : le formulaire de référence (copié dans
+`backend/tests/donnees/`) passe le contrôle sans erreur ni avis, est **téléversé, publié et affecté à une commune**,
+qui l'a en service et lit sa définition, quand une autre ne le voit pas ; versions, retrait, fichier d'origine
+téléchargé à l'identique, bibliothèque des formulaires types et copies, affectation à toutes qui clôt la précédente,
+journal d'audit sans la définition. Deux communes de test, des comptes temporaires, des formulaires nationaux
+`test_f1_…` effacés en partant ; aucune ligne d'une commune réelle ne bouge et le formulaire type du seed n'est que lu.
+
+### Non fait (suite du jalon)
+- Le rôle « agent de terrain » et le téléchargement des formulaires et des listes `siipi_` par le téléphone (F2, F3).
+- L'ouverture du formulaire de référence dans Kobo reste à faire par une personne (critère de F0).
+
 ## [0.15.96] — 2026-11-12 — Jalon G, lot G4b : les avenants et le renouvellement des conventions
 
 Le lot G4b du jalon G (`docs/specs_metier/SPEC_G_assimiles_conventions.md`, § 3.4 ; décision du 11 novembre 2026 :

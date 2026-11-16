@@ -67,6 +67,7 @@ import { grillesTarifairesRouter } from './routes/grillesTarifaires.routes.js';
 import { etablissementsRouter } from './routes/etablissements.routes.js';
 import { importEtablissementsRouter } from './routes/importEtablissements.routes.js';
 import { conventionsRouter } from './routes/conventions.routes.js';
+import { formulairesTerrainRouter } from './routes/formulairesTerrain.routes.js';
 // La couche WaPla : app.ts monte ses routes, et c'est tout ce que SIIPI en connaît.
 import { waplaRouter } from './wapla/routes.js';
 import { courrielRouter } from './routes/courriel.routes.js';
@@ -298,6 +299,8 @@ export const ROUTEURS: Array<[string, Router]> = [
   ['/volumetrie', volumetrieRouter],
   // Le coût de collecte, par circuit et par engin (lot C).
   ['/cout-collecte', coutCollecteRouter],
+  // Les formulaires de terrain (jalon F, F1) : téléversement, contrôle, versions, affectation.
+  ['/formulaires-terrain', formulairesTerrainRouter],
 ];
 
 for (const [prefixe, routeur] of ROUTEURS) {
