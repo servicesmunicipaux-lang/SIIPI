@@ -1,0 +1,5 @@
+name,label,code,mode_collecte,poste,voyages_par_jour,vehicule_id
+Y001,Circuit fictif 1,CF-1,porte_a_porte,jour,1,X001
+Y002,Circuit fictif 2,CF-2,conteneurs,nuit,2,X002
+Y003,Circuit fictif 3,CF-3,mixte,jour,1,X003
+autre,Autre,,,,,
