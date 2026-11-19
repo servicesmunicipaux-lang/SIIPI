@@ -3,6 +3,8 @@
 library;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_map/flutter_map.dart' show MapCachingProvider;
+import 'package:path/path.dart' as p;
 
 import '../appareil/photo.dart';
 import '../appareil/position.dart';
@@ -13,6 +15,7 @@ import '../reseau/client_terrain.dart';
 import '../synchro/file_envoi.dart';
 import '../synchro/session.dart';
 import '../synchro/synchro_descendante.dart';
+import '../trace/registre_traces.dart';
 
 class Services {
   Services({
@@ -27,8 +30,12 @@ class Services {
     required this.dossierMedias,
     required this.nouvelId,
     required this.versionApplication,
+    required this.traces,
+    this.cacheTuiles,
+    String? dossierExports,
     Horloge? horloge,
-  }) : horloge = horloge ?? const HorlogeSysteme();
+  })  : horloge = horloge ?? const HorlogeSysteme(),
+        dossierExports = dossierExports ?? p.join(p.dirname(dossierMedias), 'exports');
 
   final Depot depot;
   final ClientTerrain client;
@@ -42,6 +49,16 @@ class Services {
   final String Function() nouvelId;
   final String versionApplication;
   final Horloge horloge;
+
+  /// Un enregistreur de trace par collecte, pour toute la vie de
+  /// l'application (F4).
+  final RegistreTraces traces;
+
+  /// Le cache borné des tuiles déjà vues ; nul dans les tests.
+  final MapCachingProvider? cacheTuiles;
+
+  /// Où s'écrit l'export GPX d'une trace.
+  final String dossierExports;
 
   /// La langue choisie par l'agent (`fr`, `ar`), ou `null` : celle du
   /// téléphone.

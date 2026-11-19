@@ -1,7 +1,7 @@
 name: siipi_terrain
 description: "SIIPI Terrain — application de collecte de terrain de la FNCT (jalon F)."
 publish_to: 'none'
-version: 0.3.0+1
+version: 0.4.0+2
 
 environment:
   sdk: ^3.14.0

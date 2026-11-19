@@ -17,8 +17,10 @@ seul et se recompose selon les réponses (pertinence, groupes, répétitions) **
 Les actions de terrain (poser un point, couper ici, pause, objet libre) sont **par-dessus la carte**. Mise en page
 éprouvée en portrait, en FR et en AR (droite à gauche), sur petit écran.
 
-En F3, la fenêtre est en place avec le fond OpenStreetMap et la position courante ; trajet, tronçons, points posés,
-objets libres et actions de terrain arrivent en F4 et F5 (emplacement `actionsTerrain` de `CarteTerrain`).
+En F3, la fenêtre est en place avec le fond OpenStreetMap et la position courante. En F4, la carte y devient vivante :
+elle écoute l'enregistreur de trace elle-même et redessine trajet, tronçons et points posés à chaque point, **sans être
+recréée** et sans que la fenêtre bouge, pendant que le panneau des questions défile ou se recompose. Les objets libres
+arrivent en F5.
 
 ## 2. Architecture
 
@@ -37,10 +39,16 @@ lib/
                          synchro_descendante.dart (formulaires et listes, seulement ce qui a changé),
                          file_envoi.dart (envoi automatique, données avant médias, morceaux, reprise, Wi-Fi)
   collecte/              controleur_collecte.dart : une collecte en saisie, écrite à chaque réponse
+  trace/                 F4, Dart pur sauf source_trace.dart : reglage_trace (intervalle, seuil de précision),
+                         echantillonneur (tri des mesures), decoupage (tronçons, coupures, rattachement des points),
+                         enregistreur_trace (départ, pause, reprise, rattrapage du journal), journal_trace,
+                         registre_traces (un enregistreur par collecte), geodesie, gpx, source_trace (canal Android)
+  donnees/depot_trace.dart  points, tronçons et état de la trace dans la base locale
   appareil/              reseau.dart, position.dart (canal Android), photo.dart (image_picker)
   ecrans/, widgets/      connexion, accueil, collecte (carte + panneau), paramètres
   l10n/                  app_fr.arb, app_ar.arb → genere/ (flutter gen-l10n)
-android/app/src/main/kotlin/…/MainActivity.kt   le canal : ConnectivityManager, LocationManager
+android/app/src/main/kotlin/…/MainActivity.kt   le canal : ConnectivityManager, LocationManager, batterie
+android/app/src/main/kotlin/…/ServiceTrace.kt   le service de premier plan de la trace (F4.1)
 ```
 
 Chaque pièce qui touche l'appareil ou le réseau est derrière une interface (`ClientTerrain`, `SurveillanceReseau`,
@@ -63,8 +71,30 @@ Chaque pièce qui touche l'appareil ou le réseau est derrière une interface (`
 Tunis (UTC+1). Point ouvert 4 non tranché : c'est la variante C du cadrage.
 
 **Lignes rouges tenues** (DECISIONS_2026-11-12.md § 3, non tranché) : aucune position attachée à une personne, aucun nom
-d'agent sur le téléphone, aucune liste nominative demandée ; la position n'est gardée que si l'agent la pose comme
-réponse d'un `geopoint`.
+d'agent sur le téléphone, aucune liste nominative demandée ; hors trace, la position n'est gardée que si l'agent la pose
+comme réponse d'un `geopoint`. La trace (F4) appartient à la collecte et à son engin, jamais au compte : ni le service,
+ni la base locale, ni le GPX ne portent d'identité de personne (point ouvert 1, variante B du cadrage § 1.4).
+
+## 3 bis. Ce que fait F4 — la trace et la carte
+
+| | |
+|---|---|
+| **F4.1 Arrière-plan** | `ServiceTrace.kt` : service de premier plan déclaré (type `location`), notification permanente dans la langue de l'agent, relancé par Android s'il est tué (`START_STICKY`). Écrit sans paquet tiers (LocationManager, GPS seul). |
+| **F4.2 Intervalle** | En secondes (1 à 60) ou en mètres (5 à 100), au choix de l'agent dans la feuille du trajet ; par défaut celui du formulaire (`definition.trace`, calculs `trajet_intervalle_s` / `trajet_distance_m`), sinon 5 s. L'origine du réglage est affichée. |
+| **F4.3 Contenu d'un point** | Latitude, longitude, altitude, précision, vitesse, cap, instant avec son décalage. |
+| **F4.4 Précision** | Au-delà de 15 m (seuil du cadrage § 6), le point est **marqué** écarté : hors du tracé affiché et du GPX, **gardé** en base et compté. |
+| **F4.5 Carte en direct** | `flutter_map`, fond OpenStreetMap avec attribution ; cache **borné** (100 Mo) des seules tuiles déjà vues (`BuiltInMapCachingProvider` de flutter_map, aucune dépendance de plus), **aucun préchargement**. |
+| **F4.6 Fond hors ligne** | **Non fait, conditionné** aux tuiles servies par la FNCT : un fond téléchargé à l'avance n'est pas permis par la politique d'usage des tuiles d'OpenStreetMap (`REGISTRE_LICENCES.md` § 5). La feuille du trajet le dit à l'agent. |
+| **F4.7 Couper ici** | Ferme le tronçon ouvert, pose les questions du groupe `troncon` (feuille par-dessus l'écran), ouvre le suivant ; la coupure se corrige après coup, point par point, et réattribue les points posés qu'elle traverse. |
+| **F4.8 Poser un point** | Ajoute une instance du groupe répété des points (repéré par son geopoint), y écrit la position courante, la rattache au tronçon en cours, amène ses questions à l'écran. |
+| **Pause, reprise** | Le service cesse de mesurer en pause ; la reprise continue le même tronçon. |
+| **F4.9 Arrêt involontaire** | Chaque point gardé est écrit en base **avant le suivant** ; le service écrit en plus chaque mesure dans son journal (`files/trace/<collecte>.jsonl`). Si l'application meurt, le service continue ; à la réouverture, le journal est rattrapé avec le même tri et les mêmes rangs, sans doublon (numéro de mesure). Une ligne coupée par l'arrêt est ignorée. |
+| **F4.10 Batterie** | Niveau relevé au départ et à l'arrêt, consigné dans la session ; « non mesurée » si le téléphone ne le donne pas ou s'il a été mis en charge. |
+| **Export GPX** | GPX 1.1 dans le dossier des exports de l'application : un `trkseg` par tronçon, les points posés en `wpt`, heures en UTC (le même instant, converti), aucun nom de personne ni identifiant de compte ou de téléphone. |
+
+Éprouvé par `test/trace/pieces_pures_test.dart` (tri, intervalle en mètres, découpage et correction, GPX, journal),
+`test/trace/enregistreur_test.dart` (départ, pause, reprise, reprise après arrêt simulé avec rattrapage du journal,
+mesure arrivée après « Terminer ») et `test/ecrans/carte_trace_test.dart` (l'écran).
 
 ## 4. Contrôles
 
@@ -122,3 +152,13 @@ Flutter) : à remplacer avant toute diffusion.
 6. **Le Keystore** (`flutter_secure_storage`) après redémarrage du téléphone, et la reprise d'une collecte après que
    l'application a été tuée.
 7. **Les durées du cadrage § 6** (7 jours hors réseau, 1 Mo par morceau, 2048 px) mesurées sur les téléphones relevés.
+8. **Le critère de sortie de F4** : une tournée réelle de **deux heures écran éteint**, comparée à une trace OsmAnd
+   prise en même temps (longueur, forme, trous, points écartés).
+9. **Le service de trace** (`ServiceTrace.kt`, jamais compilé ici) : notification permanente, autorisations de position
+   et de notification (Android 13 et plus), survie écran éteint, application balayée des récentes puis tuée par
+   Android ; rattrapage du journal à la réouverture ; économiseurs de batterie des fabricants.
+10. **Les réglages** : 5 s et 10 m sur une tournée réelle ; seuil de 15 m (part des points écartés en ville dense) ;
+    batterie consommée en deux heures, comparée à OsmAnd.
+11. **La carte en direct** : fluidité du trait sur deux heures de points, tuiles du cache réaffichées sans réseau dans
+    une rue déjà vue, couper ici et poser un point d'une main, en FR et en AR.
+12. **L'export GPX** ouvert dans OsmAnd ou JOSM : segments, points posés, heures.

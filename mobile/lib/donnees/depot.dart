@@ -560,6 +560,12 @@ class Depot {
       if (ms.any((m) => m.etat != EtatMedia.envoye)) continue;
       await db.transaction((t) async {
         await t.delete('medias', where: 'collecte_id = ?', whereArgs: [c.id]);
+        // La trace part avec sa collecte, après le même accusé de réception.
+        await t.delete('points_poses', where: 'collecte_id = ?', whereArgs: [c.id]);
+        await t.delete('points_trace', where: 'collecte_id = ?', whereArgs: [c.id]);
+        await t.delete('troncons', where: 'collecte_id = ?', whereArgs: [c.id]);
+        await t.delete('pauses_trace', where: 'collecte_id = ?', whereArgs: [c.id]);
+        await t.delete('traces', where: 'collecte_id = ?', whereArgs: [c.id]);
         await t.delete('collectes', where: 'id = ? AND etat = ?', whereArgs: [c.id, EtatCollecte.recue]);
       });
       for (final m in ms) {

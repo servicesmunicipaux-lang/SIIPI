@@ -27,7 +27,17 @@ class PanneauQuestions extends StatelessWidget {
     this.questionReprise,
     this.indexReprise,
     this.cleReprise,
+    this.racines,
+    this.masquer = const {},
   });
+
+  /// Les questions à poser : tout le formulaire par défaut ; le seul groupe
+  /// `troncon` dans la feuille qui suit une coupure (F4.7).
+  final List<NoeudFormulaire>? racines;
+
+  /// Les groupes que ce panneau ne pose pas (le groupe `troncon`, posé à la
+  /// coupure, pas dans le fil des questions).
+  final Set<String> masquer;
 
   final ControleurCollecte controleur;
   final SourcePosition position;
@@ -61,7 +71,7 @@ class PanneauQuestions extends StatelessWidget {
             _Bandeau(texte: t.expressionIllisible, couleur: Theme.of(context).colorScheme.errorContainer),
           for (final liste in m.listesManquantes)
             _Bandeau(texte: t.listeAbsente(liste), couleur: Theme.of(context).colorScheme.tertiaryContainer),
-          ..._noeuds(context, m.definition.questions, null),
+          ..._noeuds(context, racines ?? m.definition.questions, null),
           const SizedBox(height: 96),
         ];
         return ListView(
@@ -78,6 +88,7 @@ class PanneauQuestions extends StatelessWidget {
     final m = controleur.moteur;
     final resultat = <Widget>[];
     for (final n in noeuds) {
+      if (masquer.contains(n.nom)) continue;
       if (!m.visible(n, index: index)) continue;
       if (n.estRepetition) {
         resultat.add(_reperer(n, null, _Repetition(panneau: this, noeud: n)));
@@ -303,7 +314,7 @@ class Question extends StatelessWidget {
       case TypeNoeud.geopoint:
         return _ChampPosition(question: this);
       case TypeNoeud.geotrace:
-        return _Information(texte: t.trajetEnF4, icone: Icons.route);
+        return _Information(texte: t.trajetDepuisCarte, icone: Icons.route);
       case TypeNoeud.audio:
         return _Information(texte: t.sonEnF5, icone: Icons.mic_none);
       default:

@@ -34,8 +34,28 @@ fin de ligne, à gauche), **sur petit écran**.
 - **Éprouvé** (`mobile/test/ecrans/ecran_collecte_test.dart`, sur 320 × 568 points, en FR et en AR) : la fenêtre ne bouge
   pas quand le panneau défile ; une réponse qui fait apparaître un bloc ne recrée pas la carte et ne la déplace pas ; la
   carte reçoit chaque position ; le bouton de la carte est du côté de la fin de ligne ; aucun débordement.
-- **Pas encore là** (F4, F5) : trajet, tronçons, points posés sur la carte, objets libres, et les boutons « poser un
-  point », « couper ici », « pause », « objet libre ».
+- **Pas encore là en F3** : trajet, tronçons, points posés sur la carte, objets libres, et les boutons d'action.
+
+## 2 bis. Ce que F4 a ajouté (la carte vivante dans la fenêtre fixe)
+
+- **La fenêtre ne bouge pas, la carte vit dedans.** `CarteTerrain` écoute elle-même l'enregistreur de trace : chaque
+  point gardé redessine le trajet (un trait par tronçon), sans passer par le panneau des questions et sans recréer la
+  carte. Elle suit la position courante tant que l'agent ne l'a pas déplacée à la main ; « Recentrer » reprend le suivi.
+- **Par-dessus la carte, du côté du début de ligne** (à gauche en FR, à droite en AR) : « Lancer la trace », puis
+  « Pause » / « Reprendre » et « Couper ici » ; « Poser un point » ; « Recentrer » de l'autre côté. Un bandeau d'état
+  (en cours, en pause, nombre de points, distance) en bas de la fenêtre, sans chevaucher les boutons.
+- **Points posés** : un marqueur par instance du groupe répété des points ; poser un point ajoute l'instance, y écrit
+  le geopoint de la position courante et amène ses questions à l'écran dans le panneau — la fenêtre ne bouge pas.
+- **Feuille du trajet** (bouton dans la fenêtre) : état, intervalle en secondes ou en mètres, batterie consommée,
+  tronçons avec leurs questions et la correction des coupures point par point, export GPX. Elle s'ouvre par-dessus
+  l'écran et se referme : la carte et le panneau restent dessous, tels quels.
+- **Écran très court** (clavier ouvert) : la fenêtre descend à 96 points ; boutons et bandeau y tiennent sans se
+  chevaucher.
+- **Éprouvé** (`mobile/test/ecrans/carte_trace_test.dart`, 320 × 568 et 320 × 330 points, FR et AR) : actions par-dessus
+  la carte du bon côté ; trajet redessiné à chaque point sans recréer la carte ; fenêtre immobile pendant que le panneau
+  défile et que la trace continue ; point posé visible sur la carte et ses questions à l'écran ; couper ici, correction
+  de la coupure et export GPX depuis la feuille.
+- **Pas encore là** (F5) : objets libres et leur bouton.
 
 ## 3. À compléter par Karim Larguech, d'après le prototype
 

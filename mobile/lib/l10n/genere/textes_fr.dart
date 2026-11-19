@@ -205,10 +205,6 @@ class TextesFr extends Textes {
   }
 
   @override
-  String get trajetEnF4 =>
-      'Le trajet s\'enregistrera automatiquement sur la carte (sous-jalon F4). Il n\'est pas saisi ici.';
-
-  @override
   String get sonEnF5 =>
       'L\'enregistrement sonore arrive avec les médias (sous-jalon F5).';
 
@@ -357,4 +353,211 @@ class TextesFr extends Textes {
   String refusEnvoisEnAttente(int nombre) {
     return '$nombre collecte(s) attendent leur envoi : laissez-les partir avant de vous déconnecter.';
   }
+
+  @override
+  String get trajetDepuisCarte =>
+      'Le trajet s\'enregistre depuis la carte (bouton ▶) ; il n\'est pas saisi ici.';
+
+  @override
+  String get traceLancer => 'Lancer le trajet';
+
+  @override
+  String get tracePause => 'Mettre le trajet en pause';
+
+  @override
+  String get traceReprendre => 'Reprendre le trajet';
+
+  @override
+  String get traceCouper => 'Couper ici (tronçon suivant)';
+
+  @override
+  String get poserPoint => 'Poser un point ici';
+
+  @override
+  String get pointPose => 'Point posé : complétez ses questions ci-dessous.';
+
+  @override
+  String get traceTitre => 'Trajet';
+
+  @override
+  String get traceEtatEnCours => 'Trajet en cours';
+
+  @override
+  String get traceEtatPause => 'Trajet en pause';
+
+  @override
+  String get traceEtatArrete => 'Trajet arrêté';
+
+  @override
+  String get traceAucun => 'Trajet pas encore lancé';
+
+  @override
+  String traceResume(int points, String distance) {
+    return '$points pts · $distance km';
+  }
+
+  @override
+  String tracePrecision(String metres) {
+    return '± $metres m';
+  }
+
+  @override
+  String traceVitesse(String vitesse) {
+    return '$vitesse km/h';
+  }
+
+  @override
+  String traceTroncon(int numero) {
+    return 'Tronçon $numero';
+  }
+
+  @override
+  String traceEcartes(int nombre) {
+    return '$nombre point(s) écarté(s) du tracé (précision au-delà de 15 m ou inconnue) : gardés dans les données.';
+  }
+
+  @override
+  String get traceIntervalle => 'Intervalle d\'enregistrement';
+
+  @override
+  String get traceModeSecondes => 'Secondes';
+
+  @override
+  String get traceModeMetres => 'Mètres';
+
+  @override
+  String traceValeurSecondes(int valeur) {
+    return 'Un point toutes les $valeur s';
+  }
+
+  @override
+  String traceValeurMetres(int valeur) {
+    return 'Un point tous les $valeur m';
+  }
+
+  @override
+  String get traceOrigineFormulaire => 'Valeur du formulaire';
+
+  @override
+  String get traceOrigineAgent => 'Valeur choisie sur le téléphone';
+
+  @override
+  String traceBatterie(int pourcentage) {
+    return 'Batterie consommée depuis le départ : $pourcentage %';
+  }
+
+  @override
+  String get traceBatterieNonMesuree =>
+      'Batterie consommée : non mesurée (téléphone mis en charge, ou niveau illisible).';
+
+  @override
+  String get traceTroncons => 'Tronçons';
+
+  @override
+  String traceTronconDetail(int points, String distance) {
+    return '$points pts · $distance km';
+  }
+
+  @override
+  String traceCoupurePlusTot(int numero) {
+    return 'Finir le tronçon $numero un point plus tôt';
+  }
+
+  @override
+  String traceCoupurePlusTard(int numero) {
+    return 'Finir le tronçon $numero un point plus tard';
+  }
+
+  @override
+  String traceQuestionsTroncon(int numero) {
+    return 'Tronçon $numero : ses questions';
+  }
+
+  @override
+  String get traceARenseigner => 'à renseigner';
+
+  @override
+  String get traceRenseigne => 'renseigné';
+
+  @override
+  String get traceEnregistrerTroncon => 'Enregistrer le tronçon';
+
+  @override
+  String get traceExporterGpx => 'Exporter le trajet (GPX)';
+
+  @override
+  String traceGpxExporte(String chemin) {
+    return 'Trajet exporté sur le téléphone : $chemin';
+  }
+
+  @override
+  String get traceFondHorsLigne =>
+      'Fond de carte hors ligne : pas encore. Les tuiles déjà vues restent en cache sur le téléphone ; le téléchargement à l\'avance attend des tuiles servies par la FNCT (F4.6).';
+
+  @override
+  String get traceNotifTitre => 'SIIPI Terrain — trajet';
+
+  @override
+  String get traceNotifEnCours =>
+      'Le trajet s\'enregistre, écran éteint compris.';
+
+  @override
+  String get traceNotifPause => 'Trajet en pause.';
+
+  @override
+  String get traceRelance =>
+      'Le trajet a repris après un arrêt de l\'application : aucun point déjà enregistré n\'est perdu.';
+
+  @override
+  String get interditTraceSansTrajet => 'Ce formulaire n\'a pas de trajet.';
+
+  @override
+  String get interditTraceSansEngin =>
+      'Choisissez d\'abord l\'engin : un trajet appartient à la collecte et à son engin.';
+
+  @override
+  String get interditTraceFormulaireSansEngin =>
+      'Ce formulaire ne désigne aucun engin : le trajet ne s\'enregistre pas.';
+
+  @override
+  String get interditTraceAutreCollecte =>
+      'Un trajet est déjà en cours pour une autre collecte : arrêtez-le d\'abord.';
+
+  @override
+  String get interditTracePosition =>
+      'Position refusée ou désactivée : autorisez-la pour enregistrer le trajet.';
+
+  @override
+  String get interditTraceSansPoints =>
+      'Ce formulaire n\'a pas de points à poser.';
+
+  @override
+  String get interditTraceEtat => 'Ce geste ne va pas avec l\'état du trajet.';
+
+  @override
+  String get coupureAucunTroncon => 'Lancez le trajet avant de couper.';
+
+  @override
+  String get coupureTronconVide =>
+      'Le tronçon en cours n\'a encore aucun point.';
+
+  @override
+  String get coupureHorsBornes => 'Chaque tronçon garde au moins un point.';
+
+  @override
+  String get coupurePasUneCoupure => 'Il n\'y a pas de coupure à cet endroit.';
+
+  @override
+  String get positionPasEncore =>
+      'Position pas encore connue : attendez qu\'elle s\'affiche sur la carte.';
+
+  @override
+  String get terminerArreteTrajet => 'Terminer arrête le trajet.';
+
+  @override
+  String get anomalieTrajetAbsent =>
+      'Le trajet est requis : lancez-le et laissez-le enregistrer au moins un point fiable.';
+
+  @override
+  String get fermer => 'Fermer';
 }

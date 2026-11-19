@@ -5,19 +5,35 @@
 /// (`ListenableBuilder` sur le contrôleur) ; la carte n'est pas sous ce
 /// constructeur : une réponse ne la reconstruit pas, ne la recharge pas, ne
 /// la déplace pas. Voir `docs/specs_metier/jalon_f/MAQUETTE_MOBILE.md`.
+///
+/// F4 : les actions de terrain (lancer, pause, couper ici, poser un point)
+/// sont par-dessus la carte ; la carte écoute la trace elle-même ; la feuille
+/// du trajet et celle des questions d'un tronçon s'ouvrent par-dessus
+/// l'écran, sans toucher à la fenêtre de la carte.
 library;
 
+import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
+import '../appareil/position.dart';
 import '../application/services.dart';
 import '../collecte/controleur_collecte.dart';
+import '../commun/horodatage.dart';
 import '../donnees/base_locale.dart';
 import '../donnees/depot.dart';
+import '../donnees/depot_trace.dart';
 import '../l10n/genere/textes.dart';
+import '../trace/decoupage.dart';
+import '../trace/enregistreur_trace.dart';
+import '../trace/gpx.dart';
+import '../trace/source_trace.dart';
 import '../widgets/carte_terrain.dart';
 import '../widgets/etat_collecte.dart';
+import '../widgets/feuille_trajet.dart';
 import '../widgets/messages.dart';
 import '../widgets/questions.dart';
 
@@ -37,10 +53,10 @@ class EcranCollecte extends StatefulWidget {
   final ControleurCollecte controleur;
 
   @override
-  State<EcranCollecte> createState() => _EtatEcranCollecte();
+  State<EcranCollecte> createState() => EtatEcranCollecte();
 }
 
-class _EtatEcranCollecte extends State<EcranCollecte> {
+class EtatEcranCollecte extends State<EcranCollecte> {
   final GlobalKey<EtatCarteTerrain> _cleCarte = GlobalKey();
   final ScrollController _defilement = ScrollController();
   bool _afficherRequis = false;
@@ -53,9 +69,13 @@ class _EtatEcranCollecte extends State<EcranCollecte> {
 
   ControleurCollecte get _c => widget.controleur;
 
+  /// Les points de collecte de SIIPI, en fond de carte (F4.5).
+  List<LatLng> _reperes = const [];
+
   @override
   void initState() {
     super.initState();
+    _brancherTrace();
     final nom = _c.questionCourante;
     final n = nom == null ? null : _c.definition.parNom[nom];
     if (n != null) {
@@ -99,10 +119,143 @@ class _EtatEcranCollecte extends State<EcranCollecte> {
     });
   }
 
+  Future<void> _brancherTrace() async {
+    await _c.brancherTrace(widget.services.traces);
+    final reperes = <LatLng>[];
+    final lignes = (await widget.services.depot.sourceListes()).lignes('siipi_points') ?? const [];
+    for (final l in lignes) {
+      final lat = double.tryParse(l['lat'] ?? '');
+      final lng = double.tryParse(l['lng'] ?? '');
+      if (lat != null && lng != null) reperes.add(LatLng(lat, lng));
+    }
+    if (!mounted) return;
+    _poserTextesNotification();
+    setState(() => _reperes = reperes);
+    if ((_c.trace?.relances ?? 0) > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(Textes.of(context).traceRelance)));
+    }
+  }
+
+  void _poserTextesNotification() {
+    final t = Textes.of(context);
+    final textes = TextesNotification(titre: t.traceNotifTitre, enCours: t.traceNotifEnCours, enPause: t.traceNotifPause);
+    widget.services.traces.textes = textes;
+    _c.trace?.textes = textes;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _c.changerLangue(Localizations.localeOf(context).languageCode, libelleAutre: Textes.of(context).choixAutre);
+    _poserTextesNotification();
+  }
+
+  /// Un geste de terrain : un refus se dit à l'agent, dans sa langue.
+  Future<void> _geste(Future<void> Function() f) async {
+    try {
+      await f();
+    } on Object catch (e) {
+      if (!mounted) return;
+      final texte = texteRefusTerrain(Textes.of(context), e);
+      if (texte == null) rethrow;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texte)));
+    }
+  }
+
+  Future<void> lancerTrace() => _geste(() async {
+        final e = _c.trace;
+        if (e != null && e.etat == EtatTrace.enCours) return;
+        final autorisation = await widget.services.position.demanderAutorisation();
+        if (autorisation != AutorisationPosition.accordee) {
+          throw const TraceInterdite(MotifTraceInterdite.positionRefusee);
+        }
+        await _c.demarrerTrace();
+      });
+
+  Future<void> pauseTrace() => _geste(_c.mettreTraceEnPause);
+
+  Future<void> couperIci() => _geste(() async {
+        final ferme = await _c.couperIci();
+        if (_c.definition.troncon != null && mounted) await _feuilleTroncon(ferme);
+      });
+
+  /// Pose un point à la position courante de la carte, puis amène ses
+  /// questions à l'écran, dans le panneau.
+  Future<void> poserPoint() => _geste(() async {
+        final t = Textes.of(context);
+        final messager = ScaffoldMessenger.of(context);
+        final position = _cleCarte.currentState?.position;
+        if (position == null) {
+          messager.showSnackBar(SnackBar(content: Text(t.positionPasEncore)));
+          return;
+        }
+        final index = await _c.poserPoint(position);
+        if (!mounted) return;
+        messager.showSnackBar(SnackBar(content: Text(t.pointPose)));
+        final geo = _c.questionPositionDuPoint();
+        setState(() {
+          _questionReprise = geo?.nom ?? _c.definition.point;
+          _indexReprise = geo == null ? null : index;
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) => _allerALaReprise());
+      });
+
+  Future<void> _ouvrirTrajet() async {
+    if (_c.trace == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+        child: FeuilleTrajet(
+          controleur: _c,
+          exporterGpx: _exporterGpx,
+          questionsTroncon: (t) => _geste(() async {
+            await _c.ouvrirSaisieTroncon(t.id);
+            if (mounted) await _feuilleTroncon(t);
+          }),
+        ),
+      ),
+    );
+  }
+
+  /// Écrit la trace en GPX dans le dossier des exports du téléphone.
+  Future<void> _exporterGpx() async {
+    final e = _c.trace;
+    if (e == null) return;
+    final t = Textes.of(context);
+    final messager = ScaffoldMessenger.of(context);
+    final langue = Localizations.localeOf(context).languageCode;
+    final instant = e.points.isEmpty ? widget.services.horloge.maintenant() : e.points.first.instant;
+    final jour = jourTunis(instant);
+    final gpx = versGpx(
+      nomTrace: '${_c.definition.titre.dans(langue)} — $jour',
+      points: e.points,
+      troncons: e.troncons,
+      pointsPoses: e.pointsPoses,
+    );
+    final dossier = Directory(widget.services.dossierExports);
+    await dossier.create(recursive: true);
+    final chemin = p.join(dossier.path, 'trajet-$jour-${_c.collecteId.substring(0, 8)}.gpx');
+    await File(chemin).writeAsString(gpx, flush: true);
+    messager.showSnackBar(SnackBar(content: Text(t.traceGpxExporte(chemin))));
+  }
+
+  /// Les questions du groupe `troncon` pour le tronçon [troncon], dans une
+  /// feuille ; elles s'enregistrent sur lui.
+  Future<void> _feuilleTroncon(Troncon troncon) async {
+    final groupe = _c.definition.troncon;
+    if (groupe == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => SizedBox(
+        height: MediaQuery.of(ctx).size.height * 0.75,
+        child: _FeuilleTroncon(ecran: widget, controleur: _c, troncon: troncon, groupe: groupe),
+      ),
+    );
   }
 
   @override
@@ -113,6 +266,19 @@ class _EtatEcranCollecte extends State<EcranCollecte> {
 
   Future<void> _terminer() async {
     final t = Textes.of(context);
+    if (_c.trace?.actif ?? false) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          content: Text(t.terminerArreteTrajet),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(t.annuler)),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(t.confirmer)),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
     final anomalies = await _c.terminer();
     if (!mounted) return;
     if (anomalies.isEmpty) {
@@ -160,6 +326,13 @@ class _EtatEcranCollecte extends State<EcranCollecte> {
       appBar: AppBar(
         title: Text(_c.definition.titre.dans(langue), maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (_c.trace != null)
+            IconButton(
+              key: const Key('ouvrir-trajet'),
+              tooltip: t.traceTitre,
+              icon: const Icon(Icons.route),
+              onPressed: _ouvrirTrajet,
+            ),
           ListenableBuilder(
             listenable: _c,
             builder: (_, _) => Padding(
@@ -181,6 +354,10 @@ class _EtatEcranCollecte extends State<EcranCollecte> {
                   key: _cleCarte,
                   position: widget.services.position,
                   fondDeCarte: widget.services.fondDeCarte,
+                  cacheTuiles: widget.services.cacheTuiles,
+                  trace: _c.trace,
+                  reperes: _reperes,
+                  actionsTerrain: [BoutonsTerrain(ecran: this)],
                 ),
               ),
               const Divider(height: 1),
@@ -194,6 +371,7 @@ class _EtatEcranCollecte extends State<EcranCollecte> {
                   questionReprise: _questionReprise,
                   indexReprise: _indexReprise,
                   cleReprise: _cleReprise,
+                  masquer: {?_c.definition.troncon},
                 ),
               ),
             ],
@@ -237,6 +415,113 @@ class _EtatEcranCollecte extends State<EcranCollecte> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Les actions de terrain, par-dessus la carte : lancer, mettre en pause ou
+/// reprendre le trajet, couper ici, poser un point. Elles écoutent la
+/// collecte et la trace ; la carte, dessous, n'est pas reconstruite pour
+/// autant.
+class BoutonsTerrain extends StatelessWidget {
+  const BoutonsTerrain({super.key, required this.ecran});
+  final EtatEcranCollecte ecran;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ecran._c;
+    final e = c.trace;
+    return ListenableBuilder(
+      listenable: Listenable.merge([c, ?e]),
+      builder: (context, _) {
+        final t = Textes.of(context);
+        if (!c.modifiable) return const SizedBox.shrink();
+        Widget bouton(String cle, IconData icone, String aide, VoidCallback action) => FloatingActionButton.small(
+              key: Key(cle),
+              heroTag: null,
+              tooltip: aide,
+              onPressed: action,
+              child: Icon(icone),
+            );
+        final boutons = <Widget>[
+          if (c.definition.trace != null && e != null)
+            switch (e.etat) {
+              EtatTrace.enCours => bouton('trace-pause', Icons.pause, t.tracePause, ecran.pauseTrace),
+              EtatTrace.enPause => bouton('trace-reprendre', Icons.play_arrow, t.traceReprendre, ecran.lancerTrace),
+              _ => bouton('trace-lancer', Icons.play_arrow, t.traceLancer, ecran.lancerTrace),
+            },
+          if (e != null && e.actif) bouton('trace-couper', Icons.content_cut, t.traceCouper, ecran.couperIci),
+          if (c.definition.point != null)
+            bouton('poser-point', Icons.add_location_alt, t.poserPoint, ecran.poserPoint),
+        ];
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < boutons.length; i++)
+              Padding(padding: EdgeInsetsDirectional.only(start: i == 0 ? 0 : 8), child: boutons[i]),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Les questions du groupe `troncon` pour un tronçon fermé (F4.7).
+class _FeuilleTroncon extends StatefulWidget {
+  const _FeuilleTroncon({required this.ecran, required this.controleur, required this.troncon, required this.groupe});
+  final EcranCollecte ecran;
+  final ControleurCollecte controleur;
+  final Troncon troncon;
+  final String groupe;
+
+  @override
+  State<_FeuilleTroncon> createState() => _EtatFeuilleTroncon();
+}
+
+class _EtatFeuilleTroncon extends State<_FeuilleTroncon> {
+  bool _afficherRequis = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Textes.of(context);
+    final c = widget.controleur;
+    final noeud = c.definition.parNom[widget.groupe]!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 4),
+          child: Text(t.traceQuestionsTroncon(widget.troncon.rang), style: Theme.of(context).textTheme.titleMedium),
+        ),
+        Expanded(
+          child: PanneauQuestions(
+            key: const Key('questions-troncon'),
+            controleur: c,
+            position: widget.ecran.services.position,
+            photo: widget.ecran.services.photo,
+            afficherRequis: _afficherRequis,
+            racines: [noeud],
+          ),
+        ),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: FilledButton.icon(
+              key: const Key('enregistrer-troncon'),
+              icon: const Icon(Icons.check),
+              label: Text(t.traceEnregistrerTroncon),
+              onPressed: () async {
+                if (c.moteur.anomaliesGroupe(widget.groupe).isNotEmpty) {
+                  setState(() => _afficherRequis = true);
+                  return;
+                }
+                await c.enregistrerTroncon();
+                if (context.mounted) Navigator.of(context).pop();
+              },
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

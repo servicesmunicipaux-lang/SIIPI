@@ -427,12 +427,6 @@ abstract class Textes {
   /// **'précision {metres} m'**
   String precisionMetres(String metres);
 
-  /// No description provided for @trajetEnF4.
-  ///
-  /// In fr, this message translates to:
-  /// **'Le trajet s\'enregistrera automatiquement sur la carte (sous-jalon F4). Il n\'est pas saisi ici.'**
-  String get trajetEnF4;
-
   /// No description provided for @sonEnF5.
   ///
   /// In fr, this message translates to:
@@ -684,6 +678,342 @@ abstract class Textes {
   /// In fr, this message translates to:
   /// **'{nombre} collecte(s) attendent leur envoi : laissez-les partir avant de vous déconnecter.'**
   String refusEnvoisEnAttente(int nombre);
+
+  /// No description provided for @trajetDepuisCarte.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le trajet s\'enregistre depuis la carte (bouton ▶) ; il n\'est pas saisi ici.'**
+  String get trajetDepuisCarte;
+
+  /// No description provided for @traceLancer.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lancer le trajet'**
+  String get traceLancer;
+
+  /// No description provided for @tracePause.
+  ///
+  /// In fr, this message translates to:
+  /// **'Mettre le trajet en pause'**
+  String get tracePause;
+
+  /// No description provided for @traceReprendre.
+  ///
+  /// In fr, this message translates to:
+  /// **'Reprendre le trajet'**
+  String get traceReprendre;
+
+  /// No description provided for @traceCouper.
+  ///
+  /// In fr, this message translates to:
+  /// **'Couper ici (tronçon suivant)'**
+  String get traceCouper;
+
+  /// No description provided for @poserPoint.
+  ///
+  /// In fr, this message translates to:
+  /// **'Poser un point ici'**
+  String get poserPoint;
+
+  /// No description provided for @pointPose.
+  ///
+  /// In fr, this message translates to:
+  /// **'Point posé : complétez ses questions ci-dessous.'**
+  String get pointPose;
+
+  /// No description provided for @traceTitre.
+  ///
+  /// In fr, this message translates to:
+  /// **'Trajet'**
+  String get traceTitre;
+
+  /// No description provided for @traceEtatEnCours.
+  ///
+  /// In fr, this message translates to:
+  /// **'Trajet en cours'**
+  String get traceEtatEnCours;
+
+  /// No description provided for @traceEtatPause.
+  ///
+  /// In fr, this message translates to:
+  /// **'Trajet en pause'**
+  String get traceEtatPause;
+
+  /// No description provided for @traceEtatArrete.
+  ///
+  /// In fr, this message translates to:
+  /// **'Trajet arrêté'**
+  String get traceEtatArrete;
+
+  /// No description provided for @traceAucun.
+  ///
+  /// In fr, this message translates to:
+  /// **'Trajet pas encore lancé'**
+  String get traceAucun;
+
+  /// No description provided for @traceResume.
+  ///
+  /// In fr, this message translates to:
+  /// **'{points} pts · {distance} km'**
+  String traceResume(int points, String distance);
+
+  /// No description provided for @tracePrecision.
+  ///
+  /// In fr, this message translates to:
+  /// **'± {metres} m'**
+  String tracePrecision(String metres);
+
+  /// No description provided for @traceVitesse.
+  ///
+  /// In fr, this message translates to:
+  /// **'{vitesse} km/h'**
+  String traceVitesse(String vitesse);
+
+  /// No description provided for @traceTroncon.
+  ///
+  /// In fr, this message translates to:
+  /// **'Tronçon {numero}'**
+  String traceTroncon(int numero);
+
+  /// No description provided for @traceEcartes.
+  ///
+  /// In fr, this message translates to:
+  /// **'{nombre} point(s) écarté(s) du tracé (précision au-delà de 15 m ou inconnue) : gardés dans les données.'**
+  String traceEcartes(int nombre);
+
+  /// No description provided for @traceIntervalle.
+  ///
+  /// In fr, this message translates to:
+  /// **'Intervalle d\'enregistrement'**
+  String get traceIntervalle;
+
+  /// No description provided for @traceModeSecondes.
+  ///
+  /// In fr, this message translates to:
+  /// **'Secondes'**
+  String get traceModeSecondes;
+
+  /// No description provided for @traceModeMetres.
+  ///
+  /// In fr, this message translates to:
+  /// **'Mètres'**
+  String get traceModeMetres;
+
+  /// No description provided for @traceValeurSecondes.
+  ///
+  /// In fr, this message translates to:
+  /// **'Un point toutes les {valeur} s'**
+  String traceValeurSecondes(int valeur);
+
+  /// No description provided for @traceValeurMetres.
+  ///
+  /// In fr, this message translates to:
+  /// **'Un point tous les {valeur} m'**
+  String traceValeurMetres(int valeur);
+
+  /// No description provided for @traceOrigineFormulaire.
+  ///
+  /// In fr, this message translates to:
+  /// **'Valeur du formulaire'**
+  String get traceOrigineFormulaire;
+
+  /// No description provided for @traceOrigineAgent.
+  ///
+  /// In fr, this message translates to:
+  /// **'Valeur choisie sur le téléphone'**
+  String get traceOrigineAgent;
+
+  /// No description provided for @traceBatterie.
+  ///
+  /// In fr, this message translates to:
+  /// **'Batterie consommée depuis le départ : {pourcentage} %'**
+  String traceBatterie(int pourcentage);
+
+  /// No description provided for @traceBatterieNonMesuree.
+  ///
+  /// In fr, this message translates to:
+  /// **'Batterie consommée : non mesurée (téléphone mis en charge, ou niveau illisible).'**
+  String get traceBatterieNonMesuree;
+
+  /// No description provided for @traceTroncons.
+  ///
+  /// In fr, this message translates to:
+  /// **'Tronçons'**
+  String get traceTroncons;
+
+  /// No description provided for @traceTronconDetail.
+  ///
+  /// In fr, this message translates to:
+  /// **'{points} pts · {distance} km'**
+  String traceTronconDetail(int points, String distance);
+
+  /// No description provided for @traceCoupurePlusTot.
+  ///
+  /// In fr, this message translates to:
+  /// **'Finir le tronçon {numero} un point plus tôt'**
+  String traceCoupurePlusTot(int numero);
+
+  /// No description provided for @traceCoupurePlusTard.
+  ///
+  /// In fr, this message translates to:
+  /// **'Finir le tronçon {numero} un point plus tard'**
+  String traceCoupurePlusTard(int numero);
+
+  /// No description provided for @traceQuestionsTroncon.
+  ///
+  /// In fr, this message translates to:
+  /// **'Tronçon {numero} : ses questions'**
+  String traceQuestionsTroncon(int numero);
+
+  /// No description provided for @traceARenseigner.
+  ///
+  /// In fr, this message translates to:
+  /// **'à renseigner'**
+  String get traceARenseigner;
+
+  /// No description provided for @traceRenseigne.
+  ///
+  /// In fr, this message translates to:
+  /// **'renseigné'**
+  String get traceRenseigne;
+
+  /// No description provided for @traceEnregistrerTroncon.
+  ///
+  /// In fr, this message translates to:
+  /// **'Enregistrer le tronçon'**
+  String get traceEnregistrerTroncon;
+
+  /// No description provided for @traceExporterGpx.
+  ///
+  /// In fr, this message translates to:
+  /// **'Exporter le trajet (GPX)'**
+  String get traceExporterGpx;
+
+  /// No description provided for @traceGpxExporte.
+  ///
+  /// In fr, this message translates to:
+  /// **'Trajet exporté sur le téléphone : {chemin}'**
+  String traceGpxExporte(String chemin);
+
+  /// No description provided for @traceFondHorsLigne.
+  ///
+  /// In fr, this message translates to:
+  /// **'Fond de carte hors ligne : pas encore. Les tuiles déjà vues restent en cache sur le téléphone ; le téléchargement à l\'avance attend des tuiles servies par la FNCT (F4.6).'**
+  String get traceFondHorsLigne;
+
+  /// No description provided for @traceNotifTitre.
+  ///
+  /// In fr, this message translates to:
+  /// **'SIIPI Terrain — trajet'**
+  String get traceNotifTitre;
+
+  /// No description provided for @traceNotifEnCours.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le trajet s\'enregistre, écran éteint compris.'**
+  String get traceNotifEnCours;
+
+  /// No description provided for @traceNotifPause.
+  ///
+  /// In fr, this message translates to:
+  /// **'Trajet en pause.'**
+  String get traceNotifPause;
+
+  /// No description provided for @traceRelance.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le trajet a repris après un arrêt de l\'application : aucun point déjà enregistré n\'est perdu.'**
+  String get traceRelance;
+
+  /// No description provided for @interditTraceSansTrajet.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ce formulaire n\'a pas de trajet.'**
+  String get interditTraceSansTrajet;
+
+  /// No description provided for @interditTraceSansEngin.
+  ///
+  /// In fr, this message translates to:
+  /// **'Choisissez d\'abord l\'engin : un trajet appartient à la collecte et à son engin.'**
+  String get interditTraceSansEngin;
+
+  /// No description provided for @interditTraceFormulaireSansEngin.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ce formulaire ne désigne aucun engin : le trajet ne s\'enregistre pas.'**
+  String get interditTraceFormulaireSansEngin;
+
+  /// No description provided for @interditTraceAutreCollecte.
+  ///
+  /// In fr, this message translates to:
+  /// **'Un trajet est déjà en cours pour une autre collecte : arrêtez-le d\'abord.'**
+  String get interditTraceAutreCollecte;
+
+  /// No description provided for @interditTracePosition.
+  ///
+  /// In fr, this message translates to:
+  /// **'Position refusée ou désactivée : autorisez-la pour enregistrer le trajet.'**
+  String get interditTracePosition;
+
+  /// No description provided for @interditTraceSansPoints.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ce formulaire n\'a pas de points à poser.'**
+  String get interditTraceSansPoints;
+
+  /// No description provided for @interditTraceEtat.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ce geste ne va pas avec l\'état du trajet.'**
+  String get interditTraceEtat;
+
+  /// No description provided for @coupureAucunTroncon.
+  ///
+  /// In fr, this message translates to:
+  /// **'Lancez le trajet avant de couper.'**
+  String get coupureAucunTroncon;
+
+  /// No description provided for @coupureTronconVide.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le tronçon en cours n\'a encore aucun point.'**
+  String get coupureTronconVide;
+
+  /// No description provided for @coupureHorsBornes.
+  ///
+  /// In fr, this message translates to:
+  /// **'Chaque tronçon garde au moins un point.'**
+  String get coupureHorsBornes;
+
+  /// No description provided for @coupurePasUneCoupure.
+  ///
+  /// In fr, this message translates to:
+  /// **'Il n\'y a pas de coupure à cet endroit.'**
+  String get coupurePasUneCoupure;
+
+  /// No description provided for @positionPasEncore.
+  ///
+  /// In fr, this message translates to:
+  /// **'Position pas encore connue : attendez qu\'elle s\'affiche sur la carte.'**
+  String get positionPasEncore;
+
+  /// No description provided for @terminerArreteTrajet.
+  ///
+  /// In fr, this message translates to:
+  /// **'Terminer arrête le trajet.'**
+  String get terminerArreteTrajet;
+
+  /// No description provided for @anomalieTrajetAbsent.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le trajet est requis : lancez-le et laissez-le enregistrer au moins un point fiable.'**
+  String get anomalieTrajetAbsent;
+
+  /// No description provided for @fermer.
+  ///
+  /// In fr, this message translates to:
+  /// **'Fermer'**
+  String get fermer;
 }
 
 class _TextesDelegate extends LocalizationsDelegate<Textes> {

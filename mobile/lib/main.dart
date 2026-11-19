@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter_map/flutter_map.dart' show BuiltInMapCachingProvider;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -16,12 +19,19 @@ import 'reseau/client_terrain.dart';
 import 'synchro/file_envoi.dart';
 import 'synchro/session.dart';
 import 'synchro/synchro_descendante.dart';
+import 'trace/registre_traces.dart';
+import 'trace/source_trace.dart';
 
 /// L'adresse de l'API proposée à la première connexion, fixée à la
 /// construction (`--dart-define=SIIPI_API=https://…/api`) ; l'agent peut la
 /// changer sur l'écran de connexion.
 const String adresseApiParDefaut = String.fromEnvironment('SIIPI_API');
-const String versionApplication = '0.3.0 (F3)';
+const String versionApplication = '0.4.0 (F4)';
+
+/// Plafond du cache des tuiles déjà vues : 100 Mo (flutter_map en garde 1 Go
+/// par défaut, trop pour un téléphone d'entrée de gamme). Valeur de départ, à
+/// mesurer sur les téléphones relevés.
+const int plafondCacheTuiles = 100 * 1000 * 1000;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -33,6 +43,15 @@ Future<void> main() async {
   final reseau = ReseauAndroid();
   final file = FileEnvoi(depot: depot, client: client, session: session, reseau: reseau);
   const uuid = Uuid();
+  // L'export GPX va dans le dossier de l'application visible par câble USB
+  // (Android/data/…/files), sinon dans son dossier privé.
+  Directory? externe;
+  try {
+    externe = await getExternalStorageDirectory();
+  } on Object {
+    externe = null;
+  }
+  final traces = RegistreTraces(source: SourceTraceAndroid(), batterie: BatterieAndroid());
   final services = Services(
     depot: depot,
     client: client,
@@ -45,12 +64,21 @@ Future<void> main() async {
     dossierMedias: p.join(dossier.path, 'medias'),
     nouvelId: uuid.v4,
     versionApplication: versionApplication,
+    traces: traces,
+    cacheTuiles: BuiltInMapCachingProvider.getOrCreateInstance(
+      cacheDirectory: p.join(dossier.path, 'tuiles'),
+      maxCacheSize: plafondCacheTuiles,
+    ),
+    dossierExports: externe == null ? null : p.join(externe.path, 'exports'),
   );
   services.langue.value = await depot.parametre('langue');
   // Une photo prise pendant qu'Android tuait l'application rejoint sa
   // question (image_picker, retrieveLostData).
   await ControleurCollecte.recupererPhotoPerdue(
       depot: depot, photo: services.photo, dossierMedias: services.dossierMedias, nouvelId: services.nouvelId);
+  // Une trace en cours quand Android a arrêté l'application reprend tout de
+  // suite : journal du service rattrapé, service relancé s'il le faut (F4.9).
+  await traces.reprendreTracesActives(depot, services.nouvelId);
   final ouverte = await session.ouverte();
   file.demarrer();
   runApp(ApplicationTerrain(services: services, sessionOuverte: ouverte));

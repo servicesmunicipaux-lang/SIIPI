@@ -82,7 +82,8 @@ pas (F1) : son identifiant suffit.
 - **Écart avec le modèle du cadrage § 5.1.** L'application envoie les répétitions telles quelles ; c'est au serveur de
   ranger la répétition des points (`definition.point`) dans `terrain_points_releves` et le reste dans `terrain_reponses`.
   Engin, circuit et voyage ne sont pas des champs à part : ils sont des réponses (`engin`, `Nom_de_circuit`…), le
-  formulaire de référence ne suivant pas les conventions `siipi_circuits` du cadrage. **Trajet et tronçons : rien en F3**.
+  formulaire de référence ne suivant pas les conventions `siipi_circuits` du cadrage. **Trajet et tronçons : rien en F3** ;
+  depuis F4, ils partent sous la clé `trace` (§ 8).
 
 ## 3. Les médias
 
@@ -149,3 +150,38 @@ du § 1) ; elle porte en revanche les réponses, les positions des points et les
 `REGISTRE_LICENCES.md` § 7.3 le note déjà. **À trancher** : chiffrer la base avec une dépendance permissive (par exemple
 `sqlcipher_flutter_libs`, dont la licence et celle de SQLCipher sont à lire et à inscrire au registre **avant** l'ajout),
 ou accepter l'écart pour la recette, par une entrée datée.
+
+## 8. La trace envoyée avec la collecte (F4, proposé)
+
+Depuis F4, la collecte porte une clé `trace` quand un trajet a été enregistré (absente sinon). Elle appartient à la
+collecte et à son engin (réponse `engin` de la collecte), **jamais au compte** : aucun identifiant de personne, de compte
+ni de téléphone (DECISIONS_2026-11-12.md § 3, point ouvert 1 non tranché ; variante B du cadrage § 1.4).
+
+```json
+"trace": {
+  "question": "<nom du geotrace du formulaire>",
+  "reglage": { "mode": "secondes", "intervalle_s": 5, "distance_m": null, "seuil_precision_m": 15, "origine": "formulaire" },
+  "commencee_le": "2026-11-19T08:40:12.123+01:00",
+  "arretee_le": "2026-11-19T10:41:03.500+01:00",
+  "pauses": [ { "debut": "…+01:00", "fin": "…+01:00" } ],
+  "batterie": { "debut_pct": 92, "fin_pct": 71, "consommee_pct": 21, "en_charge_vue": false },
+  "points": [ { "rang": 0, "horodatage": "…+01:00", "latitude": 36.8, "longitude": 10.18, "altitude": 12.0,
+                "precision_m": 4.0, "vitesse_kmh": 18.0, "cap": 270.0, "ecarte": false } ],
+  "troncons": [ { "id": "uuid", "rang": 1, "rang_debut": 0, "rang_fin": 241, "ouvert_le": "…", "ferme_le": "…",
+                  "reponses": { "…": "…" } } ],
+  "points_poses": [ { "instance_id": "uuid de l'instance de répétition", "troncon_id": "uuid", "rang_trace": 37,
+                      "horodatage": "…", "latitude": 36.8, "longitude": 10.18, "precision_m": 4.0 } ]
+}
+```
+
+- **Tous les points partent**, y compris ceux écartés pour leur précision (`ecarte: true`, `motif_ecart`) : ils sont
+  marqués, jamais effacés ; c'est au serveur de ne pas les compter dans une longueur.
+- Les **tronçons** couvrent des rangs de points (bornes comprises) ; le dernier, ouvert à l'arrêt, part fermé sur le
+  dernier rang. Leurs `reponses` sont celles du groupe `troncon` (`definition.troncon`), qui ne partent donc **pas** dans
+  la racine des réponses.
+- Les **points posés** renvoient à leur instance dans `repetitions` (`instance_id`) ; leur geopoint y est aussi, comme
+  réponse. Le rattachement au tronçon suit la dernière correction des coupures.
+- `consommee_pct` est absente quand la consommation n'est pas mesurable (niveau illisible, téléphone mis en charge
+  pendant la tournée).
+- **Écart :** les tables serveur de la trace (cadrage § 5.1) et la route qui les reçoit relèvent de F2 ; le format
+  ci-dessus est une proposition de l'application, à reprendre dans `API_TERRAIN.md` quand il existera.

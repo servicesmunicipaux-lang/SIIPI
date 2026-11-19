@@ -200,10 +200,6 @@ class TextesAr extends Textes {
   }
 
   @override
-  String get trajetEnF4 =>
-      'سيُسجَّل المسار تلقائيا على الخريطة (المرحلة F4). لا يُدخَل هنا.';
-
-  @override
   String get sonEnF5 => 'التسجيل الصوتي يأتي مع الوسائط (المرحلة F5).';
 
   @override
@@ -348,4 +344,208 @@ class TextesAr extends Textes {
   String refusEnvoisEnAttente(int nombre) {
     return '$nombre عملية جمع تنتظر الإرسال: اتركها تُرسل قبل تسجيل الخروج.';
   }
+
+  @override
+  String get trajetDepuisCarte =>
+      'يُسجَّل المسار من الخريطة (الزر ▶)؛ لا يُدخَل هنا.';
+
+  @override
+  String get traceLancer => 'بدء تسجيل المسار';
+
+  @override
+  String get tracePause => 'إيقاف المسار مؤقتا';
+
+  @override
+  String get traceReprendre => 'استئناف المسار';
+
+  @override
+  String get traceCouper => 'قطع هنا (المقطع التالي)';
+
+  @override
+  String get poserPoint => 'وضع نقطة هنا';
+
+  @override
+  String get pointPose => 'تم وضع النقطة: أكمل أسئلتها أدناه.';
+
+  @override
+  String get traceTitre => 'المسار';
+
+  @override
+  String get traceEtatEnCours => 'المسار قيد التسجيل';
+
+  @override
+  String get traceEtatPause => 'المسار متوقف مؤقتا';
+
+  @override
+  String get traceEtatArrete => 'المسار متوقف';
+
+  @override
+  String get traceAucun => 'لم يبدأ تسجيل المسار بعد';
+
+  @override
+  String traceResume(int points, String distance) {
+    return '$points نقطة · $distance كم';
+  }
+
+  @override
+  String tracePrecision(String metres) {
+    return '± $metres م';
+  }
+
+  @override
+  String traceVitesse(String vitesse) {
+    return '$vitesse كم/س';
+  }
+
+  @override
+  String traceTroncon(int numero) {
+    return 'المقطع $numero';
+  }
+
+  @override
+  String traceEcartes(int nombre) {
+    return '$nombre نقطة مستبعدة من الخط (دقة تتجاوز 15 م أو غير معروفة): محفوظة في البيانات.';
+  }
+
+  @override
+  String get traceIntervalle => 'فاصل التسجيل';
+
+  @override
+  String get traceModeSecondes => 'ثوانٍ';
+
+  @override
+  String get traceModeMetres => 'أمتار';
+
+  @override
+  String traceValeurSecondes(int valeur) {
+    return 'نقطة كل $valeur ث';
+  }
+
+  @override
+  String traceValeurMetres(int valeur) {
+    return 'نقطة كل $valeur م';
+  }
+
+  @override
+  String get traceOrigineFormulaire => 'قيمة الاستمارة';
+
+  @override
+  String get traceOrigineAgent => 'قيمة مختارة على الهاتف';
+
+  @override
+  String traceBatterie(int pourcentage) {
+    return 'البطارية المستهلكة منذ البداية: $pourcentage %';
+  }
+
+  @override
+  String get traceBatterieNonMesuree =>
+      'البطارية المستهلكة: غير مقاسة (الهاتف وُضع في الشحن، أو المستوى غير مقروء).';
+
+  @override
+  String get traceTroncons => 'المقاطع';
+
+  @override
+  String traceTronconDetail(int points, String distance) {
+    return '$points نقطة · $distance كم';
+  }
+
+  @override
+  String traceCoupurePlusTot(int numero) {
+    return 'إنهاء المقطع $numero بنقطة أبكر';
+  }
+
+  @override
+  String traceCoupurePlusTard(int numero) {
+    return 'إنهاء المقطع $numero بنقطة لاحقة';
+  }
+
+  @override
+  String traceQuestionsTroncon(int numero) {
+    return 'المقطع $numero: أسئلته';
+  }
+
+  @override
+  String get traceARenseigner => 'للتعبئة';
+
+  @override
+  String get traceRenseigne => 'مُعبّأ';
+
+  @override
+  String get traceEnregistrerTroncon => 'حفظ المقطع';
+
+  @override
+  String get traceExporterGpx => 'تصدير المسار (GPX)';
+
+  @override
+  String traceGpxExporte(String chemin) {
+    return 'تم تصدير المسار على الهاتف: $chemin';
+  }
+
+  @override
+  String get traceFondHorsLigne =>
+      'خلفية الخريطة دون اتصال: ليست متاحة بعد. تبقى المربعات التي سبق عرضها مخزنة على الهاتف؛ والتنزيل المسبق ينتظر مربعات تقدمها الجامعة (F4.6).';
+
+  @override
+  String get traceNotifTitre => 'SIIPI Terrain — المسار';
+
+  @override
+  String get traceNotifEnCours => 'يُسجَّل المسار، حتى مع إطفاء الشاشة.';
+
+  @override
+  String get traceNotifPause => 'المسار متوقف مؤقتا.';
+
+  @override
+  String get traceRelance =>
+      'استؤنف المسار بعد توقف التطبيق: لم تُفقد أي نقطة سبق تسجيلها.';
+
+  @override
+  String get interditTraceSansTrajet => 'هذه الاستمارة لا تتضمن مسارا.';
+
+  @override
+  String get interditTraceSansEngin =>
+      'اختر الآلية أولا: المسار يتبع عملية الجمع وآليتها.';
+
+  @override
+  String get interditTraceFormulaireSansEngin =>
+      'هذه الاستمارة لا تحدد أي آلية: لا يُسجَّل المسار.';
+
+  @override
+  String get interditTraceAutreCollecte =>
+      'يوجد مسار قيد التسجيل لعملية جمع أخرى: أوقفه أولا.';
+
+  @override
+  String get interditTracePosition =>
+      'الموقع مرفوض أو معطّل: اسمح به لتسجيل المسار.';
+
+  @override
+  String get interditTraceSansPoints => 'هذه الاستمارة لا تتضمن نقاطا للوضع.';
+
+  @override
+  String get interditTraceEtat => 'هذا الإجراء لا يتوافق مع حالة المسار.';
+
+  @override
+  String get coupureAucunTroncon => 'ابدأ المسار قبل القطع.';
+
+  @override
+  String get coupureTronconVide => 'المقطع الحالي لا يحتوي على أي نقطة بعد.';
+
+  @override
+  String get coupureHorsBornes => 'يحتفظ كل مقطع بنقطة واحدة على الأقل.';
+
+  @override
+  String get coupurePasUneCoupure => 'لا يوجد قطع في هذا الموضع.';
+
+  @override
+  String get positionPasEncore =>
+      'الموقع غير معروف بعد: انتظر ظهوره على الخريطة.';
+
+  @override
+  String get terminerArreteTrajet => 'الإنهاء يوقف المسار.';
+
+  @override
+  String get anomalieTrajetAbsent =>
+      'المسار مطلوب: ابدأه واتركه يسجل نقطة موثوقة واحدة على الأقل.';
+
+  @override
+  String get fermer => 'إغلاق';
 }

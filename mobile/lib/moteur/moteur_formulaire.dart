@@ -80,7 +80,7 @@ class Anomalie {
 enum NatureAnomalie { requise, contrainte, format, expression }
 
 /// Ce que l'écran dit quand le formulaire n'a pas de message à lui.
-enum CodeAnomalie { requise, entier, nombre, contrainte, contrainteIllisible, precisionAutre }
+enum CodeAnomalie { requise, entier, nombre, contrainte, contrainteIllisible, precisionAutre, trajetAbsent }
 
 class MoteurFormulaire {
   MoteurFormulaire({
@@ -114,6 +114,12 @@ class MoteurFormulaire {
 
   /// Les listes `siipi_…` employées et absentes du téléphone.
   final Set<String> listesManquantes = {};
+
+  /// Le trajet (`geotrace` réservé) n'a pas de valeur dans les réponses : il
+  /// vit dans la trace de la collecte (F4). Le contrôleur dit ici s'il a au
+  /// moins un point fiable, pour qu'un trajet requis se contrôle comme une
+  /// réponse requise.
+  bool trajetEnregistre = false;
 
   // -------------------------------------------------------------------------
   // Valeurs
@@ -532,8 +538,23 @@ class MoteurFormulaire {
           }
           continue;
         }
+        // Le groupe `troncon` se contrôle tronçon par tronçon, à la coupure
+        // ([anomaliesGroupe]) : dans la racine, il est vide entre deux.
+        if (n.estGroupe && n.nom == definition.troncon) continue;
         if (n.estGroupe) {
           if (pertinent(n, index: index)) visiter(n.enfants, index);
+          continue;
+        }
+        if (n.type == TypeNoeud.geotrace) {
+          if (n.requis && !trajetEnregistre && pertinent(n, index: index)) {
+            resultat.add(Anomalie(
+              question: n.nom,
+              index: index,
+              nature: NatureAnomalie.requise,
+              code: CodeAnomalie.trajetAbsent,
+              messageFormulaire: n.messageRequis?.dans(langue),
+            ));
+          }
           continue;
         }
         final a = anomalie(n, index: index);
@@ -544,6 +565,63 @@ class MoteurFormulaire {
     visiter(definition.questions, null);
     return resultat;
   }
+
+  // -------------------------------------------------------------------------
+  // Le groupe `troncon` (F4.7)
+  // -------------------------------------------------------------------------
+
+  Iterable<NoeudFormulaire> _questionsDuGroupe(String groupe) sync* {
+    Iterable<NoeudFormulaire> parcourir(List<NoeudFormulaire> l) sync* {
+      for (final n in l) {
+        if (n.estNeutralise) continue;
+        if (n.estConteneur) {
+          yield* parcourir(n.enfants);
+        } else if (n.porteValeur) {
+          yield n;
+        }
+      }
+    }
+
+    yield* parcourir(_noeud(groupe).enfants);
+  }
+
+  /// Les réponses du groupe `troncon` posées pour un tronçon : elles quittent
+  /// la racine (la racine reçoit celles du tronçon suivant) et partent avec
+  /// leur tronçon. Seules les réponses pertinentes et non vides, comme à
+  /// l'envoi.
+  Map<String, String> extraireGroupe(String groupe) {
+    final valeurs = <String, String>{};
+    for (final n in _questionsDuGroupe(groupe)) {
+      final v = reponses.racine[n.nom];
+      if (v != null && v.isNotEmpty && pertinent(n)) {
+        valeurs[n.nom] = v;
+        final precision = reponses.racine[cleAutre(n.nom)];
+        if (n.type == TypeNoeud.choixFichier && v == choixAutre && precision != null) {
+          valeurs[cleAutre(n.nom)] = precision;
+        }
+      }
+      reponses.racine.remove(n.nom);
+      reponses.racine.remove(cleAutre(n.nom));
+    }
+    recalculer();
+    return valeurs;
+  }
+
+  /// Remet dans la racine les réponses d'un tronçon, pour les corriger.
+  void poserGroupe(String groupe, Map<String, String> valeurs) {
+    for (final n in _questionsDuGroupe(groupe)) {
+      reponses.racine.remove(n.nom);
+      reponses.racine.remove(cleAutre(n.nom));
+    }
+    valeurs.forEach((k, v) => reponses.racine[k] = v);
+    recalculer();
+  }
+
+  /// Les anomalies des seules questions du groupe.
+  List<Anomalie> anomaliesGroupe(String groupe) => [
+        for (final n in _questionsDuGroupe(groupe))
+          ?anomalie(n),
+      ];
 
   // -------------------------------------------------------------------------
   // Ce qui part vers SIIPI
@@ -557,6 +635,8 @@ class MoteurFormulaire {
     void visiter(List<NoeudFormulaire> noeuds, int? index, Map<String, String> cible) {
       for (final n in noeuds) {
         if (n.estNeutralise) continue;
+        // Le groupe `troncon` part tronçon par tronçon, avec la trace.
+        if (n.nom == definition.troncon && n.estGroupe) continue;
         if (n.estRepetition) {
           if (!pertinent(n)) continue;
           final inst = reponses.instances(n.nom);

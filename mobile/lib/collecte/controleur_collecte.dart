@@ -10,11 +10,16 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../appareil/photo.dart';
+import '../appareil/position.dart';
 import '../commun/horodatage.dart';
 import '../donnees/base_locale.dart';
 import '../donnees/depot.dart';
 import '../moteur/definition.dart';
 import '../moteur/moteur_formulaire.dart';
+import '../trace/decoupage.dart';
+import '../trace/enregistreur_trace.dart';
+import '../trace/reglage_trace.dart';
+import '../trace/registre_traces.dart';
 
 const String formatCollecte = 'siipi-collecte/1';
 
@@ -22,6 +27,24 @@ const String formatCollecte = 'siipi-collecte/1';
 /// d'ouvrir l'appareil photo : si Android tue l'application pendant la prise
 /// de vue, la photo retrouvée au redémarrage sait où aller.
 const String clePhotoEnAttente = 'photo_en_attente';
+
+/// L'engin de la collecte, vu par la trace : une session sans engin ne trace
+/// pas (cadrage F0 § 1.4, variante B du point ouvert 1).
+enum EtatEngin {
+  /// Un engin de la liste servie (`siipi_engins`) est choisi.
+  designe,
+
+  /// « Autre » avec sa précision, ou la liste n'est pas pertinente (le
+  /// formulaire de la FNCT fait alors saisir l'engin à la main, branche
+  /// « Collecte depuis le terrain ») : l'engin est proposé, la trace permise.
+  propose,
+
+  /// La liste des engins est pertinente et rien n'y est choisi.
+  manquant,
+
+  /// Le formulaire n'a aucune question sur la liste des engins.
+  aucuneQuestion,
+}
 
 class ControleurCollecte extends ChangeNotifier {
   ControleurCollecte._({
@@ -53,6 +76,173 @@ class ControleurCollecte extends ChangeNotifier {
 
   DefinitionFormulaire get definition => moteur.definition;
   bool get modifiable => etat == EtatCollecte.brouillon;
+
+  /// La trace de la collecte (F4) : nulle tant que l'écran ne l'a pas
+  /// branchée, ou si le formulaire n'a ni trajet ni points.
+  EnregistreurTrace? trace;
+
+  /// Branche la trace, prise au registre (un seul enregistreur par
+  /// collecte, qui survit à l'écran).
+  Future<void> brancherTrace(RegistreTraces registre) async {
+    if (trace != null || (definition.trace == null && definition.point == null)) return;
+    final e = await registre.ouvrir(depot: depot, collecteId: collecteId, nouvelId: nouvelId);
+    trace = e;
+    e.addListener(_traceChangee);
+    moteur.trajetEnregistre = e.pointsFiables.isNotEmpty;
+    notifyListeners();
+  }
+
+  /// Le panneau ne se recompose pas à chaque point de trace (la carte, elle,
+  /// écoute la trace) : seulement quand le trajet devient « enregistré ».
+  void _traceChangee() {
+    final avant = moteur.trajetEnregistre;
+    moteur.trajetEnregistre = trace?.pointsFiables.isNotEmpty ?? false;
+    if (avant != moteur.trajetEnregistre) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    // L'enregistreur n'est pas fermé : il appartient au registre, et la trace
+    // continue quand l'agent quitte l'écran.
+    trace?.removeListener(_traceChangee);
+    super.dispose();
+  }
+
+  Iterable<NoeudFormulaire> get _questionsEngin => definition.tousLesNoeuds.where((n) =>
+      !n.estNeutralise &&
+      n.repetition == null &&
+      n.type == TypeNoeud.choixFichier &&
+      (n.listeSiipi == 'siipi_engins' ||
+          (n.fichier != null && definition.fichierPour(fichier: n.fichier)?.listeSiipi == 'siipi_engins')));
+
+  EtatEngin get enginPourTrace {
+    final questions = _questionsEngin.toList();
+    if (questions.isEmpty) return EtatEngin.aucuneQuestion;
+    final pertinentes = questions.where((n) => moteur.pertinent(n)).toList();
+    if (pertinentes.isEmpty) return EtatEngin.propose;
+    for (final n in pertinentes) {
+      final v = moteur.valeur(n.nom);
+      if (v == choixAutre && moteur.precisionAutre(n.nom).trim().isNotEmpty) return EtatEngin.propose;
+      if (v.isNotEmpty && v != choixAutre) return EtatEngin.designe;
+    }
+    return EtatEngin.manquant;
+  }
+
+  /// Lance le trajet, ou le reprend (pause, collecte rouverte).
+  Future<void> demarrerTrace({ReglageEnregistrement? reglage}) async {
+    _verifierModifiable();
+    final e = trace;
+    if (definition.trace == null || e == null) throw const TraceInterdite(MotifTraceInterdite.sansTrajet);
+    switch (enginPourTrace) {
+      case EtatEngin.aucuneQuestion:
+        throw const TraceInterdite(MotifTraceInterdite.formulaireSansEngin);
+      case EtatEngin.manquant:
+        throw const TraceInterdite(MotifTraceInterdite.sansEngin);
+      case EtatEngin.designe:
+      case EtatEngin.propose:
+        break;
+    }
+    if (e.etat == null) {
+      await e.demarrer(choisi: reglage);
+    } else {
+      await e.reprendre();
+    }
+  }
+
+  Future<void> mettreTraceEnPause() async {
+    _verifierModifiable();
+    await trace?.mettreEnPause();
+  }
+
+  /// Pose un point à la position donnée (F4.8) : une instance nouvelle de la
+  /// répétition des points, son `geopoint` rempli, rattachée au tronçon
+  /// ouvert. Rend l'indice de l'instance.
+  Future<int> poserPoint(PositionMesuree position) async {
+    _verifierModifiable();
+    final rep = definition.point;
+    if (rep == null) throw const TraceInterdite(MotifTraceInterdite.sansPoints);
+    final index = await ajouterInstance(rep);
+    final geo = _premierGeopoint(definition.parNom[rep]!);
+    if (geo != null) await repondre(geo.nom, position.enReponse(), index: index);
+    await trace?.enregistrerPointPose(
+      instanceId: moteur.instances(rep)[index].id,
+      latitude: position.latitude,
+      longitude: position.longitude,
+      instant: position.horodatage,
+      precisionM: position.precision,
+    );
+    return index;
+  }
+
+  /// La première question `geopoint` de la répétition des points.
+  NoeudFormulaire? questionPositionDuPoint() {
+    final rep = definition.point;
+    return rep == null ? null : _premierGeopoint(definition.parNom[rep]!);
+  }
+
+  static NoeudFormulaire? _premierGeopoint(NoeudFormulaire n) {
+    for (final e in n.enfants) {
+      if (e.estNeutralise) continue;
+      if (e.type == TypeNoeud.geopoint) return e;
+      if (e.estGroupe) {
+        final g = _premierGeopoint(e);
+        if (g != null) return g;
+      }
+    }
+    return null;
+  }
+
+  /// « Couper ici » (F4.7) : ferme le tronçon, et pose les questions du
+  /// groupe `troncon` s'il existe. Rend le tronçon fermé.
+  Future<Troncon> couperIci() async {
+    _verifierModifiable();
+    final e = trace;
+    if (e == null) throw const CoupureImpossible(MotifCoupure.aucunTronconOuvert);
+    final ferme = await e.couperIci();
+    if (definition.troncon != null) await ouvrirSaisieTroncon(ferme.id);
+    return ferme;
+  }
+
+  /// Corrige une coupure après coup (F4.7).
+  Future<void> corrigerCoupure(int k, int nouveauRangFin) async {
+    _verifierModifiable();
+    await trace?.corrigerCoupure(k, nouveauRangFin);
+  }
+
+  /// Les questions du groupe `troncon` d'un tronçon passent dans la racine
+  /// des réponses, le temps que l'agent les donne ou les corrige.
+  Future<void> ouvrirSaisieTroncon(String tronconId) async {
+    _verifierModifiable();
+    final e = trace;
+    final groupe = definition.troncon;
+    if (e == null || groupe == null) return;
+    if (e.tronconEnSaisie != null && e.tronconEnSaisie != tronconId) await enregistrerTroncon();
+    final t = e.troncons.where((x) => x.id == tronconId).firstOrNull;
+    if (t == null) return;
+    moteur.poserGroupe(groupe, t.reponses ?? const {});
+    await e.marquerEnSaisie(tronconId);
+    notifyListeners();
+    await _enregistrer(groupe);
+  }
+
+  /// Les réponses du groupe `troncon` partent sur leur tronçon.
+  Future<void> enregistrerTroncon() async {
+    final e = trace;
+    final groupe = definition.troncon;
+    final id = e?.tronconEnSaisie;
+    if (e == null || groupe == null || id == null) return;
+    final valeurs = moteur.extraireGroupe(groupe);
+    await e.poserReponsesTroncon(id, valeurs);
+    await e.marquerEnSaisie(null);
+    notifyListeners();
+    await _enregistrer(null);
+  }
+
+  /// Les médias que la collecte envoie, ceux des tronçons compris.
+  Set<String> _mediasRetenus() => {
+        ...moteur.mediasRetenus(),
+        for (final t in trace?.troncons ?? const <Troncon>[]) ...?t.reponses?.values,
+      };
 
   static Future<ControleurCollecte> nouvelle({
     required Depot depot,
@@ -162,6 +352,9 @@ class ControleurCollecte extends ChangeNotifier {
     moteur.retirerInstance(repetition, index);
     notifyListeners();
     await _enregistrer(repetition);
+    if (repetition == definition.point) {
+      await trace?.retirerPointsPosesSauf({for (final i in moteur.instances(repetition)) i.id});
+    }
   }
 
   /// Garde une photo dans le dossier privé de l'application, la rattache à
@@ -287,8 +480,15 @@ class ControleurCollecte extends ChangeNotifier {
   /// et la collecte reste un brouillon.
   Future<List<Anomalie>> terminer() async {
     _verifierModifiable();
+    final e = trace;
+    if (e != null && e.tronconEnSaisie != null) await enregistrerTroncon();
+    moteur.trajetEnregistre = e?.pointsFiables.isNotEmpty ?? false;
     final anomalies = moteur.valider();
     if (anomalies.isNotEmpty) return anomalies;
+    // La trace s'arrête avec la collecte : son journal est rattrapé avant
+    // que l'envoi soit figé.
+    await e?.arreter();
+    final traceEnvoi = await e?.exporter();
     moteur.terminer();
     final export = moteur.exporter();
     final collecte = await depot.collecte(collecteId);
@@ -300,10 +500,13 @@ class ControleurCollecte extends ChangeNotifier {
       'termine_le': moteur.reponses.racine[_nomMeta(TypeNoeud.fin)] ??
           instantAvecDecalage(moteur.horloge.maintenant()),
       ...export,
+      'trace': ?traceEnvoi,
     };
-    await depot.retirerMediasNonRetenus(collecteId, moteur.mediasRetenus());
+    await depot.retirerMediasNonRetenus(collecteId, _mediasRetenus());
     await depot.terminerCollecte(collecteId, moteur.reponses, envoi);
     etat = EtatCollecte.terminee;
+    // Tout ce que le journal portait est dans la base et dans l'envoi.
+    await e?.effacerJournal();
     notifyListeners();
     return const [];
   }

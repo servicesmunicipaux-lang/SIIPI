@@ -9,7 +9,8 @@ library;
 
 import 'package:sqflite/sqflite.dart';
 
-const int versionSchema = 1;
+/// 1 : F3 (collectes, médias). 2 : F4 (trace, tronçons, points posés).
+const int versionSchema = 2;
 
 /// États d'une collecte (F3.5). L'ordre est celui du cycle de vie.
 abstract final class EtatCollecte {
@@ -37,7 +38,15 @@ Future<Database> ouvrirBaseLocale(DatabaseFactory fabrique, String chemin) {
     options: OpenDatabaseOptions(
       version: versionSchema,
       onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
-      onCreate: (db, _) => _creer(db),
+      onCreate: (db, _) async {
+        await _creer(db);
+        await _creerTrace(db);
+      },
+      // Un téléphone passé de F3 à F4 garde ses collectes : seules les tables
+      // de la trace s'ajoutent.
+      onUpgrade: (db, ancienne, _) async {
+        if (ancienne < 2) await _creerTrace(db);
+      },
     ),
   );
 }
@@ -116,5 +125,91 @@ Future<void> _creer(Database db) async {
     )''');
   lot.execute('CREATE INDEX medias_collecte ON medias(collecte_id)');
   lot.execute('CREATE INDEX collectes_etat ON collectes(etat)');
+  await lot.commit(noResult: true);
+}
+
+/// Les tables de la trace (F4). Aucune ne porte de compte ni de nom : une
+/// trace appartient à la collecte (la session) et à son engin, qui est une
+/// réponse de la collecte (`DECISIONS_2026-11-12.md` § 3, point ouvert 1,
+/// variante B du cadrage F0 § 1.4).
+Future<void> _creerTrace(Database db) async {
+  final lot = db.batch();
+  // Une trace par collecte. etat : en_cours, en_pause, arretee.
+  // reglage : le JSON du réglage (mode, intervalle, distance, origine).
+  // batterie_* : le niveau lu au départ et à l'arrêt, et si le téléphone a été
+  // vu en charge entre les deux (la consommation n'est alors pas mesurable).
+  // troncon_en_saisie : le tronçon dont les questions sont posées en ce
+  // moment (leurs réponses vivent dans la racine des réponses jusqu'à leur
+  // enregistrement sur le tronçon).
+  lot.execute('''
+    CREATE TABLE traces (
+      collecte_id        TEXT PRIMARY KEY REFERENCES collectes(id),
+      etat               TEXT NOT NULL CHECK (etat IN ('en_cours','en_pause','arretee')),
+      reglage            TEXT NOT NULL,
+      commencee_le       TEXT NOT NULL,
+      arretee_le         TEXT,
+      batterie_debut     INTEGER,
+      batterie_fin       INTEGER,
+      en_charge_vue      INTEGER NOT NULL DEFAULT 0,
+      troncon_en_saisie  TEXT
+    )''');
+  // Chaque point gardé, écrit dès sa réception (F4.9). seq : le numéro du
+  // service, qui repère une mesure déjà gardée quand son journal est relu.
+  // ecarte : précision au-delà du seuil (ou inconnue) — gardé, jamais effacé,
+  // hors du tracé affiché (F4.4).
+  lot.execute('''
+    CREATE TABLE points_trace (
+      collecte_id  TEXT NOT NULL REFERENCES traces(collecte_id),
+      rang         INTEGER NOT NULL,
+      seq          INTEGER NOT NULL,
+      horodatage   TEXT NOT NULL,
+      latitude     REAL NOT NULL,
+      longitude    REAL NOT NULL,
+      altitude     REAL,
+      precision_m  REAL,
+      vitesse_kmh  REAL,
+      cap          REAL,
+      ecarte       INTEGER NOT NULL DEFAULT 0 CHECK (ecarte IN (0, 1)),
+      motif_ecart  TEXT,
+      PRIMARY KEY (collecte_id, rang),
+      UNIQUE (collecte_id, seq)
+    )''');
+  // Les tronçons : rangs de début et de fin dans la trace (fin nulle pour le
+  // tronçon ouvert), et les réponses du groupe `troncon` (nulles tant que
+  // l'agent ne les a pas données).
+  lot.execute('''
+    CREATE TABLE troncons (
+      id           TEXT PRIMARY KEY,
+      collecte_id  TEXT NOT NULL REFERENCES traces(collecte_id),
+      rang         INTEGER NOT NULL,
+      rang_debut   INTEGER NOT NULL,
+      rang_fin     INTEGER,
+      ouvert_le    TEXT NOT NULL,
+      ferme_le     TEXT,
+      reponses     TEXT,
+      UNIQUE (collecte_id, rang)
+    )''');
+  // Les points posés sur la carte : une instance de la répétition des
+  // points, rattachée à son tronçon (nul hors trace).
+  lot.execute('''
+    CREATE TABLE points_poses (
+      instance_id  TEXT PRIMARY KEY,
+      collecte_id  TEXT NOT NULL REFERENCES collectes(id),
+      troncon_id   TEXT REFERENCES troncons(id),
+      rang_trace   INTEGER NOT NULL,
+      horodatage   TEXT NOT NULL,
+      latitude     REAL NOT NULL,
+      longitude    REAL NOT NULL,
+      precision_m  REAL
+    )''');
+  lot.execute('''
+    CREATE TABLE pauses_trace (
+      collecte_id  TEXT NOT NULL REFERENCES traces(collecte_id),
+      debut        TEXT NOT NULL,
+      fin          TEXT,
+      PRIMARY KEY (collecte_id, debut)
+    )''');
+  lot.execute('CREATE INDEX troncons_collecte ON troncons(collecte_id)');
+  lot.execute('CREATE INDEX points_poses_collecte ON points_poses(collecte_id)');
   await lot.commit(noResult: true);
 }

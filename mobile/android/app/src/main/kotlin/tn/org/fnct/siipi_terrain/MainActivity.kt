@@ -2,6 +2,7 @@ package tn.org.fnct.siipi_terrain
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
@@ -9,6 +10,7 @@ import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -27,13 +29,17 @@ import io.flutter.plugin.common.MethodChannel
  *
  * Aucune position n'est gardée ici : elles passent à l'application, qui ne les
  * garde que si l'agent les pose comme réponse. La trace continue, écran
- * éteint, viendra en F4 par un service déclaré.
+ * éteint, vit dans ServiceTrace (F4) : ce canal le lance, le met en pause,
+ * l'arrête, et branche son flux de mesures ; il lit aussi la batterie (F4.10).
  */
 class MainActivity : FlutterActivity() {
     private val canalMethodes = "tn.org.fnct.siipi_terrain/appareil"
     private val canalReseau = "tn.org.fnct.siipi_terrain/reseau"
     private val canalPositions = "tn.org.fnct.siipi_terrain/positions"
+    private val canalTrace = "tn.org.fnct.siipi_terrain/trace"
     private val demandePosition = 4201
+    private val demandeNotifications = 4203
+    private var resultatNotifications: MethodChannel.Result? = null
 
     private var resultatAutorisation: MethodChannel.Result? = null
     private var rappelReseau: ConnectivityManager.NetworkCallback? = null
@@ -48,6 +54,35 @@ class MainActivity : FlutterActivity() {
                 "etatReseau" -> resultat.success(etatReseau())
                 "autorisationPosition" -> demanderAutorisation(resultat)
                 "dernierePosition" -> resultat.success(dernierePosition()?.let { enCarte(it) })
+                "autorisationNotifications" -> demanderNotifications(resultat)
+                "demarrerTrace" -> {
+                    val collecte = appel.argument<String>("collecte")
+                    if (collecte == null) {
+                        resultat.error("arguments", "collecte manquante", null)
+                    } else {
+                        val intention = Intent(this, ServiceTrace::class.java).setAction(ServiceTrace.DEMARRER)
+                            .putExtra("collecte", collecte)
+                            .putExtra("cadence_ms", (appel.argument<Number>("cadence_ms") ?: 5000).toLong())
+                            .putExtra("distance_m", (appel.argument<Number>("distance_m") ?: 0).toFloat())
+                            .putExtra("titre", appel.argument<String>("titre"))
+                            .putExtra("texte_en_cours", appel.argument<String>("texte_en_cours"))
+                            .putExtra("texte_pause", appel.argument<String>("texte_pause"))
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(intention)
+                        } else {
+                            startService(intention)
+                        }
+                        resultat.success(null)
+                    }
+                }
+                "pauseTrace" -> envoyerAuService(ServiceTrace.PAUSE, resultat)
+                "reprendreTrace" -> envoyerAuService(ServiceTrace.REPRENDRE, resultat)
+                "arreterTrace" -> envoyerAuService(ServiceTrace.ARRETER, resultat)
+                "etatTrace" -> resultat.success(
+                    ServiceTrace.collecteActive?.let { mapOf("collecte" to it, "en_pause" to ServiceTrace.enPause) }
+                )
+                "dossierJournalTrace" -> resultat.success(ServiceTrace.dossierJournal(this).absolutePath)
+                "niveauBatterie" -> resultat.success(niveauBatterie())
                 else -> resultat.notImplemented()
             }
         }
@@ -79,6 +114,16 @@ class MainActivity : FlutterActivity() {
             }
         })
 
+        EventChannel(messager, canalTrace).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, sortie: EventChannel.EventSink) {
+                ServiceTrace.sortie = sortie
+            }
+
+            override fun onCancel(arguments: Any?) {
+                ServiceTrace.sortie = null
+            }
+        })
+
         EventChannel(messager, canalPositions).setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(arguments: Any?, sortie: EventChannel.EventSink) {
                 if (!positionAutorisee()) {
@@ -103,6 +148,49 @@ class MainActivity : FlutterActivity() {
                 ecouteurPosition = null
             }
         })
+    }
+
+    override fun onDestroy() {
+        // Le moteur de l'application part avec l'activité : le service continue
+        // d'écrire son journal, sans personne à qui passer les mesures.
+        ServiceTrace.sortie = null
+        super.onDestroy()
+    }
+
+    private fun envoyerAuService(action: String, resultat: MethodChannel.Result) {
+        if (ServiceTrace.collecteActive == null && action != ServiceTrace.ARRETER) {
+            resultat.success(null)
+            return
+        }
+        try {
+            startService(Intent(this, ServiceTrace::class.java).setAction(action))
+            resultat.success(null)
+        } catch (e: IllegalStateException) {
+            resultat.error("service", e.message, null)
+        }
+    }
+
+    /** Android 13 et plus : la notification permanente demande une autorisation. */
+    private fun demanderNotifications(resultat: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED
+        ) {
+            resultat.success("accordee")
+            return
+        }
+        resultatNotifications?.success("refusee")
+        resultatNotifications = resultat
+        requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), demandeNotifications)
+    }
+
+    /** Le niveau, nul s'il est illisible (jamais 0 à sa place), et la charge. */
+    private fun niveauBatterie(): Map<String, Any?> {
+        val batterie = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+        val niveau = batterie.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        return mapOf(
+            "niveau" to if (niveau in 0..100) niveau else null,
+            "en_charge" to batterie.isCharging
+        )
     }
 
     private fun connectivite() = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -137,6 +225,12 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, resultats: IntArray) {
         super.onRequestPermissionsResult(code, permissions, resultats)
+        if (code == demandeNotifications) {
+            val accordee = resultats.isNotEmpty() && resultats[0] == PackageManager.PERMISSION_GRANTED
+            resultatNotifications?.success(if (accordee) "accordee" else "refusee")
+            resultatNotifications = null
+            return
+        }
         if (code != demandePosition) return
         val accordee = positionAutorisee()
         resultatAutorisation?.success(

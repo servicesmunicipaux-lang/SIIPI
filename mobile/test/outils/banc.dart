@@ -16,6 +16,8 @@ import 'package:siipi_terrain/reseau/client_terrain.dart';
 import 'package:siipi_terrain/synchro/file_envoi.dart';
 import 'package:siipi_terrain/synchro/session.dart';
 import 'package:siipi_terrain/synchro/synchro_descendante.dart';
+import 'package:siipi_terrain/trace/registre_traces.dart';
+import 'package:siipi_terrain/trace/source_trace.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:uuid/uuid.dart';
 
@@ -75,6 +77,11 @@ class Banc {
 
   /// Les services de l'application, branchés sur ce banc ; sans fond de
   /// carte (aucune tuile chargée pendant les tests).
+  /// Le service de trace simulé du banc, et sa batterie.
+  final SourceTraceSimulee sourceTrace = SourceTraceSimulee();
+  final BatterieSimulee batterie = BatterieSimulee(const NiveauBatterie(pourcentage: 80, enCharge: false));
+  late final RegistreTraces traces = RegistreTraces(source: sourceTrace, batterie: batterie);
+
   Services services({SourcePosition? position, CapturePhoto? photo}) => Services(
         depot: depot,
         client: client,
@@ -87,6 +94,7 @@ class Banc {
         dossierMedias: dossierMedias,
         nouvelId: nouvelId,
         versionApplication: 'essai',
+        traces: traces,
         horloge: horloge,
       )..fondDeCarte = false;
 
