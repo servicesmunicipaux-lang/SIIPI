@@ -595,4 +595,106 @@ class TextesAr extends Textes {
 
   @override
   String get fermer => 'إغلاق';
+
+  @override
+  String get objetLibre => 'عنصر حر: ملاحظة، صوت، صورة، فيديو';
+
+  @override
+  String get objetNote => 'ملاحظة مكتوبة';
+
+  @override
+  String get objetSon => 'صوت';
+
+  @override
+  String get objetPhoto => 'صورة';
+
+  @override
+  String get objetVideo => 'فيديو';
+
+  @override
+  String get objetChoisir => 'التقاط عنصر حر دون مغادرة الجمع';
+
+  @override
+  String get objetNoteAide => 'ما رأيته';
+
+  @override
+  String get objetGarder => 'حفظ';
+
+  @override
+  String objetSonEnCours(int secondes, int max) {
+    return 'تسجيل: $secondes ث من $max ث';
+  }
+
+  @override
+  String get objetSonArreter => 'إيقاف وحفظ';
+
+  @override
+  String get objetGarde => 'تم حفظ العنصر في موقعه على الخريطة.';
+
+  @override
+  String get objetGardeSansPosition =>
+      'تم حفظ العنصر بدون موقع: لم يكن للخريطة موقع حديث (أقل من 30 ث).';
+
+  @override
+  String get objetRefusCollecteFigee => 'الجمع منتهٍ: أعد فتحه لالتقاط عنصر.';
+
+  @override
+  String get objetRefusNoteVide => 'الملاحظة فارغة.';
+
+  @override
+  String objetRefusNoteTropLongue(int max) {
+    return 'الملاحظة طويلة جدًا: $max حرفًا على الأكثر.';
+  }
+
+  @override
+  String objetRefusTropLourd(int max) {
+    return 'الملف ثقيل جدًا: $max م.ب على الأكثر. أعد التقاطه أقصر.';
+  }
+
+  @override
+  String objetRefusTropLong(int max) {
+    return 'طويل جدًا: $max ث على الأكثر. أعد التقاطه أقصر.';
+  }
+
+  @override
+  String get objetRefusCollecteTropLourde =>
+      'ستتجاوز وسائط هذا الجمع 200 م.ب: احذف أحدها، أو أنهِ الجمع وابدأ جمعًا آخر.';
+
+  @override
+  String get objetRefusFichierIllisible =>
+      'لم يُرجع الجهاز شيئًا مقروءًا: أعد التقاط العنصر.';
+
+  @override
+  String get objetRefusMicro =>
+      'الميكروفون مرفوض: اسمح به في إعدادات الهاتف لتسجيل صوت.';
+
+  @override
+  String get objetsTitre => 'العناصر الحرة لهذا الجمع';
+
+  @override
+  String get objetsAucun => 'لا يوجد عنصر حر لهذا الجمع.';
+
+  @override
+  String objetTroncon(int numero) {
+    return 'المقطع $numero';
+  }
+
+  @override
+  String get objetSansPosition => 'بدون موقع';
+
+  @override
+  String objetDuree(int secondes) {
+    return '$secondes ث';
+  }
+
+  @override
+  String get objetRetirer => 'حذف';
+
+  @override
+  String get objetRetirerConfirmer =>
+      'حذف هذا العنصر؟ لم يغادر الهاتف: لن يُرسل.';
+
+  @override
+  String get objetsRattachementApres =>
+      'هذه العناصر لا تجيب عن أي سؤال: ستربطها SIIPI لاحقًا بعنصر من الدائرة.';
 }

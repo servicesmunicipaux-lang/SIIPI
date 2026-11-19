@@ -14,6 +14,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Le son d'un objet libre (F5), enregistré par l'application elle-même
+         (MediaRecorder, MainActivity.kt), demandé au moment de la première prise.
+         La photo et la vidéo passent par l'appareil photo du téléphone : aucune
+         autorisation CAMERA n'est déclarée. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application
         android:label="SIIPI Terrain"
         android:allowBackup="false"
@@ -64,6 +69,10 @@
         <!-- L'appareil photo, par image_picker. -->
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE"/>
+        </intent>
+        <!-- La vidéo d'un objet libre (F5), par image_picker. -->
+        <intent>
+            <action android:name="android.media.action.VIDEO_CAPTURE"/>
         </intent>
     </queries>
 </manifest>

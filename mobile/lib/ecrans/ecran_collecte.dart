@@ -10,6 +10,11 @@
 /// sont par-dessus la carte ; la carte écoute la trace elle-même ; la feuille
 /// du trajet et celle des questions d'un tronçon s'ouvrent par-dessus
 /// l'écran, sans toucher à la fenêtre de la carte.
+///
+/// F5 : le bouton des objets libres (note, son, photo, vidéo) est avec les
+/// actions de terrain ; ses feuilles s'ouvrent sous la fenêtre de la carte,
+/// l'objet pris apparaît sur la carte à sa position (la carte écoute les
+/// objets elle-même), et la fiche des objets de la collecte est dans l'en-tête.
 library;
 
 import 'dart:async';
@@ -28,6 +33,7 @@ import '../donnees/base_locale.dart';
 import '../donnees/depot.dart';
 import '../donnees/depot_trace.dart';
 import '../l10n/genere/textes.dart';
+import '../objets/objet_libre.dart';
 import '../trace/decoupage.dart';
 import '../trace/enregistreur_trace.dart';
 import '../trace/gpx.dart';
@@ -35,6 +41,7 @@ import '../widgets/carte_terrain.dart';
 import '../widgets/etat_collecte.dart';
 import '../widgets/feuille_trajet.dart';
 import '../widgets/messages.dart';
+import '../widgets/objets_libres.dart';
 import '../widgets/questions.dart';
 
 /// La part de la hauteur disponible donnée à la carte, et ses bornes : sur
@@ -201,6 +208,73 @@ class EtatEcranCollecte extends State<EcranCollecte> {
         WidgetsBinding.instance.addPostFrameCallback((_) => _allerALaReprise());
       });
 
+  /// Un objet libre (F5) : la nature choisie, l'objet est pris sans quitter
+  /// la collecte — la trace continue, la carte reste au-dessus. Sa position
+  /// est celle de la carte au moment du choix ; sans position récente, il est
+  /// gardé sans position et l'agent le lit.
+  Future<void> prendreObjetLibre() async {
+    final nature = await showModalBottomSheet<NatureObjet>(
+      context: context,
+      showDragHandle: true,
+      barrierColor: Colors.transparent,
+      builder: (ctx) => ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: _hauteurSousLaCarte(ctx)),
+        child: const SingleChildScrollView(child: FeuilleChoixObjet()),
+      ),
+    );
+    if (nature == null || !mounted) return;
+    await _geste(() async {
+      final t = Textes.of(context);
+      final messager = ScaffoldMessenger.of(context);
+      final s = widget.services;
+      final prise = await _c.ouvrirPrise(nature, position: _cleCarte.currentState?.position);
+      if (!mounted) return;
+      final ObjetLibre? o;
+      switch (nature) {
+        case NatureObjet.note:
+          final texte = await showDialog<String>(
+            context: context,
+            builder: (_) => DialogueNote(maxCaracteres: _c.plafondsObjets.noteCaracteres),
+          );
+          o = texte == null ? null : await _c.garderNote(prise, texte);
+        case NatureObjet.photo:
+          o = await _c.prendrePhotoLibre(s.photo, prise);
+        case NatureObjet.video:
+          o = await _c.prendreVideoLibre(s.video, prise);
+        case NatureObjet.son:
+          final r = await showModalBottomSheet<Object?>(
+            context: context,
+            isDismissible: false,
+            enableDrag: false,
+            barrierColor: Colors.transparent,
+            builder: (_) => FeuilleSon(controleur: _c, son: s.son, prise: prise),
+          );
+          if (r is Exception) throw r;
+          o = r is ObjetLibre ? r : null;
+      }
+      if (o == null) return;
+      messager.showSnackBar(SnackBar(content: Text(o.position == null ? t.objetGardeSansPosition : t.objetGarde)));
+    });
+  }
+
+  /// La fiche des objets libres de la collecte (F5.4), sous la carte : un
+  /// appui montre l'objet sur la carte, au-dessus.
+  Future<void> _ouvrirFicheObjets() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      barrierColor: Colors.transparent,
+      builder: (ctx) => ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: _hauteurSousLaCarte(ctx)),
+        child: FicheObjetsLibres(
+          controleur: _c,
+          montrer: (o) => _cleCarte.currentState?.montrer(o.position!.latitude, o.position!.longitude),
+        ),
+      ),
+    );
+  }
+
   /// La hauteur laissée à une feuille pour que la fenêtre de la carte reste
   /// visible au-dessus d'elle ; sur un écran trop court, la feuille prend
   /// la place qu'il lui faut.
@@ -357,6 +431,19 @@ class EtatEcranCollecte extends State<EcranCollecte> {
       appBar: AppBar(
         title: Text(_c.definition.titre.dans(langue), maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          IconButton(
+            key: const Key('ouvrir-objets'),
+            tooltip: t.objetsTitre,
+            icon: ValueListenableBuilder<List<ObjetLibre>>(
+              valueListenable: _c.objetsLibres,
+              builder: (_, objets, _) => Badge(
+                isLabelVisible: objets.isNotEmpty,
+                label: Text('${objets.length}'),
+                child: const Icon(Icons.collections_bookmark_outlined),
+              ),
+            ),
+            onPressed: _ouvrirFicheObjets,
+          ),
           if (_c.trace != null)
             IconButton(
               key: const Key('ouvrir-trajet'),
@@ -389,6 +476,7 @@ class EtatEcranCollecte extends State<EcranCollecte> {
                   trace: _c.trace,
                   reperes: _reperes,
                   actionsTerrain: [BoutonsTerrain(ecran: this)],
+                  objetsLibres: _c.objetsLibres,
                 ),
               ),
               const Divider(height: 1),
@@ -484,6 +572,8 @@ class BoutonsTerrain extends StatelessWidget {
           if (e != null && e.actif) bouton('trace-couper', Icons.content_cut, t.traceCouper, ecran.couperIci),
           if (c.definition.point != null)
             bouton('poser-point', Icons.add_location_alt, t.poserPoint, ecran.poserPoint),
+          // F5.1 : toujours là pendant la collecte, trace ou pas.
+          bouton('objet-libre', Icons.add_comment, t.objetLibre, ecran.prendreObjetLibre),
         ];
         return Row(
           mainAxisSize: MainAxisSize.min,

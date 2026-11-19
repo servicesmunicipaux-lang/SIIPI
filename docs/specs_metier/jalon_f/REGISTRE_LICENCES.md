@@ -99,7 +99,7 @@ Flutter 3.50 sert en paquet, éditeur flutter.dev) suit la ligne Flutter du § 4
 | `flutter_secure_storage` | 11.2.x | BSD-3-Clause | Jeton gardé dans le Keystore Android, hors de la base | pub.dev/packages/flutter_secure_storage |
 | `flutter_map` | 8.3.x | BSD-3-Clause | Carte épinglée de l'écran de collecte | pub.dev/packages/flutter_map |
 | `latlong2` | 0.10.x | Apache-2.0 | Coordonnées de `flutter_map` | pub.dev/packages/latlong2 |
-| `image_picker` | 1.2.x | Apache-2.0 et BSD-3-Clause | Photo d'une question `image` | pub.dev/packages/image_picker |
+| `image_picker` | 1.2.x | Apache-2.0 et BSD-3-Clause | Photo d'une question `image` ; photo et vidéo des objets libres (F5) | pub.dev/packages/image_picker |
 | `sqflite_common_ffi` (tests seulement) | 2.4.x | BSD-2-Clause | Base locale éprouvée sur le poste, sans téléphone | pub.dev/packages/sqflite_common_ffi |
 | `flutter_lints` (tests seulement) | 6.0.x | BSD-3-Clause | Règles d'analyse | pub.dev/packages/flutter_lints |
 
@@ -119,6 +119,11 @@ position ne passe pas par les services Google Play (propriétaires, § 4, derni�
 - **Chiffrement de la base locale** (cadrage § 6) : non fait en F3. Le jeton est dans le Keystore (`flutter_secure_storage`), la base
   SQLite est dans le dossier privé de l'application, non chiffrée ; le composant de chiffrement entrera ici avant d'être ajouté.
   L'écart est écrit, à trancher, dans `mobile/ECARTS_CONTRAT.md` § 7.
+- **F5 (objets libres, 19/11/2026) : aucune dépendance nouvelle.** La photo et la vidéo passent par `image_picker`, déjà inscrit
+  (`pickVideo`, même paquet, même licence) ; le **son** est enregistré par le `MediaRecorder` d'Android, par le canal de
+  `MainActivity.kt`, comme la position et le réseau au § 7.2 — aucun paquet d'enregistrement sonore n'est ajouté. Imposer la
+  définition 720p de la vidéo demanderait une capture écrite dans l'application ou le paquet `camera` : sa licence et celles de
+  ses transitives seraient à lire et à inscrire ici **avant** tout ajout (`mobile/ECARTS_CONTRAT.md` § 9).
 - **SDK Android et Gradle** : non installés sur le poste de développement au 19/11/2026 ; leurs conditions seront lues à l'installation
   (§ 4, ligne « SDK Android »), aucune licence n'est acceptée pour le compte de la FNCT par Claude.
 

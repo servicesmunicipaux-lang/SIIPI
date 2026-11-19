@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 
 import '../commun/horodatage.dart';
+import '../objets/objet_libre.dart';
 import '../trace/decoupage.dart';
 import '../trace/point_trace.dart';
 import 'base_locale.dart';
@@ -196,9 +197,10 @@ extension DepotTrace on Depot {
     ];
   }
 
-  /// Écrit le découpage entier (coupure, correction) et les points posés
-  /// réattribués, d'un seul geste.
-  Future<void> ecrireDecoupage(String collecteId, List<Troncon> troncons, {List<PointPose> points = const []}) async {
+  /// Écrit le découpage entier (coupure, correction), les points posés et les
+  /// objets libres (F5) réattribués, d'un seul geste.
+  Future<void> ecrireDecoupage(String collecteId, List<Troncon> troncons,
+      {List<PointPose> points = const [], List<ObjetLibre> objets = const []}) async {
     await db.transaction((t) async {
       final c = await t.query('collectes', columns: ['etat'], where: 'id = ?', whereArgs: [collecteId]);
       if (c.isEmpty || c.first['etat'] != EtatCollecte.brouillon) {
@@ -210,6 +212,10 @@ extension DepotTrace on Depot {
       for (final p in points) {
         await t.update('points_poses', {'troncon_id': p.tronconId},
             where: 'instance_id = ? AND collecte_id = ?', whereArgs: [p.instanceId, collecteId]);
+      }
+      for (final o in objets) {
+        await t.update('objets_libres', {'troncon_id': o.tronconId},
+            where: 'id = ? AND collecte_id = ?', whereArgs: [o.id, collecteId]);
       }
     });
   }

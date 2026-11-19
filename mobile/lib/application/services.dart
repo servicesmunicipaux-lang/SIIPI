@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_map/flutter_map.dart' show MapCachingProvider;
 import 'package:path/path.dart' as p;
 
+import '../appareil/capture_objets.dart';
 import '../appareil/photo.dart';
 import '../appareil/position.dart';
 import '../appareil/reseau.dart';
@@ -27,6 +28,8 @@ class Services {
     required this.reseau,
     required this.position,
     required this.photo,
+    required this.video,
+    required this.son,
     required this.dossierMedias,
     required this.nouvelId,
     required this.versionApplication,
@@ -48,6 +51,10 @@ class Services {
   final SurveillanceReseau reseau;
   final SourcePosition position;
   final CapturePhoto photo;
+
+  /// La vidéo et le son des objets libres (F5).
+  final CaptureVideo video;
+  final EnregistreurSon son;
   final String dossierMedias;
   final String Function() nouvelId;
   final String versionApplication;

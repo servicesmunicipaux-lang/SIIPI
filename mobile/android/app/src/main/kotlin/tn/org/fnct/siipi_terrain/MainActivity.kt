@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.media.MediaRecorder
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -14,6 +15,8 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import java.io.File
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -39,6 +42,15 @@ class MainActivity : FlutterActivity() {
     private val canalTrace = "tn.org.fnct.siipi_terrain/trace"
     private val demandePosition = 4201
     private val demandeNotifications = 4203
+    private val demandeMicro = 4205
+    private var resultatMicro: MethodChannel.Result? = null
+
+    // Le son d'un objet libre (F5) : un seul enregistrement à la fois.
+    private var enregistreur: MediaRecorder? = null
+    private var cheminSon: String? = null
+    private var debutSon: Long = 0
+    private var finSon: String = "agent"
+    private var dureeSon: Long? = null
     private var resultatNotifications: MethodChannel.Result? = null
 
     private var resultatAutorisation: MethodChannel.Result? = null
@@ -105,6 +117,20 @@ class MainActivity : FlutterActivity() {
                 )
                 "dossierJournalTrace" -> resultat.success(ServiceTrace.dossierJournal(this).absolutePath)
                 "niveauBatterie" -> resultat.success(niveauBatterie())
+                "autorisationMicro" -> demanderMicro(resultat)
+                "demarrerSon" -> demarrerSon(
+                    appel.argument<String>("chemin"),
+                    appel.argument<Number>("duree_max_ms")?.toInt(),
+                    appel.argument<Number>("octets_max")?.toLong(),
+                    resultat
+                )
+                "arreterSon" -> resultat.success(arreterSon())
+                "abandonnerSon" -> {
+                    val chemin = cheminSon
+                    arreterSon()
+                    chemin?.let { File(it).delete() }
+                    resultat.success(null)
+                }
                 else -> resultat.notImplemented()
             }
         }
@@ -176,6 +202,10 @@ class MainActivity : FlutterActivity() {
         // Le moteur de l'application part avec l'activité : le service continue
         // d'écrire son journal, sans personne à qui passer les mesures.
         ServiceTrace.sortie = null
+        // Un son en cours ne survit pas à l'activité : il est arrêté et gardé
+        // tel quel ; l'application ne le retrouvera pas (point à éprouver
+        // sur téléphone, mobile/README.md).
+        arreterSon()
         super.onDestroy()
     }
 
@@ -190,6 +220,102 @@ class MainActivity : FlutterActivity() {
         } catch (e: IllegalStateException) {
             resultat.error("service", e.message, null)
         }
+    }
+
+    /** Le micro, pour le son d'un objet libre (F5). */
+    private fun demanderMicro(resultat: MethodChannel.Result) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            resultat.success("accordee")
+            return
+        }
+        resultatMicro?.success("refusee")
+        resultatMicro = resultat
+        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), demandeMicro)
+    }
+
+    /**
+     * Commence le son d'un objet libre. Le MediaRecorder tient lui-même les
+     * plafonds du cadrage F0 § 6 (120 s, 8 Mo) : il s'arrête seul, même si
+     * l'application ne le fait pas à temps. AAC dans MPEG-4 ; setLocation
+     * n'est jamais appelé : aucune position n'est écrite dans le fichier.
+     */
+    private fun demarrerSon(chemin: String?, dureeMaxMs: Int?, octetsMax: Long?, resultat: MethodChannel.Result) {
+        if (chemin == null || dureeMaxMs == null || octetsMax == null) {
+            resultat.error("arguments", "chemin, duree_max_ms et octets_max sont attendus", null)
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            resultat.error("micro_refuse", "Micro non autorisé", null)
+            return
+        }
+        arreterSon()
+        @Suppress("DEPRECATION")
+        val r = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(this) else MediaRecorder()
+        try {
+            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            r.setAudioEncodingBitRate(64000)
+            r.setAudioSamplingRate(44100)
+            r.setMaxDuration(dureeMaxMs)
+            r.setMaxFileSize(octetsMax)
+            r.setOutputFile(chemin)
+            r.setOnInfoListener { _, quoi, _ ->
+                when (quoi) {
+                    MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED -> finAutomatique("duree_max")
+                    MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED -> finAutomatique("taille_max")
+                }
+            }
+            r.prepare()
+            r.start()
+        } catch (e: Exception) {
+            r.release()
+            File(chemin).delete()
+            resultat.error("son_impossible", e.message, null)
+            return
+        }
+        enregistreur = r
+        cheminSon = chemin
+        debutSon = SystemClock.elapsedRealtime()
+        finSon = "agent"
+        dureeSon = null
+        resultat.success(null)
+    }
+
+    /** L'appareil a atteint un plafond : il s'est arrêté, on note pourquoi. */
+    private fun finAutomatique(motif: String) {
+        val r = enregistreur ?: return
+        dureeSon = SystemClock.elapsedRealtime() - debutSon
+        finSon = motif
+        try {
+            r.stop()
+        } catch (e: RuntimeException) {
+            // Déjà arrêté par l'appareil.
+        }
+        r.release()
+        enregistreur = null
+    }
+
+    /** Arrête le son et rend sa durée et la raison de sa fin ; nul si rien n'était en cours. */
+    private fun arreterSon(): Map<String, Any?>? {
+        val chemin = cheminSon ?: return null
+        val r = enregistreur
+        if (r != null) {
+            dureeSon = SystemClock.elapsedRealtime() - debutSon
+            try {
+                r.stop()
+            } catch (e: RuntimeException) {
+                // Arrêté trop tôt : aucun son lisible n'a été écrit.
+                File(chemin).delete()
+                dureeSon = null
+            }
+            r.release()
+            enregistreur = null
+        }
+        cheminSon = null
+        val duree = dureeSon ?: return null
+        if (!File(chemin).exists()) return null
+        return mapOf("duree_ms" to duree, "fin" to finSon)
     }
 
     /** Android 13 et plus : la notification permanente demande une autorisation. */
@@ -247,6 +373,12 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, resultats: IntArray) {
         super.onRequestPermissionsResult(code, permissions, resultats)
+        if (code == demandeMicro) {
+            val accordee = resultats.isNotEmpty() && resultats[0] == PackageManager.PERMISSION_GRANTED
+            resultatMicro?.success(if (accordee) "accordee" else "refusee")
+            resultatMicro = null
+            return
+        }
         if (code == demandeNotifications) {
             val accordee = resultats.isNotEmpty() && resultats[0] == PackageManager.PERMISSION_GRANTED
             resultatNotifications?.success(if (accordee) "accordee" else "refusee")

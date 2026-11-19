@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart' show Locale;
 import '../donnees/depot.dart';
 import '../l10n/genere/textes.dart';
 import '../moteur/moteur_formulaire.dart';
+import '../objets/objet_libre.dart';
 import '../synchro/session.dart';
 import '../trace/decoupage.dart';
 import '../trace/enregistreur_trace.dart';
@@ -64,12 +65,24 @@ String texteCoupure(Textes t, CoupureImpossible e) => switch (e.motif) {
       MotifCoupure.pasUneCoupure => t.coupurePasUneCoupure,
     };
 
+String texteObjetRefuse(Textes t, ObjetRefuse e) => switch (e.motif) {
+      MotifObjetRefuse.collecteFigee => t.objetRefusCollecteFigee,
+      MotifObjetRefuse.noteVide => t.objetRefusNoteVide,
+      MotifObjetRefuse.noteTropLongue => t.objetRefusNoteTropLongue(e.limite ?? 0),
+      MotifObjetRefuse.tropLourd => t.objetRefusTropLourd(e.limite ?? 0),
+      MotifObjetRefuse.tropLong => t.objetRefusTropLong(e.limite ?? 0),
+      MotifObjetRefuse.collecteTropLourde => t.objetRefusCollecteTropLourde,
+      MotifObjetRefuse.fichierIllisible => t.objetRefusFichierIllisible,
+      MotifObjetRefuse.microRefuse => t.objetRefusMicro,
+    };
+
 /// Le message d'un refus des gestes de terrain, quel qu'il soit ; `null` si
 /// l'erreur n'en est pas un (elle remonte alors telle quelle).
 String? texteRefusTerrain(Textes t, Object e) => switch (e) {
       TraceInterdite() => texteTraceInterdite(t, e),
       CoupureImpossible() => texteCoupure(t, e),
       CollecteInterdite() => texteInterdiction(t, e),
+      ObjetRefuse() => texteObjetRefuse(t, e),
       _ => null,
     };
 

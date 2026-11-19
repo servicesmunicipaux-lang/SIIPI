@@ -607,4 +607,107 @@ class TextesFr extends Textes {
 
   @override
   String get fermer => 'Fermer';
+
+  @override
+  String get objetLibre => 'Objet libre : note, son, photo, vidéo';
+
+  @override
+  String get objetNote => 'Note écrite';
+
+  @override
+  String get objetSon => 'Son';
+
+  @override
+  String get objetPhoto => 'Photo';
+
+  @override
+  String get objetVideo => 'Vidéo';
+
+  @override
+  String get objetChoisir => 'Prendre un objet libre, sans quitter la collecte';
+
+  @override
+  String get objetNoteAide => 'Ce que vous avez vu';
+
+  @override
+  String get objetGarder => 'Garder';
+
+  @override
+  String objetSonEnCours(int secondes, int max) {
+    return 'Enregistrement : $secondes s sur $max s';
+  }
+
+  @override
+  String get objetSonArreter => 'Arrêter et garder';
+
+  @override
+  String get objetGarde => 'Objet gardé, à sa position sur la carte.';
+
+  @override
+  String get objetGardeSansPosition =>
+      'Objet gardé sans position : la carte n\'avait pas de position de moins de 30 s.';
+
+  @override
+  String get objetRefusCollecteFigee =>
+      'La collecte est terminée : rouvrez-la pour prendre un objet.';
+
+  @override
+  String get objetRefusNoteVide => 'La note est vide.';
+
+  @override
+  String objetRefusNoteTropLongue(int max) {
+    return 'Note trop longue : $max caractères au plus.';
+  }
+
+  @override
+  String objetRefusTropLourd(int max) {
+    return 'Fichier trop lourd : $max Mo au plus. Reprenez-le plus court.';
+  }
+
+  @override
+  String objetRefusTropLong(int max) {
+    return 'Trop long : $max s au plus. Reprenez-le plus court.';
+  }
+
+  @override
+  String get objetRefusCollecteTropLourde =>
+      'Les médias de cette collecte dépasseraient 200 Mo : retirez-en un, ou terminez la collecte et commencez-en une autre.';
+
+  @override
+  String get objetRefusFichierIllisible =>
+      'L\'appareil n\'a rien rendu de lisible : reprenez l\'objet.';
+
+  @override
+  String get objetRefusMicro =>
+      'Micro refusé : autorisez-le dans les réglages du téléphone pour enregistrer un son.';
+
+  @override
+  String get objetsTitre => 'Objets libres de la collecte';
+
+  @override
+  String get objetsAucun => 'Aucun objet libre pour cette collecte.';
+
+  @override
+  String objetTroncon(int numero) {
+    return 'tronçon $numero';
+  }
+
+  @override
+  String get objetSansPosition => 'sans position';
+
+  @override
+  String objetDuree(int secondes) {
+    return '$secondes s';
+  }
+
+  @override
+  String get objetRetirer => 'Retirer';
+
+  @override
+  String get objetRetirerConfirmer =>
+      'Retirer cet objet ? Il n\'a pas quitté le téléphone : il ne partira pas.';
+
+  @override
+  String get objetsRattachementApres =>
+      'Ces objets ne répondent à aucune question : SIIPI les rattachera ensuite à un élément du circuit.';
 }

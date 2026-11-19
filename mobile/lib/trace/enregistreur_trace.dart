@@ -17,7 +17,9 @@ import 'package:flutter/foundation.dart';
 
 import '../commun/horodatage.dart';
 import '../donnees/depot.dart';
+import '../donnees/depot_objets.dart';
 import '../donnees/depot_trace.dart';
+import '../objets/objet_libre.dart';
 import 'decoupage.dart';
 import 'echantillonneur.dart';
 import 'journal_trace.dart';
@@ -424,7 +426,12 @@ class EnregistreurTrace extends ChangeNotifier {
   Future<void> corrigerCoupure(int k, int nouveauRangFin) => _enchainer(() async {
         final nouveaux = deplacerCoupure(troncons, k, nouveauRangFin: nouveauRangFin, dernierRang: dernierRang);
         final changes = reattribuer(pointsPoses, nouveaux[k], nouveaux[k + 1], nouveauRangFin);
-        await depot.ecrireDecoupage(collecteId, nouveaux, points: changes);
+        // Les objets libres (F5) traversés changent de tronçon dans la même
+        // écriture : jamais un découpage nouveau avec des objets restés sur
+        // l'ancien.
+        final objets = reattribuerObjets(await depot.objetsLibres(collecteId), nouveaux[k], nouveaux[k + 1], nouveauRangFin);
+        await depot.ecrireDecoupage(collecteId, nouveaux, points: changes, objets: objets);
+
         troncons = nouveaux;
         final parId = {for (final p in changes) p.instanceId: p};
         pointsPoses = [for (final p in pointsPoses) parId[p.instanceId] ?? p];
@@ -503,7 +510,18 @@ class EnregistreurTrace extends ChangeNotifier {
         return p;
       });
 
+  /// Où se situe, dans la trace, ce qui est pris maintenant (un objet libre,
+  /// F5) : le tronçon ouvert et le nombre de points gardés, après les mesures
+  /// déjà au journal — comme un point posé. Nul quand la collecte n'a pas de
+  /// trace : l'objet n'appartient alors qu'à la collecte.
+  Future<SituationTrace?> situer() => _enchainer(() async {
+        if (etat == null) return null;
+        if (actif) await _rattraperJournal();
+        return SituationTrace(tronconId: tronconOuvert?.id, rangTrace: dernierRang);
+      });
+
   Future<void> retirerPointsPosesSauf(Set<String> instances) async {
+
     await depot.retirerPointsPosesSauf(collecteId, instances);
     pointsPoses = [for (final p in pointsPoses) if (instances.contains(p.instanceId)) p];
     notifyListeners();

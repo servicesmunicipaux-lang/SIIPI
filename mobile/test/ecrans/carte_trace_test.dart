@@ -255,7 +255,7 @@ void main() {
         await rouler(tester, 2);
         final fenetre = tester.getRect(find.byKey(const Key('fenetre-carte')));
         expect(fenetre.height, 96);
-        for (final cle in ['trace-pause', 'trace-couper', 'poser-point', 'carte-recentrer', 'bandeau-trace']) {
+        for (final cle in ['trace-pause', 'trace-couper', 'poser-point', 'objet-libre', 'carte-recentrer', 'bandeau-trace']) {
           final r = tester.getRect(find.byKey(Key(cle)));
           expect(fenetre.contains(r.topLeft) && fenetre.contains(r.bottomRight - const Offset(1, 1)), isTrue,
               reason: '$cle tient dans la fenêtre');

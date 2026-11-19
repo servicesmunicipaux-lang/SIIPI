@@ -99,6 +99,34 @@ class FauxServeur {
     return a.startsWith('Bearer ') && jetonsValides.contains(a.substring(7));
   }
 
+  /// Ce que la zone de dépôt refuserait d'un objet libre (F5,
+  /// `ECARTS_CONTRAT.md` § 9) : une nature inconnue, une note sans texte ou
+  /// avec un fichier, un fichier sans sa déclaration de média, une position à
+  /// moitié, et toute clé qui désignerait une personne. Nul : accepté.
+  String? _controlerObjetsLibres(Map<String, dynamic> j) {
+    final objets = ((j['objets_libres'] as List?) ?? const []).cast<Map<String, dynamic>>();
+    final declares = {
+      for (final m in ((j['medias'] as List?) ?? const []).cast<Map<String, dynamic>>())
+        if (m['libre'] == true) m['id']: m,
+    };
+    const interdites = {'depose_par', 'agent', 'compte', 'auteur', 'utilisateur', 'nom', 'telephone'};
+    for (final o in objets) {
+      if (o.keys.any(interdites.contains)) return 'Un objet libre ne désigne aucune personne.';
+      final nature = o['nature'];
+      if (!['note', 'son', 'photo', 'video'].contains(nature)) return "Nature d'objet libre inconnue.";
+      if (o['horodatage'] is! String) return 'Objet libre sans instant.';
+      if ((o['latitude'] == null) != (o['longitude'] == null)) return "Position d'objet libre incomplète.";
+      final m = declares[o['id']];
+      if (nature == 'note') {
+        if ((o['texte'] as String?)?.isNotEmpty != true || m != null) return 'Une note porte un texte et aucun fichier.';
+      } else if (m == null || m['sha256'] != o['sha256'] || m['taille'] != o['taille']) {
+        return "Fichier d'objet libre non déclaré dans les médias.";
+      }
+    }
+    if (declares.keys.any((id) => !objets.any((o) => o['id'] == id))) return 'Média libre sans objet libre.';
+    return null;
+  }
+
   Future<void> _traiter(HttpRequest r) async {
     final chemin = r.uri.path;
     journal.add('${r.method} $chemin');
@@ -159,6 +187,8 @@ class FauxServeur {
         if (circuitRefuse != null && (j['reponses'] as Map)['Nom_de_circuit'] == circuitRefuse) {
           return await _repondre(r, 422, {'error': 'Circuit inconnu : corrigez le nom du circuit.'});
         }
+        final refusObjets = _controlerObjetsLibres(j);
+        if (refusObjets != null) return await _repondre(r, 422, {'error': refusObjets});
         collectes[id] = j;
         if (perdreReponseCollecte) {
           perdreReponseCollecte = false;
@@ -171,6 +201,11 @@ class FauxServeur {
         final j = jsonDecode(await utf8.decodeStream(r)) as Map<String, dynamic>;
         final c = collectes[j['collecte_id']];
         if (c == null) return await _repondre(r, 404, {'error': 'Collecte introuvable : envoyez la collecte avant ses médias.'});
+        // Un fichier d'objet libre (F5) doit être annoncé par sa collecte.
+        if (j['libre'] == true &&
+            !((c['objets_libres'] as List?) ?? const []).any((o) => (o as Map)['id'] == j['id'])) {
+          return await _repondre(r, 422, {'error': 'Objet libre inconnu de sa collecte.'});
+        }
         final m = medias.putIfAbsent(j['id'] as String, () => MediaRecu(j));
         return await _repondre(r, 200, {'octets_recus': m.octets.length});
       }

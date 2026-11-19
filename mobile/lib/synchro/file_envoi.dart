@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart';
 import '../appareil/reseau.dart';
 import '../donnees/base_locale.dart';
 import '../donnees/depot.dart';
+import '../donnees/depot_objets.dart';
 import '../reseau/client_terrain.dart';
 import 'session.dart';
 
@@ -212,10 +213,15 @@ class FileEnvoi {
       final c = await depot.collecte(lue.id);
       final envoi = c?.envoi;
       if (c == null || envoi == null) continue;
-      final medias = await depot.medias(c.id);
+      // Les médias des questions et les fichiers des objets libres (F5) sont
+      // déclarés ensemble ; les objets libres partent en entier, notes
+      // comprises, sous leur propre clé (ECARTS_CONTRAT.md § 9).
+      final medias = await depot.mediasAEnvoyer(c.id);
+      final objets = await depot.objetsLibres(c.id);
       final corps = {
         ...envoi,
         'medias': [for (final m in medias) m.versDeclaration()],
+        if (objets.isNotEmpty) 'objets_libres': [for (final o in objets) o.versEnvoi()],
       };
       try {
         await client.envoyerCollecte(jeton, corps);
@@ -236,7 +242,7 @@ class FileEnvoi {
     for (final c in await depot.collectes(etats: [EtatCollecte.enCoursEnvoi])) {
       if (c.donneesEnvoyeesLe == null) continue;
       var complet = true;
-      for (final m in await depot.medias(c.id)) {
+      for (final m in await depot.mediasAEnvoyer(c.id)) {
         if (m.etat == EtatMedia.envoye) continue;
         try {
           await _media(jeton, m, bilan);
@@ -246,7 +252,7 @@ class FileEnvoi {
           bilan.refus.add('${m.id} : $e');
         }
       }
-      if (complet && (await depot.medias(c.id)).every((m) => m.etat == EtatMedia.envoye)) {
+      if (complet && (await depot.mediasAEnvoyer(c.id)).every((m) => m.etat == EtatMedia.envoye)) {
         await depot.marquerEnvoyee(c.id);
       }
     }

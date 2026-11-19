@@ -147,11 +147,17 @@ class MediaLocal {
     required this.etat,
     required this.horodatage,
     this.instanceId,
+    this.libre = false,
   });
 
   final String id;
   final String collecteId;
-  final String question;
+
+  /// La question dont il est la réponse ; nulle pour un objet libre (F5).
+  final String? question;
+
+  /// Un objet libre (F5) : il n'est la réponse d'aucune question.
+  final bool libre;
   final String? instanceId;
   final String nature;
   final String typeMime;
@@ -168,7 +174,7 @@ class MediaLocal {
   static MediaLocal depuisLigne(Map<String, Object?> l) => MediaLocal(
         id: l['id'] as String,
         collecteId: l['collecte_id'] as String,
-        question: l['question'] as String,
+        question: l['question'] as String?,
         instanceId: l['instance_id'] as String?,
         nature: l['nature'] as String,
         typeMime: l['type_mime'] as String,
@@ -190,6 +196,7 @@ class MediaLocal {
         'taille': taille,
         'sha256': sha256,
         'horodatage': horodatage,
+        'libre': libre,
       };
 }
 
@@ -499,6 +506,8 @@ class Depot {
       for (final id in mediaIds) {
         await t.update('medias', {'etat': EtatMedia.enAttente},
             where: 'id = ? AND collecte_id = ?', whereArgs: [id, collecteId]);
+        await t.update('objets_libres', {'etat': EtatMedia.enAttente},
+            where: 'id = ? AND collecte_id = ? AND chemin IS NOT NULL', whereArgs: [id, collecteId]);
       }
       await t.update('collectes', {'etat': EtatCollecte.enCoursEnvoi, 'envoyee_le': null},
           where: 'id = ? AND etat = ?', whereArgs: [collecteId, EtatCollecte.envoyee]);
@@ -535,15 +544,38 @@ class Depot {
           .map(MediaLocal.depuisLigne)
           .toList();
 
-  Future<void> avancerMedia(String id, int octetsEnvoyes, {required int taille}) => db.update(
-        'medias',
-        {
-          'octets_envoyes': octetsEnvoyes,
-          'etat': octetsEnvoyes >= taille ? EtatMedia.envoye : EtatMedia.enCours,
-        },
-        where: 'id = ?',
-        whereArgs: [id],
-      );
+  /// Un média d'une question ou un objet libre (F5) : l'identifiant n'est que
+  /// dans l'une des deux tables.
+  Future<void> avancerMedia(String id, int octetsEnvoyes, {required int taille}) async {
+    final valeurs = {
+      'octets_envoyes': octetsEnvoyes,
+      'etat': octetsEnvoyes >= taille ? EtatMedia.envoye : EtatMedia.enCours,
+    };
+    final n = await db.update('medias', valeurs, where: 'id = ?', whereArgs: [id]);
+    if (n == 0) await db.update('objets_libres', valeurs, where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Tous les fichiers que la collecte envoie : ceux des questions, puis ceux
+  /// des objets libres (F5), déclarés et envoyés de la même façon.
+  Future<List<MediaLocal>> mediasAEnvoyer(String collecteId) async {
+    final libres = (await db.query('objets_libres',
+            where: 'collecte_id = ? AND chemin IS NOT NULL', whereArgs: [collecteId], orderBy: 'horodatage, cree_le'))
+        .map((l) => MediaLocal(
+              id: l['id'] as String,
+              collecteId: collecteId,
+              question: null,
+              libre: true,
+              nature: l['nature'] as String,
+              typeMime: l['type_mime'] as String,
+              chemin: l['chemin'] as String,
+              taille: l['taille'] as int,
+              sha256: l['sha256'] as String,
+              octetsEnvoyes: l['octets_envoyes'] as int,
+              etat: l['etat'] as String,
+              horodatage: l['horodatage'] as String,
+            ));
+    return [...await medias(collecteId), ...libres];
+  }
 
   /// Retire les médias d'un brouillon qu'aucune réponse ne nomme plus (photo
   /// reprise, question devenue sans objet). Ils n'ont jamais quitté le
@@ -570,10 +602,13 @@ class Depot {
     for (final c in await collectes(etats: [EtatCollecte.recue])) {
       final recue = c.recueLe == null ? null : DateTime.tryParse(c.recueLe!);
       if (recue == null || recue.isAfter(limite)) continue;
-      final ms = await medias(c.id);
+      // Les objets libres comptent comme les médias : un fichier pas encore
+      // parti retient toute la collecte.
+      final ms = await mediasAEnvoyer(c.id);
       if (ms.any((m) => m.etat != EtatMedia.envoye)) continue;
       await db.transaction((t) async {
         await t.delete('medias', where: 'collecte_id = ?', whereArgs: [c.id]);
+        await t.delete('objets_libres', where: 'collecte_id = ?', whereArgs: [c.id]);
         // La trace part avec sa collecte, après le même accusé de réception.
         await t.delete('points_poses', where: 'collecte_id = ?', whereArgs: [c.id]);
         await t.delete('points_trace', where: 'collecte_id = ?', whereArgs: [c.id]);

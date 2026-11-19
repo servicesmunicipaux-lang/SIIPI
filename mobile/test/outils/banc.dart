@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:siipi_terrain/appareil/capture_objets.dart';
 import 'package:siipi_terrain/appareil/photo.dart';
 import 'package:siipi_terrain/appareil/position.dart';
 import 'package:siipi_terrain/appareil/reseau.dart';
@@ -87,7 +88,8 @@ class Banc {
   final BatterieSimulee batterie = BatterieSimulee(const NiveauBatterie(pourcentage: 80, enCharge: false));
   late final RegistreTraces traces = RegistreTraces(source: sourceTrace, batterie: batterie, textes: textesEssai);
 
-  Services services({SourcePosition? position, CapturePhoto? photo}) => Services(
+  Services services({SourcePosition? position, CapturePhoto? photo, CaptureVideo? video, EnregistreurSon? son}) =>
+      Services(
         depot: depot,
         client: client,
         session: session,
@@ -96,6 +98,8 @@ class Banc {
         reseau: reseau,
         position: position ?? PositionSimulee(),
         photo: photo ?? CapturePhotoSimulee(null),
+        video: video ?? CaptureVideoSimulee(),
+        son: son ?? EnregistreurSonSimule(),
         dossierMedias: dossierMedias,
         nouvelId: nouvelId,
         versionApplication: 'essai',

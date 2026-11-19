@@ -9,13 +9,16 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../appareil/capture_objets.dart';
 import '../appareil/photo.dart';
 import '../appareil/position.dart';
 import '../commun/horodatage.dart';
 import '../donnees/base_locale.dart';
 import '../donnees/depot.dart';
+import '../donnees/depot_objets.dart';
 import '../moteur/definition.dart';
 import '../moteur/moteur_formulaire.dart';
+import '../objets/objet_libre.dart';
 import '../trace/decoupage.dart';
 import '../trace/enregistreur_trace.dart';
 import '../trace/reglage_trace.dart';
@@ -112,6 +115,7 @@ class ControleurCollecte extends ChangeNotifier {
     // L'enregistreur n'est pas fermé : il appartient au registre, et la trace
     // continue quand l'agent quitte l'écran.
     trace?.removeListener(_traceChangee);
+    objetsLibres.dispose();
     super.dispose();
   }
 
@@ -217,6 +221,8 @@ class ControleurCollecte extends ChangeNotifier {
   Future<void> corrigerCoupure(int k, int nouveauRangFin) async {
     _verifierModifiable();
     await trace?.corrigerCoupure(k, nouveauRangFin);
+    // Les objets libres traversés ont changé de tronçon avec la coupure.
+    await chargerObjetsLibres();
   }
 
   /// Les questions du groupe `troncon` d'un tronçon passent dans la racine
@@ -358,7 +364,7 @@ class ControleurCollecte extends ChangeNotifier {
     } else {
       moteur.recalculer();
     }
-    return ControleurCollecte._(
+    final repris = ControleurCollecte._(
       depot: depot,
       collecteId: c.id,
       versionId: c.versionId,
@@ -368,6 +374,8 @@ class ControleurCollecte extends ChangeNotifier {
       etat: c.etat,
       questionCourante: c.questionCourante,
     );
+    await repris.chargerObjetsLibres();
+    return repris;
   }
 
   /// La langue de l'agent, et le libellé d'« autre » tiré des fichiers ARB.
@@ -431,7 +439,8 @@ class ControleurCollecte extends ChangeNotifier {
     // cette question exceptée.
     final retenus = moteur.mediasRetenus();
     final remplacee = moteur.valeur(nom, index: index);
-    var total = octets.length;
+    // Les objets libres comptent dans le plafond de la collecte (F5).
+    var total = octets.length + await depot.octetsObjetsLibres(collecteId);
     for (final m in await depot.medias(collecteId)) {
       if (retenus.contains(m.nomFichier) && m.nomFichier != remplacee) total += m.taille;
     }
@@ -529,6 +538,218 @@ class ControleurCollecte extends ChangeNotifier {
       return false;
     }
   }
+
+  // -------------------------------------------------------------------------
+  // Objets libres (F5)
+  // -------------------------------------------------------------------------
+
+  /// Les objets libres de la collecte. La carte les écoute elle-même : un
+  /// objet pris ne recompose pas le panneau des questions.
+  final ValueNotifier<List<ObjetLibre>> objetsLibres = ValueNotifier(const []);
+
+  /// Plafonds des objets libres ; un champ, pour que les tests les éprouvent
+  /// sans écrire 50 Mo sur le disque. Le plafond de la collecte entière est
+  /// [plafondCollecteOctets], commun aux questions et aux objets libres.
+  PlafondsObjets plafondsObjets = const PlafondsObjets();
+
+  /// Ce dont un son ou une vidéo peut dépasser sa durée plafond : l'appareil
+  /// s'arrête lui-même au plafond, et sa mesure déborde de quelques
+  /// millisecondes. Au-delà, l'objet est refusé.
+  static const Duration toleranceDuree = Duration(seconds: 1);
+
+  Future<void> chargerObjetsLibres() async {
+    objetsLibres.value = List.unmodifiable(await depot.objetsLibres(collecteId));
+  }
+
+  /// Ouvre la prise d'un objet libre : son identifiant, son instant, sa
+  /// position et sa place dans la trace sont ceux du moment où l'agent a
+  /// appuyé — pas de la fin d'un son de deux minutes, pendant lequel il a pu
+  /// marcher ou couper le tronçon. Une position de plus de 30 s n'est pas
+  /// prise : l'objet est gardé sans position, jamais placé où l'agent n'est
+  /// plus.
+  Future<PriseObjet> ouvrirPrise(NatureObjet nature, {PositionMesuree? position}) async {
+    _verifierObjetPossible();
+    final instant = moteur.horloge.maintenant();
+    final recente = position != null && instant.difference(position.horodatage) <= agePositionMax;
+    final situation = await trace?.situer();
+    final id = nouvelId();
+    return PriseObjet(
+      id: id,
+      nature: nature,
+      horodatage: instantAvecDecalage(instant),
+      position: recente
+          ? PositionObjet(
+              latitude: position.latitude,
+              longitude: position.longitude,
+              altitude: position.altitude,
+              precisionM: position.precision,
+            )
+          : null,
+      situation: situation,
+      chemin: nature.aUnFichier ? p.join(dossierMedias, 'prise_$id${_extensionPrise(nature)}') : null,
+    );
+  }
+
+  /// Des octets en mégaoctets, pour le message de l'agent ; jamais 0 pour un
+  /// plafond de moins d'un mégaoctet (les tests en posent de tout petits).
+  static int _mo(int octets) => octets < 1024 * 1024 ? 1 : octets ~/ (1024 * 1024);
+
+  static String _extensionPrise(NatureObjet n) => switch (n) {
+        NatureObjet.son => '.m4a',
+        NatureObjet.photo => '.jpg',
+        NatureObjet.video => '.mp4',
+        NatureObjet.note => '',
+      };
+
+  void _verifierObjetPossible() {
+    if (!modifiable) throw const ObjetRefuse(MotifObjetRefuse.collecteFigee);
+  }
+
+  /// Une note écrite : non vide, 2 000 caractères au plus.
+  Future<ObjetLibre> garderNote(PriseObjet prise, String texte) async {
+    _verifierObjetPossible();
+    final propre = texte.trim();
+    if (propre.isEmpty) throw const ObjetRefuse(MotifObjetRefuse.noteVide);
+    final longueur = propre.runes.length;
+    if (longueur > plafondsObjets.noteCaracteres) {
+      throw ObjetRefuse(MotifObjetRefuse.noteTropLongue, '$longueur caractères', plafondsObjets.noteCaracteres);
+    }
+    return _garder(prise, texte: propre);
+  }
+
+  /// Un fichier pris par l'appareil (son, photo, vidéo) : contrôlé contre ses
+  /// plafonds **avant** d'être gardé ; refusé, il est effacé du téléphone.
+  /// [source] est déplacé dans le dossier des médias de l'application.
+  Future<ObjetLibre> garderFichier(PriseObjet prise, FichierCapture source) async {
+    final f = File(source.chemin);
+    try {
+      _verifierObjetPossible();
+      final n = prise.nature;
+      if (!n.aUnFichier || !await f.exists()) throw const ObjetRefuse(MotifObjetRefuse.fichierIllisible);
+      final taille = await f.length();
+      if (taille == 0) throw const ObjetRefuse(MotifObjetRefuse.fichierIllisible);
+      final octetsMax = plafondsObjets.octetsMax(n)!;
+      if (taille > octetsMax) throw ObjetRefuse(MotifObjetRefuse.tropLourd, '$taille octets', _mo(octetsMax));
+      final dureeMax = plafondsObjets.dureeMax(n);
+      final duree = source.duree;
+      if (dureeMax != null && duree != null && duree > dureeMax + toleranceDuree) {
+        throw ObjetRefuse(MotifObjetRefuse.tropLong, '${duree.inMilliseconds} ms', dureeMax.inSeconds);
+      }
+      var total = taille + await depot.octetsObjetsLibres(collecteId);
+      final retenus = _mediasRetenus();
+      for (final m in await depot.medias(collecteId)) {
+        if (retenus.contains(m.nomFichier)) total += m.taille;
+      }
+      if (total > plafondCollecteOctets) {
+        throw ObjetRefuse(MotifObjetRefuse.collecteTropLourde, '$total octets');
+      }
+      await Directory(dossierMedias).create(recursive: true);
+      final destination = p.join(dossierMedias, '${prise.id}${extensionObjet(source.typeMime)}');
+      if (!p.equals(f.path, destination)) {
+        try {
+          await f.rename(destination);
+        } on FileSystemException {
+          // Un autre volume (le cache de l'appareil photo) : copie, puis
+          // l'original part.
+          await f.copy(destination);
+          await f.delete();
+        }
+      }
+      final empreinte = await sha256.bind(File(destination).openRead()).first;
+      return await _garder(
+        prise,
+        typeMime: source.typeMime,
+        chemin: destination,
+        taille: taille,
+        sha256: empreinte.toString(),
+        dureeS: duree == null ? null : duree.inMilliseconds / 1000,
+      );
+    } on ObjetRefuse {
+      if (await f.exists()) await f.delete();
+      rethrow;
+    }
+  }
+
+  /// Une photo libre : l'appareil photo, 2048 pixels au plus grand côté.
+  /// Rend `null` si l'agent a renoncé.
+  Future<ObjetLibre?> prendrePhotoLibre(CapturePhoto photo, PriseObjet prise) async {
+    final octets = await photo.prendre(pixelsMax: plafondsObjets.photoPixels);
+    if (octets == null) return null;
+    if (octets.length > plafondsObjets.photoOctets) {
+      throw ObjetRefuse(MotifObjetRefuse.tropLourd, '${octets.length} octets', _mo(plafondsObjets.photoOctets));
+    }
+    await Directory(dossierMedias).create(recursive: true);
+    final chemin = prise.chemin!;
+    await File(chemin).writeAsBytes(octets, flush: true);
+    return garderFichier(prise, FichierCapture(chemin: chemin, typeMime: 'image/jpeg'));
+  }
+
+  /// Une vidéo libre : l'appareil photo, borné à 30 s. Rend `null` si l'agent
+  /// a renoncé.
+  Future<ObjetLibre?> prendreVideoLibre(CaptureVideo video, PriseObjet prise) async {
+    final f = await video.prendre(dureeMax: plafondsObjets.videoDuree);
+    if (f == null) return null;
+    return garderFichier(prise, f);
+  }
+
+  /// Le son commence : le micro écrit au chemin de la prise, et s'arrête seul
+  /// à 120 s ou à 8 Mo.
+  Future<void> commencerSon(EnregistreurSon son, PriseObjet prise) async {
+    _verifierObjetPossible();
+    if (!await son.autorisation()) throw const ObjetRefuse(MotifObjetRefuse.microRefuse);
+    await Directory(dossierMedias).create(recursive: true);
+    await son.demarrer(
+      chemin: prise.chemin!,
+      dureeMax: plafondsObjets.sonDuree,
+      octetsMax: plafondsObjets.sonOctets,
+    );
+  }
+
+  /// Le son s'arrête et se garde. Rend `null` si rien n'a été enregistré.
+  Future<ObjetLibre?> terminerSon(EnregistreurSon son, PriseObjet prise) async {
+    final s = await son.arreter();
+    if (s == null) return null;
+    return garderFichier(prise, FichierCapture(chemin: s.chemin, typeMime: 'audio/mp4', duree: s.duree));
+  }
+
+  Future<ObjetLibre> _garder(
+    PriseObjet prise, {
+    String? texte,
+    String? typeMime,
+    String? chemin,
+    int? taille,
+    String? sha256,
+    double? dureeS,
+  }) async {
+    final o = ObjetLibre(
+      id: prise.id,
+      collecteId: collecteId,
+      nature: prise.nature,
+      horodatage: prise.horodatage,
+      position: prise.position,
+      tronconId: prise.situation?.tronconId,
+      rangTrace: prise.situation?.rangTrace,
+      texte: texte,
+      typeMime: typeMime,
+      chemin: chemin,
+      taille: taille,
+      sha256: sha256,
+      dureeS: dureeS,
+    );
+    await depot.ajouterObjetLibre(o);
+    await chargerObjetsLibres();
+    return o;
+  }
+
+  /// Retire un objet pris par erreur, tant que la collecte est un brouillon.
+  Future<void> retirerObjetLibre(String id) async {
+    _verifierObjetPossible();
+    await depot.retirerObjetLibre(collecteId, id);
+    await chargerObjetsLibres();
+  }
+
+  /// Le numéro du tronçon d'un objet libre, pour la fiche ; nul hors trace.
+  int? rangTronconObjet(ObjetLibre o) => trace?.troncons.where((t) => t.id == o.tronconId).firstOrNull?.rang;
 
   /// Le chemin local d'une photo donnée en réponse, pour l'afficher.
   Future<String?> cheminMedia(String nomFichier) async {

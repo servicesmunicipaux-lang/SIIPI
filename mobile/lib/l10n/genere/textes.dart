@@ -1080,6 +1080,174 @@ abstract class Textes {
   /// In fr, this message translates to:
   /// **'Fermer'**
   String get fermer;
+
+  /// No description provided for @objetLibre.
+  ///
+  /// In fr, this message translates to:
+  /// **'Objet libre : note, son, photo, vidéo'**
+  String get objetLibre;
+
+  /// No description provided for @objetNote.
+  ///
+  /// In fr, this message translates to:
+  /// **'Note écrite'**
+  String get objetNote;
+
+  /// No description provided for @objetSon.
+  ///
+  /// In fr, this message translates to:
+  /// **'Son'**
+  String get objetSon;
+
+  /// No description provided for @objetPhoto.
+  ///
+  /// In fr, this message translates to:
+  /// **'Photo'**
+  String get objetPhoto;
+
+  /// No description provided for @objetVideo.
+  ///
+  /// In fr, this message translates to:
+  /// **'Vidéo'**
+  String get objetVideo;
+
+  /// No description provided for @objetChoisir.
+  ///
+  /// In fr, this message translates to:
+  /// **'Prendre un objet libre, sans quitter la collecte'**
+  String get objetChoisir;
+
+  /// No description provided for @objetNoteAide.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ce que vous avez vu'**
+  String get objetNoteAide;
+
+  /// No description provided for @objetGarder.
+  ///
+  /// In fr, this message translates to:
+  /// **'Garder'**
+  String get objetGarder;
+
+  /// No description provided for @objetSonEnCours.
+  ///
+  /// In fr, this message translates to:
+  /// **'Enregistrement : {secondes} s sur {max} s'**
+  String objetSonEnCours(int secondes, int max);
+
+  /// No description provided for @objetSonArreter.
+  ///
+  /// In fr, this message translates to:
+  /// **'Arrêter et garder'**
+  String get objetSonArreter;
+
+  /// No description provided for @objetGarde.
+  ///
+  /// In fr, this message translates to:
+  /// **'Objet gardé, à sa position sur la carte.'**
+  String get objetGarde;
+
+  /// No description provided for @objetGardeSansPosition.
+  ///
+  /// In fr, this message translates to:
+  /// **'Objet gardé sans position : la carte n\'avait pas de position de moins de 30 s.'**
+  String get objetGardeSansPosition;
+
+  /// No description provided for @objetRefusCollecteFigee.
+  ///
+  /// In fr, this message translates to:
+  /// **'La collecte est terminée : rouvrez-la pour prendre un objet.'**
+  String get objetRefusCollecteFigee;
+
+  /// No description provided for @objetRefusNoteVide.
+  ///
+  /// In fr, this message translates to:
+  /// **'La note est vide.'**
+  String get objetRefusNoteVide;
+
+  /// No description provided for @objetRefusNoteTropLongue.
+  ///
+  /// In fr, this message translates to:
+  /// **'Note trop longue : {max} caractères au plus.'**
+  String objetRefusNoteTropLongue(int max);
+
+  /// No description provided for @objetRefusTropLourd.
+  ///
+  /// In fr, this message translates to:
+  /// **'Fichier trop lourd : {max} Mo au plus. Reprenez-le plus court.'**
+  String objetRefusTropLourd(int max);
+
+  /// No description provided for @objetRefusTropLong.
+  ///
+  /// In fr, this message translates to:
+  /// **'Trop long : {max} s au plus. Reprenez-le plus court.'**
+  String objetRefusTropLong(int max);
+
+  /// No description provided for @objetRefusCollecteTropLourde.
+  ///
+  /// In fr, this message translates to:
+  /// **'Les médias de cette collecte dépasseraient 200 Mo : retirez-en un, ou terminez la collecte et commencez-en une autre.'**
+  String get objetRefusCollecteTropLourde;
+
+  /// No description provided for @objetRefusFichierIllisible.
+  ///
+  /// In fr, this message translates to:
+  /// **'L\'appareil n\'a rien rendu de lisible : reprenez l\'objet.'**
+  String get objetRefusFichierIllisible;
+
+  /// No description provided for @objetRefusMicro.
+  ///
+  /// In fr, this message translates to:
+  /// **'Micro refusé : autorisez-le dans les réglages du téléphone pour enregistrer un son.'**
+  String get objetRefusMicro;
+
+  /// No description provided for @objetsTitre.
+  ///
+  /// In fr, this message translates to:
+  /// **'Objets libres de la collecte'**
+  String get objetsTitre;
+
+  /// No description provided for @objetsAucun.
+  ///
+  /// In fr, this message translates to:
+  /// **'Aucun objet libre pour cette collecte.'**
+  String get objetsAucun;
+
+  /// No description provided for @objetTroncon.
+  ///
+  /// In fr, this message translates to:
+  /// **'tronçon {numero}'**
+  String objetTroncon(int numero);
+
+  /// No description provided for @objetSansPosition.
+  ///
+  /// In fr, this message translates to:
+  /// **'sans position'**
+  String get objetSansPosition;
+
+  /// No description provided for @objetDuree.
+  ///
+  /// In fr, this message translates to:
+  /// **'{secondes} s'**
+  String objetDuree(int secondes);
+
+  /// No description provided for @objetRetirer.
+  ///
+  /// In fr, this message translates to:
+  /// **'Retirer'**
+  String get objetRetirer;
+
+  /// No description provided for @objetRetirerConfirmer.
+  ///
+  /// In fr, this message translates to:
+  /// **'Retirer cet objet ? Il n\'a pas quitté le téléphone : il ne partira pas.'**
+  String get objetRetirerConfirmer;
+
+  /// No description provided for @objetsRattachementApres.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ces objets ne répondent à aucune question : SIIPI les rattachera ensuite à un élément du circuit.'**
+  String get objetsRattachementApres;
 }
 
 class _TextesDelegate extends LocalizationsDelegate<Textes> {

@@ -10,7 +10,8 @@ library;
 import 'package:sqflite/sqflite.dart';
 
 /// 1 : F3 (collectes, médias). 2 : F4 (trace, tronçons, points posés).
-const int versionSchema = 2;
+/// 3 : F5 (objets libres).
+const int versionSchema = 3;
 
 /// États d'une collecte (F3.5). L'ordre est celui du cycle de vie.
 abstract final class EtatCollecte {
@@ -41,11 +42,13 @@ Future<Database> ouvrirBaseLocale(DatabaseFactory fabrique, String chemin) {
       onCreate: (db, _) async {
         await _creer(db);
         await _creerTrace(db);
+        await _creerObjetsLibres(db);
       },
-      // Un téléphone passé de F3 à F4 garde ses collectes : seules les tables
-      // de la trace s'ajoutent.
+      // Un téléphone passé de F3 à F4, ou de F4 à F5, garde ses collectes :
+      // seules les tables nouvelles s'ajoutent.
       onUpgrade: (db, ancienne, _) async {
         if (ancienne < 2) await _creerTrace(db);
+        if (ancienne < 3) await _creerObjetsLibres(db);
       },
     ),
   );
@@ -211,5 +214,47 @@ Future<void> _creerTrace(Database db) async {
     )''');
   lot.execute('CREATE INDEX troncons_collecte ON troncons(collecte_id)');
   lot.execute('CREATE INDEX points_poses_collecte ON points_poses(collecte_id)');
+  await lot.commit(noResult: true);
+}
+
+/// Les objets libres (F5) : note, son, photo, vidéo pris pendant la collecte
+/// sans passer par une question. Une table à part de `medias` : un objet libre
+/// n'a pas de question, une note n'a pas de fichier, et les médias d'une
+/// question se retirent quand plus aucune réponse ne les nomme — un objet
+/// libre, lui, ne dépend d'aucune réponse.
+///
+/// Aucune colonne de compte ni de nom : l'objet appartient à la collecte et,
+/// pendant une trace, au tronçon en cours (`troncon_id`, et `rang_trace`, le
+/// nombre de points de trace gardés à la prise, qui le replace quand une
+/// coupure est corrigée). Une position absente reste absente (latitude et
+/// longitude nulles ensemble), jamais 0.
+Future<void> _creerObjetsLibres(Database db) async {
+  final lot = db.batch();
+  lot.execute('''
+    CREATE TABLE objets_libres (
+      id              TEXT PRIMARY KEY,
+      collecte_id     TEXT NOT NULL REFERENCES collectes(id),
+      nature          TEXT NOT NULL CHECK (nature IN ('note','son','photo','video')),
+      horodatage      TEXT NOT NULL,
+      latitude        REAL,
+      longitude       REAL,
+      altitude        REAL,
+      precision_m     REAL,
+      troncon_id      TEXT REFERENCES troncons(id),
+      rang_trace      INTEGER,
+      texte           TEXT,
+      type_mime       TEXT,
+      chemin          TEXT,
+      taille          INTEGER,
+      sha256          TEXT,
+      duree_s         REAL,
+      octets_envoyes  INTEGER NOT NULL DEFAULT 0,
+      etat            TEXT NOT NULL CHECK (etat IN ('en_attente','en_cours','envoye')),
+      cree_le         TEXT NOT NULL,
+      CHECK ((latitude IS NULL) = (longitude IS NULL)),
+      CHECK ((nature = 'note') = (texte IS NOT NULL)),
+      CHECK ((nature = 'note') = (chemin IS NULL))
+    )''');
+  lot.execute('CREATE INDEX objets_libres_collecte ON objets_libres(collecte_id)');
   await lot.commit(noResult: true);
 }

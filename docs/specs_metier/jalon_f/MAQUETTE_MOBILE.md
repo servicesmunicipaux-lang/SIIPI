@@ -55,7 +55,30 @@ fin de ligne, à gauche), **sur petit écran**.
   la carte du bon côté ; trajet redessiné à chaque point sans recréer la carte ; fenêtre immobile pendant que le panneau
   défile et que la trace continue ; point posé visible sur la carte et ses questions à l'écran ; couper ici, correction
   de la coupure et export GPX depuis la feuille.
-- **Pas encore là** (F5) : objets libres et leur bouton.
+- **Pas encore là en F4** : objets libres et leur bouton (F5, § 2 ter).
+
+## 2 ter. Ce que F5 a ajouté (les objets libres)
+
+- **Le bouton « Objet libre »** rejoint les actions de terrain, **par-dessus la carte**, du côté du début de ligne (à
+  gauche en FR, à droite en AR), sur tout écran de collecte en brouillon, trace ou pas. Il ouvre, **sous la fenêtre de la
+  carte**, le choix : note écrite, son, photo, vidéo.
+- **Sans quitter la collecte** : la note est une boîte de dialogue (2 000 caractères, compteur), le son une feuille
+  sous la carte (compteur sur 120 s, « Arrêter et garder », arrêt seul au plafond), la photo et la vidéo l'appareil
+  photo du téléphone, qui rend la main à l'écran de collecte. La trace continue pendant ce temps.
+- **La carte le montre aussitôt** : un marqueur par objet à sa position, de la nature de l'objet (note, micro, appareil
+  photo, caméra). La carte écoute les objets elle-même : la fenêtre ne bouge pas, la carte n'est pas recréée, le
+  panneau des questions garde sa position de défilement.
+- **La fiche des objets** (en-tête, avec leur nombre) s'ouvre sous la carte : nature, heure, tronçon, durée, « sans
+  position » ; un appui montre l'objet sur la carte au-dessus ; un objet pris par erreur se retire tant que la collecte
+  est un brouillon.
+- **Écran très court** (96 points de carte) : les quatre actions de terrain et « Recentrer » tiennent dans la fenêtre
+  sans se chevaucher ; les boutons de la feuille du son passent l'un sous l'autre plutôt que de déborder.
+- **Éprouvé** (`mobile/test/ecrans/objets_libres_ecran_test.dart` et `carte_trace_test.dart`, 320 × 568 et 320 × 330
+  points, FR et AR) : bouton par-dessus la carte du bon côté ; choix, fiche et feuille du son sous la fenêtre ; note
+  prise pendant que le panneau est défilé, marqueur sur la carte, carte non recréée, fenêtre et panneau immobiles ; son
+  et photo pendant la trace, rattachés au tronçon, trace toujours en cours ; refus du micro dit dans la langue de
+  l'agent.
+- **La forme du bouton** (flottant parmi les actions, barre, menu) reste à aligner sur le prototype (§ 3).
 
 ## 3. À compléter par Karim Larguech, d'après le prototype
 

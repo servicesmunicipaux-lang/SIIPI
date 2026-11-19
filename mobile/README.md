@@ -19,8 +19,11 @@ Les actions de terrain (poser un point, couper ici, pause, objet libre) sont **p
 
 En F3, la fenêtre est en place avec le fond OpenStreetMap et la position courante. En F4, la carte y devient vivante :
 elle écoute l'enregistreur de trace elle-même et redessine trajet, tronçons et points posés à chaque point, **sans être
-recréée** et sans que la fenêtre bouge, pendant que le panneau des questions défile ou se recompose. Les objets libres
-arrivent en F5.
+recréée** et sans que la fenêtre bouge, pendant que le panneau des questions défile ou se recompose. En F5, le bouton
+des objets libres rejoint les actions de terrain par-dessus la carte ; un objet pris (note, son, photo, vidéo) apparaît
+sur la carte à sa position — la carte écoute les objets elle-même —, sans recréer la carte, sans bouger la fenêtre ni le
+panneau. Les feuilles du choix, du son et de la fiche des objets s'ouvrent **sous** la fenêtre de la carte, qui reste
+visible et vivante au-dessus.
 
 ## 2. Architecture
 
@@ -44,15 +47,19 @@ lib/
                          enregistreur_trace (départ, pause, reprise, rattrapage du journal), journal_trace,
                          registre_traces (un enregistreur par collecte), geodesie, gpx, source_trace (canal Android)
   donnees/depot_trace.dart  points, tronçons et état de la trace dans la base locale
-  appareil/              reseau.dart, position.dart (canal Android), photo.dart (image_picker)
+  objets/objet_libre.dart  F5, Dart pur : les objets libres (nature, plafonds, prise, format d'envoi)
+  donnees/depot_objets.dart  les objets libres dans la base locale (brouillon seulement)
+  appareil/              reseau.dart, position.dart (canal Android), photo.dart (image_picker),
+                         capture_objets.dart (F5 : vidéo par image_picker, son par le canal Android)
   ecrans/, widgets/      connexion, accueil, collecte (carte + panneau), paramètres
   l10n/                  app_fr.arb, app_ar.arb → genere/ (flutter gen-l10n)
-android/app/src/main/kotlin/…/MainActivity.kt   le canal : ConnectivityManager, LocationManager, batterie
+android/app/src/main/kotlin/…/MainActivity.kt   le canal : ConnectivityManager, LocationManager, batterie,
+                                                 son des objets libres (MediaRecorder, F5)
 android/app/src/main/kotlin/…/ServiceTrace.kt   le service de premier plan de la trace (F4.1)
 ```
 
 Chaque pièce qui touche l'appareil ou le réseau est derrière une interface (`ClientTerrain`, `SurveillanceReseau`,
-`SourcePosition`, `CapturePhoto`, `CoffreJeton`, `Horloge`) : les tests la remplacent par une simulation.
+`SourcePosition`, `CapturePhoto`, `CaptureVideo`, `EnregistreurSon`, `CoffreJeton`, `Horloge`) : les tests la remplacent par une simulation.
 
 ## 3. Ce que fait F3
 
@@ -95,6 +102,22 @@ ni la base locale, ni le GPX ne portent d'identité de personne (point ouvert 1,
 Éprouvé par `test/trace/pieces_pures_test.dart` (tri, intervalle en mètres, découpage et correction, GPX, journal),
 `test/trace/enregistreur_test.dart` (départ, pause, reprise, reprise après arrêt simulé avec rattrapage du journal,
 mesure arrivée après « Terminer ») et `test/ecrans/carte_trace_test.dart` (l'écran).
+
+## 3 ter. Ce que fait F5 — les objets libres
+
+| | |
+|---|---|
+| **F5.1 Bouton permanent** | « Objet libre » est avec les actions de terrain, **par-dessus la carte**, sur tout écran de collecte en brouillon — trace ou pas, formulaire avec ou sans trajet. Il ouvre, sous la fenêtre de la carte : note écrite, son, photo, vidéo. L'agent ne quitte pas la collecte : la trace continue (service de premier plan), la carte reste au-dessus. |
+| **F5.2 Rattachement** | Fixé **au moment où l'agent appuie** (`ControleurCollecte.ouvrirPrise`) : instant avec décalage, position de la carte si elle a moins de 30 s (sinon l'objet est gardé **sans position** et l'agent le lit — jamais placé où il n'est plus, jamais 0), la collecte, et pendant une trace le **tronçon ouvert** et le nombre de points déjà gardés (`rang_trace`), après rattrapage du journal, comme un point posé. Un son commencé avant « Couper ici » reste dans le tronçon où il a commencé. Une coupure corrigée après coup réattribue les objets libres par la règle des points posés (`tronconApresCorrection`), dans la même écriture que le découpage. Aucun objet n'est lié à une question ; SIIPI le rattachera à un élément du circuit (F6.6). Aucun compte, aucun nom, aucun identifiant de téléphone. |
+| **F5.3 Plafonds** (cadrage § 6, valeurs de départ) | Note : 2 000 caractères, non vide. Photo : 2048 px au plus grand côté, 8 Mo. Son : **120 s et 8 Mo, tenus par le `MediaRecorder` lui-même** (il s'arrête seul) et contrôlés de nouveau à la garde. Vidéo : **30 s donnés à l'appareil photo**, 50 Mo contrôlés à la garde ; la définition 720p **n'est pas imposable** par cette voie (`ECARTS_CONTRAT.md` § 9). Tous les médias d'une collecte, questions et objets libres ensemble : 200 Mo. Un fichier refusé est **effacé du téléphone** et l'agent lit pourquoi, dans sa langue. |
+| **F5.4 Affichage** | Sur la carte, un marqueur par objet à sa position (la carte écoute `ControleurCollecte.objetsLibres` elle-même) ; dans la **fiche des objets** (en-tête de l'écran, avec leur nombre) : nature, heure de Tunis, tronçon, durée, « sans position » ; un appui montre l'objet sur la carte ; un objet pris par erreur se retire tant que la collecte est un brouillon (il n'a jamais quitté le téléphone). |
+| **Envoi** | Par la file existante : les objets partent avec les données de la collecte (clé `objets_libres`, notes comprises), leurs fichiers sont déclarés avec les médias (`libre: true`) et envoyés par morceaux de 1 Mo, avec reprise ; l'accusé de réception les couvre, la purge les attend (`ECARTS_CONTRAT.md` § 9). |
+| **Base locale** | Version 3 du schéma : table `objets_libres` ajoutée sans toucher aux collectes d'un téléphone en F4 ; un objet ne s'ajoute ni ne se retire qu'à une collecte en brouillon (contrôlé dans la transaction). |
+
+Éprouvé par `test/objets/objets_libres_test.dart` (refus et plafonds, position périmée, rattachement au tronçon et
+correction des coupures, retrait, envoi avec coupure et empreinte abîmée, purge, passage du schéma 2 au 3),
+`test/integration/critere_sortie_f5_test.dart` (le critère de sortie contre le faux serveur) et
+`test/ecrans/objets_libres_ecran_test.dart` (l'écran, FR et AR, 320 × 568 points).
 
 ## 4. Contrôles
 
@@ -162,3 +185,16 @@ Flutter) : à remplacer avant toute diffusion.
 11. **La carte en direct** : fluidité du trait sur deux heures de points, tuiles du cache réaffichées sans réseau dans
     une rue déjà vue, couper ici et poser un point d'une main, en FR et en AR.
 12. **L'export GPX** ouvert dans OsmAnd ou JOSM : segments, points posés, heures.
+13. **Le critère de sortie de F5, en vrai** : pendant une trace, prendre une note, un son, une photo et une vidéo sans
+    quitter la collecte, puis vérifier dans la zone de dépôt qu'ils sont arrivés à leur position sur le tracé. Bloqué,
+    comme le n° 1, tant que les routes `/terrain/…` de F2 n'existent pas.
+14. **Le son** (`MainActivity.kt`, `MediaRecorder`, jamais compilé ici) : autorisation du micro, arrêt automatique à
+    120 s et à 8 Mo, fichier `.m4a` lisible, aucune position dans ses métadonnées ; écran éteint pendant
+    l'enregistrement ; activité détruite pendant un son (le fichier reste orphelin dans le dossier des médias, il n'est
+    pas rattaché : à constater et à trancher).
+15. **La vidéo** : appareil photo de `image_picker`, durée bornée à 30 s par l'appareil (tous les fabricants ne
+    respectent pas `EXTRA_DURATION_LIMIT`), poids réel de 30 s (720p ou plus : la définition n'est pas imposée),
+    conteneur (`.mp4` ou `.3gp`), métadonnées de lieu éventuelles écrites par l'appareil photo (aucun nettoyage sur le
+    téléphone ; préalable du cadrage § 6 « Métadonnées », côté serveur).
+16. **La trace pendant la prise** : la trace continue quand l'appareil photo est au premier plan ; retour à l'écran de
+    collecte sans perdre la saisie en cours.

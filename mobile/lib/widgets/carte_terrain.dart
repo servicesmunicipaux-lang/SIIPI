@@ -3,19 +3,21 @@
 /// Consigne de Karim Larguech (16/11/2026, prototype « Application de collecte
 /// terrain ») : la **fenêtre** est fixe — elle ne défile jamais avec les
 /// questions —, la **carte** y est vivante — elle suit la position en direct,
-/// se déplace, se zoome, et se met à jour à chaque point de trace, coupure ou
-/// point posé. Elle vit dans son propre état : une réponse saisie dessous ne
-/// la reconstruit ni ne la recharge (`docs/specs_metier/jalon_f/
+/// se déplace, se zoome, et se met à jour à chaque point de trace, coupure,
+/// point posé ou objet libre. Elle vit dans son propre état : une réponse
+/// saisie dessous ne la reconstruit ni ne la recharge (`docs/specs_metier/jalon_f/
 /// MAQUETTE_MOBILE.md`).
 ///
 /// F4 y ajoute le trajet (un trait par tronçon, les points écartés pour leur
 /// précision en gris, hors du trait), les points posés, les points de collecte
-/// de SIIPI en fond, et les actions de terrain par-dessus la carte. Les objets
-/// libres viendront en F5.
+/// de SIIPI en fond, et les actions de terrain par-dessus la carte. F5 y ajoute
+/// les objets libres, à leur position, que la carte écoute elle-même : un
+/// objet pris redessine la carte, jamais le panneau des questions.
 library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,8 +25,10 @@ import 'package:material_ui/material_ui.dart';
 import '../appareil/position.dart';
 import '../donnees/depot_trace.dart';
 import '../l10n/genere/textes.dart';
+import '../objets/objet_libre.dart';
 import '../trace/decoupage.dart';
 import '../trace/enregistreur_trace.dart';
+import 'objets_libres.dart' show iconeObjet;
 
 /// Tuiles d'OpenStreetMap, consultées au fil de l'affichage, jamais
 /// préchargées (`REGISTRE_LICENCES.md` § 5, option C) ; aucune tuile Google.
@@ -46,6 +50,7 @@ class CarteTerrain extends StatefulWidget {
     this.trace,
     this.reperes = const [],
     this.actionsTerrain = const [],
+    this.objetsLibres,
   });
 
   final SourcePosition position;
@@ -62,6 +67,10 @@ class CarteTerrain extends StatefulWidget {
   /// Les boutons de terrain posés par-dessus la carte, en bas, côté début de
   /// ligne (F4 : lancer, pause, couper ici, poser un point ; F5 : objet libre).
   final List<Widget> actionsTerrain;
+
+  /// Les objets libres de la collecte (F5), montrés à leur position ; un
+  /// objet sans position n'est pas sur la carte (il est dans la fiche).
+  final ValueListenable<List<ObjetLibre>>? objetsLibres;
 
   @override
   State<CarteTerrain> createState() => EtatCarteTerrain();
@@ -83,12 +92,16 @@ class EtatCarteTerrain extends State<CarteTerrain> {
   /// Nombre de fois où la trace a redessiné la carte.
   int misesAJourTrace = 0;
 
+  /// Nombre de fois où les objets libres ont redessiné la carte.
+  int misesAJourObjets = 0;
+
   PositionMesuree? get position => _position;
 
   @override
   void initState() {
     super.initState();
     widget.trace?.addListener(_traceChangee);
+    widget.objetsLibres?.addListener(_objetsChanges);
     _demarrer();
   }
 
@@ -100,6 +113,14 @@ class EtatCarteTerrain extends State<CarteTerrain> {
       ancien.trace?.removeListener(_traceChangee);
       widget.trace?.addListener(_traceChangee);
     }
+    if (!identical(ancien.objetsLibres, widget.objetsLibres)) {
+      ancien.objetsLibres?.removeListener(_objetsChanges);
+      widget.objetsLibres?.addListener(_objetsChanges);
+    }
+  }
+
+  void _objetsChanges() {
+    if (mounted) setState(() => misesAJourObjets++);
   }
 
   int? _rangSurligne;
@@ -140,6 +161,15 @@ class EtatCarteTerrain extends State<CarteTerrain> {
     }
   }
 
+  /// Montre un point de la carte (un objet libre choisi dans la fiche) : la
+  /// carte cesse de suivre la position, « Recentrer » la reprend.
+  void montrer(double latitude, double longitude) {
+    setState(() => suivi = false);
+    if (_carteChargee) {
+      _controleur.move(LatLng(latitude, longitude), _controleur.camera.zoom < 15 ? 17.0 : _controleur.camera.zoom);
+    }
+  }
+
   void recentrer() {
     setState(() => suivi = true);
     final p = _position;
@@ -151,6 +181,7 @@ class EtatCarteTerrain extends State<CarteTerrain> {
   @override
   void dispose() {
     widget.trace?.removeListener(_traceChangee);
+    widget.objetsLibres?.removeListener(_objetsChanges);
     _abonnement?.cancel();
     _controleur.dispose();
     super.dispose();
@@ -190,6 +221,10 @@ class EtatCarteTerrain extends State<CarteTerrain> {
     final e = widget.trace;
     final theme = Theme.of(context);
     final rtl = Directionality.of(context) == TextDirection.rtl;
+    final objets = [
+      for (final o in widget.objetsLibres?.value ?? const <ObjetLibre>[])
+        if (o.position != null) o,
+    ];
     final ecartes = e == null ? const <LatLng>[] : [
       for (final x in e.points)
         if (x.ecarte) LatLng(x.latitude, x.longitude),
@@ -251,6 +286,17 @@ class EtatCarteTerrain extends State<CarteTerrain> {
                       height: 30,
                       alignment: Alignment.topCenter,
                       child: Icon(Icons.place, color: theme.colorScheme.error, size: 30),
+                    ),
+                ]),
+              if (objets.isNotEmpty)
+                MarkerLayer(markers: [
+                  for (final o in objets)
+                    Marker(
+                      key: ValueKey('objet-libre-${o.id}'),
+                      point: LatLng(o.position!.latitude, o.position!.longitude),
+                      width: 26,
+                      height: 26,
+                      child: _MarqueurObjet(nature: o.nature),
                     ),
                 ]),
               if (e != null && e.rangSurligne != null && e.pointDuRang(e.rangSurligne!) != null)
@@ -371,6 +417,25 @@ class BandeauTrace extends StatelessWidget {
       if (dernier?.vitesseKmh != null) t.traceVitesse(dernier!.vitesseKmh!.toStringAsFixed(0)),
     ];
     return _Etiquette(cle: const Key('bandeau-trace'), texte: morceaux.join(' · '));
+  }
+}
+
+class _MarqueurObjet extends StatelessWidget {
+  const _MarqueurObjet({required this.nature});
+  final NatureObjet nature;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.secondaryContainer,
+        shape: BoxShape.circle,
+        border: Border.all(color: c.secondary, width: 2),
+        boxShadow: const [BoxShadow(blurRadius: 3, color: Colors.black26)],
+      ),
+      child: Icon(iconeObjet(nature), size: 15, color: c.onSecondaryContainer),
+    );
   }
 }
 

@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
+import 'appareil/capture_objets.dart';
 import 'appareil/photo.dart';
 import 'appareil/position.dart';
 import 'appareil/reseau.dart';
@@ -27,7 +28,7 @@ import 'widgets/messages.dart';
 /// construction (`--dart-define=SIIPI_API=https://…/api`) ; l'agent peut la
 /// changer sur l'écran de connexion.
 const String adresseApiParDefaut = String.fromEnvironment('SIIPI_API');
-const String versionApplication = '0.4.0 (F4)';
+const String versionApplication = '0.5.0 (F5)';
 
 /// Plafond du cache des tuiles déjà vues : 100 Mo (flutter_map en garde 1 Go
 /// par défaut, trop pour un téléphone d'entrée de gamme). Valeur de départ, à
@@ -68,6 +69,8 @@ Future<void> main() async {
     reseau: reseau,
     position: PositionAndroid(),
     photo: CapturePhotoAppareil(),
+    video: CaptureVideoAppareil(),
+    son: EnregistreurSonAndroid(),
     dossierMedias: p.join(dossier.path, 'medias'),
     nouvelId: uuid.v4,
     versionApplication: versionApplication,

@@ -1,6 +1,6 @@
 # SIIPI Terrain — écarts au contrat, et contrat supposé de l'API terrain
 
-**Date :** 19/11/2026 · **Sous-jalon :** F3 (socle mobile) · **Statut :** à reprendre par F2.
+**Date :** 19/11/2026 · **Sous-jalons :** F3 (socle mobile), F4 (trace, § 8), F5 (objets libres, § 9) · **Statut :** à reprendre par F2.
 
 Ce fichier dit où l'application s'écarte des contrats du jalon F, ou ce qu'elle a dû supposer faute de contrat. Le serveur
 n'a pas été modifié pour l'application (consigne de F3) ; c'est F2 qui tranche, et seul `lib/reseau/client_terrain.dart`
@@ -92,7 +92,8 @@ pas (F1) : son identifiant suffit.
   retire les EXIF, garde aussi la sienne.
 - **Wi-Fi seulement** : les données partent sur tout réseau ; les médias attendent le Wi-Fi si l'agent l'a choisi.
 - En F3, seule la **photo** d'une question `image` est prise (2048 px au plus grand côté, `max-pixels`) ; `audio` est
-  affiché, pas collecté : le son arrive en F5.
+  affiché, pas collecté. F5 enregistre le son des **objets libres** (§ 9) ; la réponse d'une question `audio`
+  reste affichée sans être collectée (à brancher sur le même enregistreur si un formulaire en a besoin).
 - **Plafonds** (cadrage § 6, valeurs de départ) : une photo de plus de **8 Mo** est refusée à la prise, comme une photo
   qui porterait les médias de la collecte au-delà de **200 Mo** (la photo qu'elle remplace n'est pas comptée). L'agent
   le lit dans sa langue et reprend la photo.
@@ -212,3 +213,59 @@ ni de téléphone (DECISIONS_2026-11-12.md § 3, point ouvert 1 non tranché ; v
   pas à l'accusé de réception. Ses libellés (`Point n`, description) suivent la langue de l'agent.
 - **Écart :** les tables serveur de la trace (cadrage § 5.1) et la route qui les reçoit relèvent de F2 ; le format
   ci-dessus est une proposition de l'application, à reprendre dans `API_TERRAIN.md` quand il existera.
+
+## 9. Les objets libres envoyés avec la collecte (F5, proposé)
+
+Depuis F5, la collecte porte une clé `objets_libres` quand l'agent en a pris (absente sinon) : notes, sons, photos et
+vidéos pris pendant la collecte **sans passer par une question** (`SPEC_F` § F5, cadrage § 6). Ils appartiennent à la
+collecte et, pendant une trace, au tronçon en cours ; **jamais au compte** : aucun identifiant de personne, de compte ni
+de téléphone (DECISIONS_2026-11-12.md § 3, point ouvert 1 non tranché).
+
+```json
+"objets_libres": [
+  { "id": "uuid", "nature": "note", "horodatage": "2026-11-19T08:52:10.004+01:00",
+    "latitude": 36.8011, "longitude": 10.18, "precision_m": 4.0,
+    "troncon_id": "uuid du tronçon", "rang_trace": 37, "texte": "Bac renversé devant l'école" },
+  { "id": "uuid", "nature": "son", "horodatage": "…+01:00", "latitude": 36.802, "longitude": 10.18,
+    "troncon_id": "…", "rang_trace": 52, "type_mime": "audio/mp4", "taille": 412345, "sha256": "…", "duree_s": 41.2 },
+  { "id": "uuid", "nature": "video", "horodatage": "…+01:00", "type_mime": "video/mp4", "taille": 9123456, "sha256": "…" }
+]
+```
+
+- **Nature** : `note`, `son`, `photo`, `video`. Une note porte `texte` (2 000 caractères au plus, non vide) et **aucun
+  fichier** ; les trois autres portent `type_mime`, `taille`, `sha256` (empreinte du téléphone) et, pour un son,
+  `duree_s` mesurée. La durée d'une vidéo n'est pas mesurée sur le téléphone : la clé est absente (jamais 0).
+- **Fichiers** : chaque objet qui a un fichier est **aussi déclaré dans `medias`**, sous **le même identifiant**, avec
+  `"question": null` et `"libre": true`, puis envoyé comme les autres médias (`POST /terrain/medias`, morceaux de 1 Mo,
+  `PUT …/contenu`, reprise à `octets_recus`). `medias_manquants` de `GET …/etat` les couvre ; l'accusé `recue: true`
+  suppose leurs empreintes vérifiées. Depuis F5, **toute** déclaration de média porte `libre` (`false` pour la réponse
+  d'une question). Le faux serveur des tests refuse (422) une déclaration `libre` dont la collecte n'annonce pas
+  l'objet, un objet à fichier sans déclaration de même empreinte et de même taille, une note qui aurait un fichier, et
+  toute clé qui désignerait une personne.
+- **Position** : celle de la carte **au moment où l'agent a appuyé**, si elle a moins de 30 s ; sinon `latitude` et
+  `longitude` sont **absentes ensemble** (objet « sans position », dit à l'agent), jamais 0 ni une position inventée.
+  `altitude` et `precision_m` sont absentes quand le récepteur ne les donne pas.
+- **Instant** : celui où l'agent a appuyé, avec son décalage (variante C du cadrage § 5.4, point ouvert 4 non tranché),
+  pas la fin d'un son ou d'une vidéo.
+- **Tronçon** : `troncon_id` et `rang_trace` (le nombre de points de trace gardés au moment de la prise ; l'objet se
+  situe juste après ce rang) **pendant une trace seulement**, absents sinon. Une coupure corrigée après coup les
+  réattribue par la règle des points posés (§ 8). Ils servent à F6.6, qui propose l'élément du circuit le plus proche.
+- **Envoi** : la clé est lue **au moment de l'envoi** dans la base locale, comme `medias` ; aucun objet ne s'ajoute à
+  une collecte terminée (la base le refuse), si bien que l'envoi ne diffère pas de ce que l'agent a terminé. Une collecte
+  rouverte peut en recevoir de nouveaux, et repart avec eux sous le même UUID (§ 1, « Refus et renvoi »).
+- **Plafonds** (cadrage § 6, valeurs de départ) : photo 2048 px et 8 Mo ; son 120 s et 8 Mo, tenus par le
+  `MediaRecorder` lui-même ; vidéo 30 s (donnés à l'appareil photo) et 50 Mo ; 200 Mo pour tous les médias de la
+  collecte. Un fichier refusé est effacé du téléphone.
+- **Écart : la vidéo n'est pas bornée à 720p.** L'appareil photo d'Android, lancé par `image_picker`
+  (`ACTION_VIDEO_CAPTURE`), ne reçoit qu'une qualité « basse » ou « haute », et `image_picker` ne la transmet pas : la
+  définition est celle que choisit l'appareil photo. Seules la durée (passée à l'appareil, que tous les fabricants ne
+  respectent pas) et la taille (50 Mo, contrôlée après la prise) sont tenues. L'imposer demanderait une capture vidéo
+  écrite dans l'application (CameraX) ou une dépendance nouvelle (`camera`, licence à lire et à inscrire au registre
+  avant tout ajout) : **à trancher**, avec la mesure du poids réel de 30 s sur les téléphones relevés.
+- **Écart : métadonnées des sons et des vidéos.** Le cadrage § 6 fait du nettoyage des métadonnées du son et de la vidéo
+  un préalable de F5. Le son est écrit par l'application sans position (`MediaRecorder.setLocation` n'est jamais
+  appelé) ; la vidéo est écrite par l'appareil photo du téléphone, qui peut y mettre la position. **Aucun nettoyage n'est
+  fait sur le téléphone** : il relève du serveur (F2.6, à construire), ou d'une entrée datée qui en écrit le constat.
+- **Écart : les tables serveur** (`terrain_medias`, cadrage § 5.1, avec « question ou libre » et le tronçon) et la route
+  qui les reçoit relèvent de F2 ; ce format est une proposition de l'application, à reprendre dans `API_TERRAIN.md`
+  quand il existera.

@@ -9,6 +9,7 @@
 /// coupure déplacée réattribue les points posés qu'elle traverse.
 library;
 
+import '../objets/objet_libre.dart';
 import 'geodesie.dart';
 import 'point_trace.dart';
 
@@ -195,13 +196,32 @@ List<Troncon> deplacerCoupure(
 List<PointPose> reattribuer(List<PointPose> points, Troncon a, Troncon b, int nouveauRangFin) {
   final changes = <PointPose>[];
   for (final p in points) {
-    if (p.tronconId != a.id && p.tronconId != b.id) continue;
-    if (p.rangTrace == nouveauRangFin) continue;
-    final cible = p.rangTrace < nouveauRangFin ? a.id : b.id;
-    if (cible != p.tronconId) changes.add(p.dans(cible));
+    final cible = tronconApresCorrection(p.tronconId, p.rangTrace, a, b, nouveauRangFin);
+    if (cible != null) changes.add(p.dans(cible));
   }
   return changes;
 }
+
+/// La règle de [reattribuer] pour une seule chose posée dans la trace (point
+/// posé, objet libre) : le tronçon où elle doit aller, ou nul si elle ne
+/// change pas.
+String? tronconApresCorrection(String? actuel, int rangTrace, Troncon a, Troncon b, int nouveauRangFin) {
+  if (actuel != a.id && actuel != b.id) return null;
+  if (rangTrace == nouveauRangFin) return null;
+  final cible = rangTrace < nouveauRangFin ? a.id : b.id;
+  return cible == actuel ? null : cible;
+}
+
+/// Les objets libres (F5) suivent la même règle que les points posés : ils
+/// restent avec la portion de trajet où ils ont été pris. Rend les objets
+/// changés.
+List<ObjetLibre> reattribuerObjets(List<ObjetLibre> objets, Troncon a, Troncon b, int nouveauRangFin) => [
+      for (final o in objets)
+        if (o.rangTrace != null)
+          if (tronconApresCorrection(o.tronconId, o.rangTrace!, a, b, nouveauRangFin) case final cible?)
+            o.dans(cible),
+    ];
+
 
 /// Les points d'un tronçon, dans l'ordre.
 Iterable<PointTrace> pointsDuTroncon(List<PointTrace> points, Troncon t, int dernierRang) =>
