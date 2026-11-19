@@ -1186,8 +1186,8 @@ abstract class Textes {
   /// No description provided for @objetRefusCollecteTropLourde.
   ///
   /// In fr, this message translates to:
-  /// **'Les médias de cette collecte dépasseraient 200 Mo : retirez-en un, ou terminez la collecte et commencez-en une autre.'**
-  String get objetRefusCollecteTropLourde;
+  /// **'Les médias de cette collecte dépasseraient {max} Mo : retirez-en un, ou terminez la collecte et commencez-en une autre.'**
+  String objetRefusCollecteTropLourde(int max);
 
   /// No description provided for @objetRefusFichierIllisible.
   ///
@@ -1200,6 +1200,12 @@ abstract class Textes {
   /// In fr, this message translates to:
   /// **'Micro refusé : autorisez-le dans les réglages du téléphone pour enregistrer un son.'**
   String get objetRefusMicro;
+
+  /// No description provided for @objetRefusAppareil.
+  ///
+  /// In fr, this message translates to:
+  /// **'L\'appareil n\'a pas pu prendre l\'objet (appareil photo ou micro occupé, refusé ou en échec) : réessayez.'**
+  String get objetRefusAppareil;
 
   /// No description provided for @objetsTitre.
   ///

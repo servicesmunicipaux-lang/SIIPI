@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.media.MediaMetadataRetriever
 import android.media.MediaRecorder
 import android.net.ConnectivityManager
 import android.net.Network
@@ -125,6 +126,7 @@ class MainActivity : FlutterActivity() {
                     resultat
                 )
                 "arreterSon" -> resultat.success(arreterSon())
+                "dureeVideo" -> resultat.success(dureeVideo(appel.argument<String>("chemin")))
                 "abandonnerSon" -> {
                     val chemin = cheminSon
                     arreterSon()
@@ -203,8 +205,9 @@ class MainActivity : FlutterActivity() {
         // d'écrire son journal, sans personne à qui passer les mesures.
         ServiceTrace.sortie = null
         // Un son en cours ne survit pas à l'activité : il est arrêté et gardé
-        // tel quel ; l'application ne le retrouvera pas (point à éprouver
-        // sur téléphone, mobile/README.md).
+        // tel quel. L'application a noté la prise avant de démarrer le micro
+        // (objet_libre_en_attente) : au démarrage suivant, le fichier rejoint
+        // sa collecte si elle est encore un brouillon, sinon il est effacé.
         arreterSon()
         super.onDestroy()
     }
@@ -294,6 +297,28 @@ class MainActivity : FlutterActivity() {
         }
         r.release()
         enregistreur = null
+    }
+
+    /**
+     * La durée d'une vidéo en millisecondes, lue dans le fichier : des
+     * fabricants ignorent la durée maximale passée à l'appareil photo
+     * (EXTRA_DURATION_LIMIT). Nulle si elle est illisible, jamais 0.
+     */
+    private fun dureeVideo(chemin: String?): Long? {
+        if (chemin == null || !File(chemin).exists()) return null
+        val lecteur = MediaMetadataRetriever()
+        return try {
+            lecteur.setDataSource(chemin)
+            lecteur.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf { it > 0 }
+        } catch (e: RuntimeException) {
+            null
+        } finally {
+            try {
+                lecteur.release()
+            } catch (e: Exception) {
+                // Déjà libéré.
+            }
+        }
     }
 
     /** Arrête le son et rend sa durée et la raison de sa fin ; nul si rien n'était en cours. */

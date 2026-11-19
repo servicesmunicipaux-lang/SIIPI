@@ -670,8 +670,9 @@ class TextesFr extends Textes {
   }
 
   @override
-  String get objetRefusCollecteTropLourde =>
-      'Les médias de cette collecte dépasseraient 200 Mo : retirez-en un, ou terminez la collecte et commencez-en une autre.';
+  String objetRefusCollecteTropLourde(int max) {
+    return 'Les médias de cette collecte dépasseraient $max Mo : retirez-en un, ou terminez la collecte et commencez-en une autre.';
+  }
 
   @override
   String get objetRefusFichierIllisible =>
@@ -680,6 +681,10 @@ class TextesFr extends Textes {
   @override
   String get objetRefusMicro =>
       'Micro refusé : autorisez-le dans les réglages du téléphone pour enregistrer un son.';
+
+  @override
+  String get objetRefusAppareil =>
+      'L\'appareil n\'a pas pu prendre l\'objet (appareil photo ou micro occupé, refusé ou en échec) : réessayez.';
 
   @override
   String get objetsTitre => 'Objets libres de la collecte';

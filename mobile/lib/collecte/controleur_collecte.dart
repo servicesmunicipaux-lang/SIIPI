@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:path/path.dart' as p;
 
 import '../appareil/capture_objets.dart';
@@ -30,6 +31,23 @@ const String formatCollecte = 'siipi-collecte/1';
 /// d'ouvrir l'appareil photo : si Android tue l'application pendant la prise
 /// de vue, la photo retrouvée au redémarrage sait où aller.
 const String clePhotoEnAttente = 'photo_en_attente';
+
+/// L'objet libre en cours de prise (photo, vidéo, son : identifiant, nature,
+/// instant, position, tronçon, rang, collecte, chemin), gardé avant d'ouvrir
+/// l'appareil photo ou le micro, pour la même raison que [clePhotoEnAttente].
+const String cleObjetEnAttente = 'objet_libre_en_attente';
+
+/// Ce que le démarrage a retrouvé d'une prise interrompue par Android.
+class PrisesRetrouvees {
+  const PrisesRetrouvees({required this.photoQuestion, this.objet});
+
+  /// La photo d'une question a rejoint sa question.
+  final bool photoQuestion;
+
+  /// L'objet libre rattaché à sa collecte ; nul s'il n'y en avait pas, ou
+  /// s'il n'a pas pu l'être (son fichier est alors effacé).
+  final ObjetLibre? objet;
+}
 
 /// La position de la carte au-delà de laquelle un point n'est pas posé : le
 /// GPS perdu depuis plus longtemps, le point tomberait où l'agent n'est plus.
@@ -508,35 +526,99 @@ class ControleurCollecte extends ChangeNotifier {
     }
   }
 
-  /// Au démarrage : Android a pu tuer l'application pendant la prise de vue
-  /// (`image_picker`, `retrieveLostData`). La photo retrouvée rejoint la
-  /// question notée avant l'ouverture de l'appareil, si sa collecte est
-  /// encore un brouillon et qu'elle tient dans les plafonds ; sinon elle
-  /// n'est pas gardée. Rend `true` si elle a été rattachée.
-  static Future<bool> recupererPhotoPerdue({
+  /// Au démarrage : Android a pu tuer l'application pendant une prise — la
+  /// photo d'une question, ou la photo, la vidéo ou le son d'un objet libre.
+  /// Ce que l'appareil a rendu (`image_picker`, `retrieveLostData` ; le
+  /// fichier du son, que `MainActivity` arrête et garde) rejoint la prise
+  /// notée avant l'ouverture de l'appareil, si sa collecte est encore un
+  /// brouillon et qu'il tient dans les plafonds ; sinon il est effacé du
+  /// téléphone, jamais laissé orphelin.
+  static Future<PrisesRetrouvees> recupererPrisesPerdues({
     required Depot depot,
     required CapturePhoto photo,
     required String dossierMedias,
     required String Function() nouvelId,
   }) async {
-    final brut = await depot.parametre(clePhotoEnAttente);
+    final marquePhoto = await depot.parametre(clePhotoEnAttente);
+    final marqueObjet = await depot.parametre(cleObjetEnAttente);
     // Toujours lue, même sans marque : la plateforme la garde sinon jusqu'à
     // la prise suivante.
-    final octets = await photo.recupererPerdue();
-    if (brut == null) return false;
-    await depot.poserParametre(clePhotoEnAttente, null);
-    if (octets == null) return false;
+    PrisePerdue? perdue;
     try {
-      final j = jsonDecode(brut) as Map<String, dynamic>;
-      final c = await reprendre(
-          depot: depot, collecteId: j['collecte'] as String, dossierMedias: dossierMedias, nouvelId: nouvelId);
-      if (!c.modifiable) return false;
-      await c.ajouterPhoto(j['question'] as String, octets, index: (j['index'] as num?)?.toInt());
-      return true;
+      perdue = await photo.recupererPerdue();
     } on Object catch (e) {
-      debugPrint('Photo retrouvée non rattachée : $e');
-      return false;
+      debugPrint('Prise perdue illisible : $e');
     }
+    if (marquePhoto != null) await depot.poserParametre(clePhotoEnAttente, null);
+    if (marqueObjet != null) await depot.poserParametre(cleObjetEnAttente, null);
+
+    var photoQuestion = false;
+    if (marquePhoto != null && perdue != null && !perdue.video) {
+      try {
+        final j = jsonDecode(marquePhoto) as Map<String, dynamic>;
+        final c = await reprendre(
+            depot: depot, collecteId: j['collecte'] as String, dossierMedias: dossierMedias, nouvelId: nouvelId);
+        if (c.modifiable) {
+          await c.ajouterPhoto(j['question'] as String, perdue.octets!, index: (j['index'] as num?)?.toInt());
+          photoQuestion = true;
+        }
+      } on Object catch (e) {
+        debugPrint('Photo retrouvée non rattachée : $e');
+      }
+      perdue = null;
+    }
+
+    ObjetLibre? objet;
+    String? fichierEnTrop = perdue?.chemin;
+    if (marqueObjet != null) {
+      PriseObjet? prise;
+      String? collecteId;
+      try {
+        final j = jsonDecode(marqueObjet) as Map<String, dynamic>;
+        prise = PriseObjet.depuisMarque(j);
+        collecteId = j['collecte'] as String?;
+      } on Object catch (e) {
+        debugPrint('Marque d\'objet libre illisible : $e');
+      }
+      // Le fichier que la prise a laissé : celui du son (écrit au chemin de
+      // la prise), ou celui que l'appareil photo a rendu.
+      FichierCapture? fichier;
+      if (prise != null) {
+        switch (prise.nature) {
+          case NatureObjet.son:
+            final c = prise.chemin;
+            if (c != null && await File(c).exists()) fichier = FichierCapture(chemin: c, typeMime: 'audio/mp4');
+          case NatureObjet.video:
+            if (perdue != null && perdue.video) {
+              fichier = FichierCapture(chemin: perdue.chemin!, typeMime: typeMimeVideo(perdue.chemin!) ?? '');
+              fichierEnTrop = null;
+            }
+          case NatureObjet.photo:
+            if (perdue != null && !perdue.video && prise.chemin != null) {
+              await Directory(dossierMedias).create(recursive: true);
+              await File(prise.chemin!).writeAsBytes(perdue.octets!, flush: true);
+              fichier = FichierCapture(chemin: prise.chemin!, typeMime: 'image/jpeg');
+            }
+          case NatureObjet.note:
+            break;
+        }
+      }
+      if (fichier != null && prise != null && collecteId != null) {
+        try {
+          final c = await reprendre(depot: depot, collecteId: collecteId, dossierMedias: dossierMedias, nouvelId: nouvelId);
+          // `garderFichier` refuse une collecte figée et efface le fichier
+          // refusé.
+          objet = await c.garderFichier(prise, fichier);
+        } on Object catch (e) {
+          debugPrint('Objet libre retrouvé non rattaché : $e');
+        }
+        final f = File(fichier.chemin);
+        if (objet == null && await f.exists()) await f.delete();
+      }
+    }
+    // Une vidéo rendue sans marque qui l'attende n'a nulle part où aller.
+    if (fichierEnTrop != null && await File(fichierEnTrop).exists()) await File(fichierEnTrop).delete();
+    return PrisesRetrouvees(photoQuestion: photoQuestion, objet: objet);
   }
 
   // -------------------------------------------------------------------------
@@ -610,7 +692,10 @@ class ControleurCollecte extends ChangeNotifier {
     _verifierObjetPossible();
     final propre = texte.trim();
     if (propre.isEmpty) throw const ObjetRefuse(MotifObjetRefuse.noteVide);
-    final longueur = propre.runes.length;
+    // Comptée en caractères affichés (graphèmes), comme le compteur du champ
+    // de saisie : compter les points de code refuserait une note arabe
+    // voyellée (harakat) ou ornée d'émojis que l'écran disait conforme.
+    final longueur = propre.characters.length;
     if (longueur > plafondsObjets.noteCaracteres) {
       throw ObjetRefuse(MotifObjetRefuse.noteTropLongue, '$longueur caractères', plafondsObjets.noteCaracteres);
     }
@@ -622,10 +707,17 @@ class ControleurCollecte extends ChangeNotifier {
   /// [source] est déplacé dans le dossier des médias de l'application.
   Future<ObjetLibre> garderFichier(PriseObjet prise, FichierCapture source) async {
     final f = File(source.chemin);
+    String? destination;
     try {
       _verifierObjetPossible();
       final n = prise.nature;
       if (!n.aUnFichier || !await f.exists()) throw const ObjetRefuse(MotifObjetRefuse.fichierIllisible);
+      // Un type inconnu, ou qui n'est pas celui de la nature, est refusé :
+      // jamais un fichier gardé sans extension ni sous un type deviné.
+      final extension = extensionObjet(source.typeMime);
+      if (extension == null || !typeAccepte(n, source.typeMime)) {
+        throw ObjetRefuse(MotifObjetRefuse.fichierIllisible, 'type ${source.typeMime}');
+      }
       final taille = await f.length();
       if (taille == 0) throw const ObjetRefuse(MotifObjetRefuse.fichierIllisible);
       final octetsMax = plafondsObjets.octetsMax(n)!;
@@ -641,75 +733,122 @@ class ControleurCollecte extends ChangeNotifier {
         if (retenus.contains(m.nomFichier)) total += m.taille;
       }
       if (total > plafondCollecteOctets) {
-        throw ObjetRefuse(MotifObjetRefuse.collecteTropLourde, '$total octets');
+        throw ObjetRefuse(MotifObjetRefuse.collecteTropLourde, '$total octets', _mo(plafondCollecteOctets));
       }
       await Directory(dossierMedias).create(recursive: true);
-      final destination = p.join(dossierMedias, '${prise.id}${extensionObjet(source.typeMime)}');
-      if (!p.equals(f.path, destination)) {
+      final cible = p.join(dossierMedias, '${prise.id}$extension');
+      destination = cible;
+      if (!p.equals(f.path, cible)) {
         try {
-          await f.rename(destination);
+          await f.rename(cible);
         } on FileSystemException {
           // Un autre volume (le cache de l'appareil photo) : copie, puis
           // l'original part.
-          await f.copy(destination);
+          await f.copy(cible);
           await f.delete();
         }
       }
-      final empreinte = await sha256.bind(File(destination).openRead()).first;
+      final empreinte = await sha256.bind(File(cible).openRead()).first;
       return await _garder(
         prise,
         typeMime: source.typeMime,
-        chemin: destination,
+        chemin: cible,
         taille: taille,
         sha256: empreinte.toString(),
         dureeS: duree == null ? null : duree.inMilliseconds / 1000,
       );
-    } on ObjetRefuse {
+    } on Object {
+      // Refusé ou en échec, où que soit le fichier : à son chemin d'origine,
+      // ou déjà déplacé dans le dossier des médias (la base a pu refuser la
+      // garde après le déplacement). Rien ne reste orphelin sur le téléphone.
       if (await f.exists()) await f.delete();
+      final d = destination;
+      if (d != null && await File(d).exists()) await File(d).delete();
       rethrow;
     }
   }
 
+  /// Note la prise avant d'ouvrir l'appareil photo ou le micro (voir
+  /// [recupererPrisesPerdues]).
+  Future<void> _marquerPrise(PriseObjet prise) =>
+      depot.poserParametre(cleObjetEnAttente, jsonEncode(prise.versMarque(collecteId)));
+
+  Future<void> _effacerMarque() => depot.poserParametre(cleObjetEnAttente, null);
+
   /// Une photo libre : l'appareil photo, 2048 pixels au plus grand côté.
   /// Rend `null` si l'agent a renoncé.
   Future<ObjetLibre?> prendrePhotoLibre(CapturePhoto photo, PriseObjet prise) async {
-    final octets = await photo.prendre(pixelsMax: plafondsObjets.photoPixels);
-    if (octets == null) return null;
-    if (octets.length > plafondsObjets.photoOctets) {
-      throw ObjetRefuse(MotifObjetRefuse.tropLourd, '${octets.length} octets', _mo(plafondsObjets.photoOctets));
+    _verifierObjetPossible();
+    await _marquerPrise(prise);
+    try {
+      final octets = await photo.prendre(pixelsMax: plafondsObjets.photoPixels);
+      if (octets == null) return null;
+      if (octets.length > plafondsObjets.photoOctets) {
+        throw ObjetRefuse(MotifObjetRefuse.tropLourd, '${octets.length} octets', _mo(plafondsObjets.photoOctets));
+      }
+      await Directory(dossierMedias).create(recursive: true);
+      final chemin = prise.chemin!;
+      await File(chemin).writeAsBytes(octets, flush: true);
+      return await garderFichier(prise, FichierCapture(chemin: chemin, typeMime: 'image/jpeg'));
+    } finally {
+      await _effacerMarque();
     }
-    await Directory(dossierMedias).create(recursive: true);
-    final chemin = prise.chemin!;
-    await File(chemin).writeAsBytes(octets, flush: true);
-    return garderFichier(prise, FichierCapture(chemin: chemin, typeMime: 'image/jpeg'));
   }
 
   /// Une vidéo libre : l'appareil photo, borné à 30 s. Rend `null` si l'agent
   /// a renoncé.
   Future<ObjetLibre?> prendreVideoLibre(CaptureVideo video, PriseObjet prise) async {
-    final f = await video.prendre(dureeMax: plafondsObjets.videoDuree);
-    if (f == null) return null;
-    return garderFichier(prise, f);
+    _verifierObjetPossible();
+    await _marquerPrise(prise);
+    try {
+      final f = await video.prendre(dureeMax: plafondsObjets.videoDuree);
+      if (f == null) return null;
+      return await garderFichier(prise, f);
+    } finally {
+      await _effacerMarque();
+    }
   }
 
   /// Le son commence : le micro écrit au chemin de la prise, et s'arrête seul
-  /// à 120 s ou à 8 Mo.
+  /// à 120 s ou à 8 Mo. La prise est notée avant : si Android détruit
+  /// l'application pendant le son, `MainActivity` l'arrête et garde le
+  /// fichier, que le démarrage rattache à sa collecte.
   Future<void> commencerSon(EnregistreurSon son, PriseObjet prise) async {
     _verifierObjetPossible();
     if (!await son.autorisation()) throw const ObjetRefuse(MotifObjetRefuse.microRefuse);
     await Directory(dossierMedias).create(recursive: true);
-    await son.demarrer(
-      chemin: prise.chemin!,
-      dureeMax: plafondsObjets.sonDuree,
-      octetsMax: plafondsObjets.sonOctets,
-    );
+    await _marquerPrise(prise);
+    try {
+      await son.demarrer(
+        chemin: prise.chemin!,
+        dureeMax: plafondsObjets.sonDuree,
+        octetsMax: plafondsObjets.sonOctets,
+      );
+    } on Object {
+      await _effacerMarque();
+      rethrow;
+    }
   }
 
   /// Le son s'arrête et se garde. Rend `null` si rien n'a été enregistré.
   Future<ObjetLibre?> terminerSon(EnregistreurSon son, PriseObjet prise) async {
-    final s = await son.arreter();
-    if (s == null) return null;
-    return garderFichier(prise, FichierCapture(chemin: s.chemin, typeMime: 'audio/mp4', duree: s.duree));
+    try {
+      final s = await son.arreter();
+      if (s == null) return null;
+      return await garderFichier(prise, FichierCapture(chemin: s.chemin, typeMime: 'audio/mp4', duree: s.duree));
+    } finally {
+      await _effacerMarque();
+    }
+  }
+
+  /// L'agent renonce au son (« Annuler », retour, feuille fermée) : le micro
+  /// s'arrête et le fichier est effacé.
+  Future<void> abandonnerSon(EnregistreurSon son) async {
+    try {
+      await son.abandonner();
+    } finally {
+      await _effacerMarque();
+    }
   }
 
   Future<ObjetLibre> _garder(
@@ -728,6 +867,7 @@ class ControleurCollecte extends ChangeNotifier {
       horodatage: prise.horodatage,
       position: prise.position,
       tronconId: prise.situation?.tronconId,
+      tronconPrise: prise.situation?.tronconId,
       rangTrace: prise.situation?.rangTrace,
       texte: texte,
       typeMime: typeMime,

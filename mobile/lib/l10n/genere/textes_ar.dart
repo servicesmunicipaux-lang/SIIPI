@@ -657,8 +657,9 @@ class TextesAr extends Textes {
   }
 
   @override
-  String get objetRefusCollecteTropLourde =>
-      'ستتجاوز وسائط هذا الجمع 200 م.ب: احذف أحدها، أو أنهِ الجمع وابدأ جمعًا آخر.';
+  String objetRefusCollecteTropLourde(int max) {
+    return 'ستتجاوز وسائط هذا الجمع $max م.ب: احذف أحدها، أو أنهِ الجمع وابدأ جمعًا آخر.';
+  }
 
   @override
   String get objetRefusFichierIllisible =>
@@ -667,6 +668,10 @@ class TextesAr extends Textes {
   @override
   String get objetRefusMicro =>
       'الميكروفون مرفوض: اسمح به في إعدادات الهاتف لتسجيل صوت.';
+
+  @override
+  String get objetRefusAppareil =>
+      'تعذّر على الجهاز التقاط العنصر (آلة التصوير أو الميكروفون مشغول أو مرفوض أو معطّل): أعد المحاولة.';
 
   @override
   String get objetsTitre => 'العناصر الحرة لهذا الجمع';

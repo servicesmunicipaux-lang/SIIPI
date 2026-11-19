@@ -5,6 +5,7 @@
 // petit écran, en français et en arabe (droite à gauche).
 import 'dart:io';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:siipi_terrain/appareil/capture_objets.dart';
@@ -191,6 +192,52 @@ void main() {
         }
         expect(await tester.runAsync(() => b.depot.trace(c.collecteId)).then((t) => t?.etat), EtatTrace.enCours);
         expect(c.trace!.points.length, 5);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('le retour d\'Android pendant un son vaut « Annuler » : le micro s\'arrête, rien n\'est gardé',
+          (tester) async {
+        await monter(tester);
+        await choisir(tester, NatureObjet.son);
+        expect(son.enCours, isTrue);
+        await tester.binding.handlePopRoute();
+        await laisserEcrire(tester);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('objet-son-compteur')), findsNothing, reason: 'la feuille est fermée');
+        expect(son.enCours, isFalse, reason: 'le micro ne tourne jamais sans rien à l\'écran');
+        expect(son.abandons, 1);
+        expect(await tester.runAsync(() => b.depot.objetsLibres(c.collecteId)), isEmpty);
+        expect(await tester.runAsync(() => b.depot.parametre(cleObjetEnAttente)), isNull);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('une erreur de l\'appareil se dit à l\'agent, dans sa langue', (tester) async {
+        await monter(tester);
+        son.erreur = PlatformException(code: 'son_impossible', message: 'micro occupé');
+        await choisir(tester, NatureObjet.son);
+        await laisserEcrire(tester);
+        await tester.pumpAndSettle();
+        final attendu = langue == 'ar' ? 'تعذّر على الجهاز' : 'L\'appareil n\'a pas pu prendre';
+        expect(find.textContaining(attendu), findsOneWidget);
+        expect(await tester.runAsync(() => b.depot.objetsLibres(c.collecteId)), isEmpty);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('une note refusée est rendue à l\'agent avec son texte', (tester) async {
+        await monter(tester);
+        await choisir(tester, NatureObjet.note);
+        await tester.enterText(find.byKey(const Key('objet-note-texte')), '   ');
+        await tester.tap(find.byKey(const Key('objet-note-garder')));
+        await laisserEcrire(tester);
+        await tester.pumpAndSettle();
+        final champ = find.byKey(const Key('objet-note-texte'));
+        expect(champ, findsOneWidget, reason: 'le dialogue est rouvert');
+        expect(tester.widget<TextField>(champ).controller!.text, '   ');
+        await tester.enterText(champ, 'Bac TEST');
+        await tester.tap(find.byKey(const Key('objet-note-garder')));
+        await laisserEcrire(tester, tours: 20);
+        await tester.pumpAndSettle();
+        expect(c.objetsLibres.value.single.texte, 'Bac TEST');
         expect(tester.takeException(), isNull);
       });
 

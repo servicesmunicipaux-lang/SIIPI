@@ -213,14 +213,29 @@ String? tronconApresCorrection(String? actuel, int rangTrace, Troncon a, Troncon
 }
 
 /// Les objets libres (F5) suivent la même règle que les points posés : ils
-/// restent avec la portion de trajet où ils ont été pris. Rend les objets
-/// changés.
+/// restent avec la portion de trajet où ils ont été pris. À rang égal à la
+/// nouvelle coupure, le rang ne dit pas de quel côté l'objet a été pris (juste
+/// avant « Couper ici » ou juste après, sans point nouveau entre les deux) :
+/// c'est le tronçon ouvert à la prise qui tranche, s'il est l'un des deux.
+/// Ainsi, une coupure déplacée puis ramenée à sa place rend l'état d'origine,
+/// et un son commencé avant « Couper ici » reste dans le tronçon où il a
+/// commencé (F5.2). Sans tronçon de prise connu (objet pris avant la
+/// version 4 de la base), l'objet garde son tronçon. Rend les objets changés.
 List<ObjetLibre> reattribuerObjets(List<ObjetLibre> objets, Troncon a, Troncon b, int nouveauRangFin) => [
       for (final o in objets)
         if (o.rangTrace != null)
-          if (tronconApresCorrection(o.tronconId, o.rangTrace!, a, b, nouveauRangFin) case final cible?)
-            o.dans(cible),
+          if (_tronconObjetApresCorrection(o, a, b, nouveauRangFin) case final cible?) o.dans(cible),
     ];
+
+String? _tronconObjetApresCorrection(ObjetLibre o, Troncon a, Troncon b, int nouveauRangFin) {
+  if (o.tronconId != a.id && o.tronconId != b.id) return null;
+  if (o.rangTrace == nouveauRangFin) {
+    final prise = o.tronconPrise;
+    if (prise != a.id && prise != b.id) return null;
+    return prise == o.tronconId ? null : prise;
+  }
+  return tronconApresCorrection(o.tronconId, o.rangTrace!, a, b, nouveauRangFin);
+}
 
 
 /// Les points d'un tronçon, dans l'ordre.

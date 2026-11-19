@@ -97,6 +97,10 @@ enum MotifObjetRefuse {
 
   /// Le micro est refusé.
   microRefuse,
+
+  /// L'appareil (micro, appareil photo, stockage) a échoué ou est occupé :
+  /// l'objet n'a pas pu être pris. Dit à l'agent, jamais avalé.
+  appareilIndisponible,
 }
 
 class ObjetRefuse implements Exception {
@@ -142,6 +146,7 @@ class ObjetLibre {
     this.position,
     this.tronconId,
     this.rangTrace,
+    this.tronconPrise,
     this.texte,
     this.typeMime,
     this.chemin,
@@ -164,6 +169,12 @@ class ObjetLibre {
   final String? tronconId;
   final int? rangTrace;
 
+  /// Le tronçon ouvert au moment de la prise, qui ne change jamais : à rang
+  /// égal à une coupure corrigée, il départage les deux tronçons (un objet
+  /// pris juste avant « Couper ici » et un objet pris juste après ont le même
+  /// rang). Reste sur le téléphone, ne part pas vers SIIPI.
+  final String? tronconPrise;
+
   /// Le texte d'une note ; nul pour un fichier.
   final String? texte;
 
@@ -176,9 +187,9 @@ class ObjetLibre {
   /// « Empreintes ») ; SIIPI garde aussi la sienne.
   final String? sha256;
 
-  /// La durée mesurée d'un son ; nulle quand elle n'est pas lue (une vidéo
-  /// prise par l'appareil photo d'Android : sa durée est bornée par
-  /// l'appareil, pas mesurée ici).
+  /// La durée mesurée d'un son ou d'une vidéo ; nulle quand elle n'est pas lue
+  /// (vidéo au fichier illisible, prise retrouvée après qu'Android a tué
+  /// l'application), jamais 0.
   final double? dureeS;
   final int octetsEnvoyes;
   final String etat;
@@ -191,6 +202,7 @@ class ObjetLibre {
         position: position,
         tronconId: troncon,
         rangTrace: rangTrace,
+        tronconPrise: tronconPrise,
         texte: texte,
         typeMime: typeMime,
         chemin: chemin,
@@ -221,14 +233,37 @@ class ObjetLibre {
       };
 }
 
-/// L'extension du fichier d'un objet libre, d'après son type.
-String extensionObjet(String typeMime) => switch (typeMime) {
+/// L'extension du fichier d'un objet libre, d'après son type ; `null` pour
+/// un type qui n'est pas attendu (le fichier est alors refusé, jamais gardé
+/// sans extension ni sous un type deviné).
+String? extensionObjet(String typeMime) => switch (typeMime) {
       'image/jpeg' => '.jpg',
-      'audio/mp4' || 'audio/aac' => '.m4a',
+      'audio/mp4' => '.m4a',
       'video/mp4' => '.mp4',
       'video/3gpp' => '.3gp',
-      _ => '',
+      'video/webm' => '.webm',
+      _ => null,
     };
+
+/// Les types qu'accepte chaque nature : une vidéo déclarée `audio/mp4`, ou
+/// une photo autre que JPEG, est refusée.
+bool typeAccepte(NatureObjet n, String typeMime) => switch (n) {
+      NatureObjet.note => false,
+      NatureObjet.photo => typeMime == 'image/jpeg',
+      NatureObjet.son => typeMime == 'audio/mp4',
+      NatureObjet.video => const {'video/mp4', 'video/3gpp', 'video/webm'}.contains(typeMime),
+    };
+
+/// Le type d'une vidéo rendue par l'appareil photo, d'après l'extension de
+/// son fichier ; `null` si elle n'est pas reconnue (jamais `video/mp4` par
+/// défaut : un `.mkv` déclaré MP4 tromperait SIIPI).
+String? typeMimeVideo(String chemin) {
+  final c = chemin.toLowerCase();
+  if (c.endsWith('.mp4')) return 'video/mp4';
+  if (c.endsWith('.3gp')) return 'video/3gpp';
+  if (c.endsWith('.webm')) return 'video/webm';
+  return null;
+}
 
 /// Une prise ouverte : ce qui est fixé au moment où l'agent appuie
 /// (identifiant, instant, position, place dans la trace), et le chemin où
@@ -249,4 +284,47 @@ class PriseObjet {
   final PositionObjet? position;
   final SituationTrace? situation;
   final String? chemin;
+
+  /// La prise telle qu'elle est notée avant d'ouvrir l'appareil photo ou le
+  /// micro : Android peut tuer l'application pendant la prise, et la marque
+  /// permet au démarrage de rattacher le fichier retrouvé à sa collecte.
+  Map<String, dynamic> versMarque(String collecteId) => {
+        'collecte': collecteId,
+        'id': id,
+        'nature': nature.name,
+        'horodatage': horodatage,
+        if (position != null) 'latitude': position!.latitude,
+        if (position != null) 'longitude': position!.longitude,
+        if (position?.altitude != null) 'altitude': position!.altitude,
+        if (position?.precisionM != null) 'precision_m': position!.precisionM,
+        if (situation != null) 'troncon_id': situation!.tronconId,
+        if (situation != null) 'rang_trace': situation!.rangTrace,
+        if (chemin != null) 'chemin': chemin,
+      };
+
+  /// Relit une marque ; `null` si elle est illisible.
+  static PriseObjet? depuisMarque(Map<String, dynamic> j) {
+    final nature = NatureObjet.lire(j['nature']);
+    final id = j['id'];
+    final horodatage = j['horodatage'];
+    if (nature == null || id is! String || horodatage is! String) return null;
+    final lat = (j['latitude'] as num?)?.toDouble();
+    final lng = (j['longitude'] as num?)?.toDouble();
+    final rang = (j['rang_trace'] as num?)?.toInt();
+    return PriseObjet(
+      id: id,
+      nature: nature,
+      horodatage: horodatage,
+      position: lat == null || lng == null
+          ? null
+          : PositionObjet(
+              latitude: lat,
+              longitude: lng,
+              altitude: (j['altitude'] as num?)?.toDouble(),
+              precisionM: (j['precision_m'] as num?)?.toDouble(),
+            ),
+      situation: rang == null ? null : SituationTrace(tronconId: j['troncon_id'] as String?, rangTrace: rang),
+      chemin: j['chemin'] as String?,
+    );
+  }
 }

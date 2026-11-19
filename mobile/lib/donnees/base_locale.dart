@@ -11,7 +11,7 @@ import 'package:sqflite/sqflite.dart';
 
 /// 1 : F3 (collectes, médias). 2 : F4 (trace, tronçons, points posés).
 /// 3 : F5 (objets libres).
-const int versionSchema = 3;
+const int versionSchema = 4;
 
 /// États d'une collecte (F3.5). L'ordre est celui du cycle de vie.
 abstract final class EtatCollecte {
@@ -48,7 +48,14 @@ Future<Database> ouvrirBaseLocale(DatabaseFactory fabrique, String chemin) {
       // seules les tables nouvelles s'ajoutent.
       onUpgrade: (db, ancienne, _) async {
         if (ancienne < 2) await _creerTrace(db);
-        if (ancienne < 3) await _creerObjetsLibres(db);
+        if (ancienne < 3) {
+          await _creerObjetsLibres(db);
+        } else if (ancienne < 4) {
+          // Les objets déjà pris en version 3 n'ont pas de tronçon de prise :
+          // la colonne reste vide, et une coupure corrigée les laisse là où
+          // ils sont à rang égal (la règle d'avant), sans rien deviner.
+          await db.execute('ALTER TABLE objets_libres ADD COLUMN troncon_prise TEXT');
+        }
       },
     ),
   );
@@ -226,7 +233,9 @@ Future<void> _creerTrace(Database db) async {
 /// Aucune colonne de compte ni de nom : l'objet appartient à la collecte et,
 /// pendant une trace, au tronçon en cours (`troncon_id`, et `rang_trace`, le
 /// nombre de points de trace gardés à la prise, qui le replace quand une
-/// coupure est corrigée). Une position absente reste absente (latitude et
+/// coupure est corrigée ; `troncon_prise`, le tronçon ouvert à la prise, qui
+/// ne change jamais et départage une coupure posée à son rang). Une position
+/// absente reste absente (latitude et
 /// longitude nulles ensemble), jamais 0.
 Future<void> _creerObjetsLibres(Database db) async {
   final lot = db.batch();
@@ -242,6 +251,7 @@ Future<void> _creerObjetsLibres(Database db) async {
       precision_m     REAL,
       troncon_id      TEXT REFERENCES troncons(id),
       rang_trace      INTEGER,
+      troncon_prise   TEXT,
       texte           TEXT,
       type_mime       TEXT,
       chemin          TEXT,

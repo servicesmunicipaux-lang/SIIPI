@@ -264,9 +264,9 @@ void main() {
       await b.depot.poserParametre(
           clePhotoEnAttente, jsonEncode({'collecte': c.collecteId, 'question': 'Photo_001', 'index': null}));
       final appareil = CapturePhotoSimulee(null, perdue: photoFictive(2500));
-      final ok = await ControleurCollecte.recupererPhotoPerdue(
+      final ok = await ControleurCollecte.recupererPrisesPerdues(
           depot: b.depot, photo: appareil, dossierMedias: b.dossierMedias, nouvelId: Banc.nouvelId);
-      expect(ok, isTrue);
+      expect(ok.photoQuestion, isTrue);
       expect(await b.depot.parametre(clePhotoEnAttente), isNull);
       final reprise = await reprendre(c.collecteId);
       final media = (await b.depot.medias(c.collecteId)).single;
@@ -279,12 +279,12 @@ void main() {
       expect(await c.terminer(), isEmpty);
       await b.depot.poserParametre(
           clePhotoEnAttente, jsonEncode({'collecte': c.collecteId, 'question': 'Photo_001', 'index': null}));
-      final ok = await ControleurCollecte.recupererPhotoPerdue(
+      final ok = await ControleurCollecte.recupererPrisesPerdues(
           depot: b.depot,
           photo: CapturePhotoSimulee(null, perdue: photoFictive(2500)),
           dossierMedias: b.dossierMedias,
           nouvelId: Banc.nouvelId);
-      expect(ok, isFalse);
+      expect(ok.photoQuestion, isFalse);
       expect(await b.depot.medias(c.collecteId), isEmpty);
       expect(await b.depot.parametre(clePhotoEnAttente), isNull);
     });

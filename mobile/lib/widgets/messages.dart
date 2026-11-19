@@ -71,9 +71,10 @@ String texteObjetRefuse(Textes t, ObjetRefuse e) => switch (e.motif) {
       MotifObjetRefuse.noteTropLongue => t.objetRefusNoteTropLongue(e.limite ?? 0),
       MotifObjetRefuse.tropLourd => t.objetRefusTropLourd(e.limite ?? 0),
       MotifObjetRefuse.tropLong => t.objetRefusTropLong(e.limite ?? 0),
-      MotifObjetRefuse.collecteTropLourde => t.objetRefusCollecteTropLourde,
+      MotifObjetRefuse.collecteTropLourde => t.objetRefusCollecteTropLourde(e.limite ?? 0),
       MotifObjetRefuse.fichierIllisible => t.objetRefusFichierIllisible,
       MotifObjetRefuse.microRefuse => t.objetRefusMicro,
+      MotifObjetRefuse.appareilIndisponible => t.objetRefusAppareil,
     };
 
 /// Le message d'un refus des gestes de terrain, quel qu'il soit ; `null` si

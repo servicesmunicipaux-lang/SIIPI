@@ -82,9 +82,10 @@ Future<void> main() async {
     dossierExports: externe == null ? null : p.join(externe.path, 'exports'),
   );
   services.langue.value = langue;
-  // Une photo prise pendant qu'Android tuait l'application rejoint sa
-  // question (image_picker, retrieveLostData).
-  await ControleurCollecte.recupererPhotoPerdue(
+  // Une prise interrompue quand Android a tué l'application (photo d'une
+  // question ; photo, vidéo ou son d'un objet libre) rejoint sa collecte si
+  // elle est encore un brouillon, sinon son fichier est effacé.
+  await ControleurCollecte.recupererPrisesPerdues(
       depot: depot, photo: services.photo, dossierMedias: services.dossierMedias, nouvelId: services.nouvelId);
   // Une trace en cours quand Android a arrêté l'application reprend tout de
   // suite : journal du service rattrapé, service relancé s'il le faut (F4.9).

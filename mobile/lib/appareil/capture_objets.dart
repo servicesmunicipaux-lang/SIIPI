@@ -10,7 +10,8 @@
 ///
 /// **La vidéo** est prise par l'appareil photo du téléphone, lancé par
 /// `image_picker` (déjà au registre, Apache-2.0 et BSD-3-Clause), avec sa
-/// durée maximale. La définition (720p) n'est pas imposable par cette voie :
+/// durée maximale, puis sa durée est lue dans le fichier (des fabricants ignorent
+/// la durée demandée). La définition (720p) n'est pas imposable par cette voie :
 /// écart écrit dans `mobile/ECARTS_CONTRAT.md` § 9.
 library;
 
@@ -18,6 +19,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+
+import '../objets/objet_libre.dart';
 
 /// Un fichier rendu par l'appareil : son chemin, et sa durée quand elle est
 /// mesurée (nulle sinon, jamais 0).
@@ -41,13 +44,33 @@ class CaptureVideoAppareil implements CaptureVideo {
   Future<FichierCapture?> prendre({required Duration dureeMax}) async {
     final f = await _selecteur.pickVideo(source: ImageSource.camera, maxDuration: dureeMax);
     if (f == null) return null;
-    final type = f.path.toLowerCase().endsWith('.3gp') ? 'video/3gpp' : 'video/mp4';
-    return FichierCapture(chemin: f.path, typeMime: type);
+    // Le type d'après l'extension, jamais deviné : un fichier d'un type non
+    // reconnu part avec un type vide, et la garde le refuse.
+    return FichierCapture(chemin: f.path, typeMime: typeMimeVideo(f.path) ?? '', duree: await dureeVideo(f.path));
+  }
+}
+
+/// La durée d'une vidéo, lue dans le fichier par `MediaMetadataRetriever`
+/// (canal de `MainActivity.kt`) : des fabricants ignorent la durée maximale
+/// passée à l'appareil photo, et seule la mesure permet de refuser une vidéo
+/// trop longue. Nulle si elle est illisible (jamais 0) : la vidéo n'est alors
+/// tenue que par sa taille (`mobile/ECARTS_CONTRAT.md` § 9).
+Future<Duration?> dureeVideo(String chemin) async {
+  try {
+    final ms = await _methodes.invokeMethod<num>('dureeVideo', {'chemin': chemin});
+    return ms == null || ms <= 0 ? null : Duration(milliseconds: ms.toInt());
+  } on PlatformException {
+    return null;
+  } on MissingPluginException {
+    return null;
   }
 }
 
 class CaptureVideoSimulee implements CaptureVideo {
-  CaptureVideoSimulee({this.octets, this.duree, this.dossier});
+  CaptureVideoSimulee({this.octets, this.duree, this.dossier, this.extension = '.mp4'});
+
+  /// L'extension du fichier que l'appareil rendrait (`.mp4`, `.3gp`, `.mkv`…).
+  String extension;
 
   /// Les octets de la vidéo que l'appareil rendrait ; `null` : l'agent renonce.
   List<int>? octets;
@@ -62,9 +85,10 @@ class CaptureVideoSimulee implements CaptureVideo {
     final o = octets;
     if (o == null) return null;
     final d = dossier ?? await Directory.systemTemp.createTemp('video_simulee_');
-    final f = File('${d.path}/video_${prises++}.mp4');
+    final f = File('${d.path}/video_${prises++}$extension');
     await f.writeAsBytes(o, flush: true);
-    return FichierCapture(chemin: f.path, typeMime: 'video/mp4', duree: duree);
+    // Le type par la même règle que l'appareil : d'après l'extension.
+    return FichierCapture(chemin: f.path, typeMime: typeMimeVideo(f.path) ?? '', duree: duree);
   }
 }
 
@@ -151,15 +175,19 @@ class EnregistreurSonAndroid implements EnregistreurSon {
 }
 
 class EnregistreurSonSimule implements EnregistreurSon {
-  EnregistreurSonSimule({this.octets, this.duree = const Duration(seconds: 5), this.micro = true});
+  EnregistreurSonSimule({this.octets, this.duree = const Duration(seconds: 5), this.micro = true, this.erreur});
 
   /// Ce que le micro aurait enregistré ; `null` : rien.
   List<int>? octets;
   Duration duree;
   bool micro;
+
+  /// L'erreur que l'appareil lèverait au démarrage (micro occupé…).
+  Object? erreur;
   String? _chemin;
   Duration? derniereDureeMax;
   int? derniersOctetsMax;
+  int abandons = 0;
   bool get enCours => _chemin != null;
 
   @override
@@ -167,6 +195,8 @@ class EnregistreurSonSimule implements EnregistreurSon {
 
   @override
   Future<void> demarrer({required String chemin, required Duration dureeMax, required int octetsMax}) async {
+    final e = erreur;
+    if (e != null) throw e;
     _chemin = chemin;
     derniereDureeMax = dureeMax;
     derniersOctetsMax = octetsMax;
@@ -183,5 +213,8 @@ class EnregistreurSonSimule implements EnregistreurSon {
   }
 
   @override
-  Future<void> abandonner() async => _chemin = null;
+  Future<void> abandonner() async {
+    abandons++;
+    _chemin = null;
+  }
 }

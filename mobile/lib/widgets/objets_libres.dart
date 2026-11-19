@@ -88,15 +88,19 @@ class FeuilleChoixObjet extends StatelessWidget {
 
 /// La note écrite : 2 000 caractères au plus, compteur visible.
 class DialogueNote extends StatefulWidget {
-  const DialogueNote({super.key, required this.maxCaracteres});
+  const DialogueNote({super.key, required this.maxCaracteres, this.texteInitial});
   final int maxCaracteres;
+
+  /// Le texte déjà saisi, rendu quand la note a été refusée (vide, trop
+  /// longue) : l'agent le corrige, il ne le retape pas.
+  final String? texteInitial;
 
   @override
   State<DialogueNote> createState() => _EtatDialogueNote();
 }
 
 class _EtatDialogueNote extends State<DialogueNote> {
-  final TextEditingController _texte = TextEditingController();
+  late final TextEditingController _texte = TextEditingController(text: widget.texteInitial);
 
   @override
   void dispose() {
@@ -161,10 +165,16 @@ class _EtatFeuilleSon extends State<FeuilleSon> {
     try {
       await widget.controleur.commencerSon(widget.son, widget.prise);
     } on Object catch (e) {
+      _fini = true;
       _sortir(e);
       return;
     }
-    if (!mounted) return;
+    // La feuille a pu être fermée pendant que le micro démarrait : il ne
+    // tourne jamais sans rien à l'écran.
+    if (!mounted || _fini) {
+      unawaited(widget.controleur.abandonnerSon(widget.son));
+      return;
+    }
     _chrono.start();
     setState(() => _enCours = true);
     _minuterie = Timer.periodic(const Duration(milliseconds: 250), (_) {
@@ -190,7 +200,7 @@ class _EtatFeuilleSon extends State<FeuilleSon> {
     if (_fini) return;
     _fini = true;
     _minuterie?.cancel();
-    await widget.son.abandonner();
+    await widget.controleur.abandonnerSon(widget.son);
     _sortir(null);
   }
 
@@ -201,6 +211,13 @@ class _EtatFeuilleSon extends State<FeuilleSon> {
   @override
   void dispose() {
     _minuterie?.cancel();
+    // Fermée sans « Arrêter » ni « Annuler » (la feuille retirée par
+    // l'écran) : le micro s'arrête et le fichier part. Sans cela, le
+    // MediaRecorder tournerait jusqu'à 120 s sans rien à l'écran.
+    if (!_fini) {
+      _fini = true;
+      unawaited(widget.controleur.abandonnerSon(widget.son));
+    }
     super.dispose();
   }
 
@@ -208,41 +225,49 @@ class _EtatFeuilleSon extends State<FeuilleSon> {
   Widget build(BuildContext context) {
     final t = Textes.of(context);
     final s = _chrono.elapsed.inSeconds.clamp(0, _max.inSeconds);
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(children: [
-              Icon(Icons.mic, color: _enCours ? Theme.of(context).colorScheme.error : null),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(t.objetSonEnCours(s, _max.inSeconds),
-                    key: const Key('objet-son-compteur'), style: Theme.of(context).textTheme.titleMedium),
-              ),
-            ]),
-            const SizedBox(height: 8),
-            LinearProgressIndicator(value: _max.inMilliseconds == 0 ? 0 : s / _max.inSeconds),
-            const SizedBox(height: 12),
-            // Sur un petit écran, ou en arabe, les deux boutons passent l'un sous
-            // l'autre plutôt que de déborder.
-            OverflowBar(
-              alignment: MainAxisAlignment.spaceBetween,
-              overflowAlignment: OverflowBarAlignment.end,
-              overflowSpacing: 4,
-              children: [
-                TextButton(key: const Key('objet-son-annuler'), onPressed: _annuler, child: Text(t.annuler)),
-                FilledButton.icon(
-                  key: const Key('objet-son-arreter'),
-                  icon: const Icon(Icons.stop),
-                  label: Text(t.objetSonArreter),
-                  onPressed: _enCours ? _arreter : null,
+    // Le retour d'Android ferme la feuille malgré `isDismissible: false` : il
+    // vaut « Annuler », le micro s'arrête et le fichier part.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (aFerme, _) {
+        if (!aFerme) _annuler();
+      },
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: [
+                Icon(Icons.mic, color: _enCours ? Theme.of(context).colorScheme.error : null),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(t.objetSonEnCours(s, _max.inSeconds),
+                      key: const Key('objet-son-compteur'), style: Theme.of(context).textTheme.titleMedium),
                 ),
-              ],
-            ),
-          ],
+              ]),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(value: _max.inMilliseconds == 0 ? 0 : s / _max.inSeconds),
+              const SizedBox(height: 12),
+              // Sur un petit écran, ou en arabe, les deux boutons passent l'un sous
+              // l'autre plutôt que de déborder.
+              OverflowBar(
+                alignment: MainAxisAlignment.spaceBetween,
+                overflowAlignment: OverflowBarAlignment.end,
+                overflowSpacing: 4,
+                children: [
+                  TextButton(key: const Key('objet-son-annuler'), onPressed: _annuler, child: Text(t.annuler)),
+                  FilledButton.icon(
+                    key: const Key('objet-son-arreter'),
+                    icon: const Icon(Icons.stop),
+                    label: Text(t.objetSonArreter),
+                    onPressed: _enCours ? _arreter : null,
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

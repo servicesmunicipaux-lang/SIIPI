@@ -233,8 +233,18 @@ de téléphone (DECISIONS_2026-11-12.md § 3, point ouvert 1 non tranché).
 ```
 
 - **Nature** : `note`, `son`, `photo`, `video`. Une note porte `texte` (2 000 caractères au plus, non vide) et **aucun
-  fichier** ; les trois autres portent `type_mime`, `taille`, `sha256` (empreinte du téléphone) et, pour un son,
-  `duree_s` mesurée. La durée d'une vidéo n'est pas mesurée sur le téléphone : la clé est absente (jamais 0).
+  fichier**. **Unité : le caractère affiché** (graphème étendu Unicode), celle du compteur du champ de saisie : une
+  lettre arabe et sa voyelle (harakat), ou un émoji composé, comptent pour un. Un serveur qui compterait en points de
+  code (`char_length` de PostgreSQL) verrait jusqu'à plusieurs fois plus : il doit compter en graphèmes, ou accepter
+  au moins quatre fois 2 000 points de code ; les trois autres portent `type_mime`, `taille`, `sha256` (empreinte du téléphone) et, pour un son,
+  `duree_s` mesurée. La durée d'une vidéo est **lue dans le fichier** (`MediaMetadataRetriever`, canal de
+  `MainActivity.kt`) et contrôlée contre les 30 s, car des fabricants ignorent la durée maximale demandée à l'appareil
+  photo ; elle part dans `duree_s`. Quand elle est illisible, la clé est absente (jamais 0) et **aucune durée n'est
+  contrôlée** : la vidéo n'est alors tenue que par sa taille (50 Mo). Une vidéo retrouvée après qu'Android a tué
+  l'application, ou un son arrêté par la destruction de l'activité, partent sans `duree_s`.
+- **Types** : `image/jpeg` (photo), `audio/mp4` (son, `.m4a`), `video/mp4`, `video/3gpp`, `video/webm` (vidéo),
+  **d'après l'extension du fichier rendu par l'appareil** ; toute autre extension est refusée sur le téléphone
+  (`fichierIllisible`), jamais déclarée sous un type deviné.
 - **Fichiers** : chaque objet qui a un fichier est **aussi déclaré dans `medias`**, sous **le même identifiant**, avec
   `"question": null` et `"libre": true`, puis envoyé comme les autres médias (`POST /terrain/medias`, morceaux de 1 Mo,
   `PUT …/contenu`, reprise à `octets_recus`). `medias_manquants` de `GET …/etat` les couvre ; l'accusé `recue: true`
@@ -269,3 +279,7 @@ de téléphone (DECISIONS_2026-11-12.md § 3, point ouvert 1 non tranché).
 - **Écart : les tables serveur** (`terrain_medias`, cadrage § 5.1, avec « question ou libre » et le tronçon) et la route
   qui les reçoit relèvent de F2 ; ce format est une proposition de l'application, à reprendre dans `API_TERRAIN.md`
   quand il existera.
+- **État du critère de sortie de F5** : vérifié **contre le faux serveur seulement**
+  (`test/integration/critere_sortie_f5_test.dart`). `API_TERRAIN.md` n'existe pas au dépôt et le serveur n'a encore ni
+  `terrain_medias` ni route qui lise `objets_libres` : « les quatre arrivent dans SIIPI » reste **en attente de F2 et de
+  l'essai sur téléphone** (`mobile/README.md`, n° 13 à 15). F5 ne se marque pas « fait » dans `SPEC_F` avant eux.

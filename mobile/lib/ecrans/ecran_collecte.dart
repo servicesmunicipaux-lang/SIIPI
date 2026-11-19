@@ -22,6 +22,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
@@ -230,31 +231,60 @@ class EtatEcranCollecte extends State<EcranCollecte> {
       final prise = await _c.ouvrirPrise(nature, position: _cleCarte.currentState?.position);
       if (!mounted) return;
       final ObjetLibre? o;
-      switch (nature) {
-        case NatureObjet.note:
-          final texte = await showDialog<String>(
-            context: context,
-            builder: (_) => DialogueNote(maxCaracteres: _c.plafondsObjets.noteCaracteres),
-          );
-          o = texte == null ? null : await _c.garderNote(prise, texte);
-        case NatureObjet.photo:
-          o = await _c.prendrePhotoLibre(s.photo, prise);
-        case NatureObjet.video:
-          o = await _c.prendreVideoLibre(s.video, prise);
-        case NatureObjet.son:
-          final r = await showModalBottomSheet<Object?>(
-            context: context,
-            isDismissible: false,
-            enableDrag: false,
-            barrierColor: Colors.transparent,
-            builder: (_) => FeuilleSon(controleur: _c, son: s.son, prise: prise),
-          );
-          if (r is Exception) throw r;
-          o = r is ObjetLibre ? r : null;
+      try {
+        o = switch (nature) {
+          NatureObjet.note => await _prendreNote(prise),
+          NatureObjet.photo => await _c.prendrePhotoLibre(s.photo, prise),
+          NatureObjet.video => await _c.prendreVideoLibre(s.video, prise),
+          NatureObjet.son => await _prendreSon(prise),
+        };
+      } on PlatformException catch (e) {
+        // Appareil photo refusé ou occupé, micro occupé, arrêt du son en
+        // échec : dit à l'agent, jamais un objet perdu sans un mot.
+        throw ObjetRefuse(MotifObjetRefuse.appareilIndisponible, e.code);
+      } on FileSystemException catch (e) {
+        throw ObjetRefuse(MotifObjetRefuse.appareilIndisponible, e.message);
       }
       if (o == null) return;
       messager.showSnackBar(SnackBar(content: Text(o.position == null ? t.objetGardeSansPosition : t.objetGarde)));
     });
+  }
+
+  /// La note : refusée (vide, trop longue), elle est rendue à l'agent avec
+  /// son texte, qu'il corrige au lieu de le retaper.
+  Future<ObjetLibre?> _prendreNote(PriseObjet prise) async {
+    String? texte;
+    while (mounted) {
+      final saisi = await showDialog<String>(
+        context: context,
+        builder: (_) => DialogueNote(maxCaracteres: _c.plafondsObjets.noteCaracteres, texteInitial: texte),
+      );
+      if (saisi == null) return null;
+      try {
+        return await _c.garderNote(prise, saisi);
+      } on ObjetRefuse catch (e) {
+        if (e.motif != MotifObjetRefuse.noteVide && e.motif != MotifObjetRefuse.noteTropLongue) rethrow;
+        if (!mounted) return null;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texteObjetRefuse(Textes.of(context), e))));
+        texte = saisi;
+      }
+    }
+    return null;
+  }
+
+  /// Le son, dans sa feuille sous la carte. La feuille rend l'objet gardé,
+  /// `null` si l'agent a annulé, ou l'erreur levée : toute autre chose qu'un
+  /// objet est une erreur, levée ici pour être dite, jamais ignorée.
+  Future<ObjetLibre?> _prendreSon(PriseObjet prise) async {
+    final r = await showModalBottomSheet<Object?>(
+      context: context,
+      isDismissible: false,
+      enableDrag: false,
+      barrierColor: Colors.transparent,
+      builder: (_) => FeuilleSon(controleur: _c, son: widget.services.son, prise: prise),
+    );
+    if (r == null || r is ObjetLibre) return r as ObjetLibre?;
+    throw r;
   }
 
   /// La fiche des objets libres de la collecte (F5.4), sous la carte : un
