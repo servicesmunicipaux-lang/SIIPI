@@ -200,6 +200,63 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
+      testWidgets('une collecte reprise s\'ouvre sur la question où l\'agent s\'était arrêté (F3.4)', (tester) async {
+        HttpOverrides.global = null;
+        late ControleurCollecte reprise;
+        await tester.runAsync(() async {
+          b = await Banc.monter();
+          await b.connecterEtSynchroniser();
+          s = b.services();
+          c = await ControleurCollecte.nouvelle(
+            depot: b.depot,
+            versionId: (await b.depot.formulaires()).single.versionId,
+            dossierMedias: b.dossierMedias,
+            nouvelId: Banc.nouvelId,
+            langue: langue,
+          );
+          await c.repondre('Comment_souhaitez_vous_aliment', 'collecte_depuis_le_terrain');
+          await c.repondre('chiffres_matricule', '12345');
+          // L'application est tuée ; la collecte se rouvre depuis la base.
+          reprise = await ControleurCollecte.reprendre(
+              depot: b.depot, collecteId: c.collecteId, dossierMedias: b.dossierMedias, nouvelId: Banc.nouvelId);
+        });
+        petitEcran(tester);
+        await tester.pumpWidget(enveloppe(s, reprise, langue));
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final q = find.byKey(const ValueKey('q-chiffres_matricule-'));
+        expect(q, findsOneWidget);
+        final zone = tester.getRect(find.byKey(const Key('panneau-questions')));
+        final rect = tester.getRect(q);
+        expect(rect.top, greaterThanOrEqualTo(zone.top));
+        expect(rect.top, lessThan(zone.bottom), reason: 'la question est à l\'écran, sans que l\'agent défile');
+        expect(tester.state<ScrollableState>(panneau).position.pixels, greaterThan(0),
+            reason: 'elle était sous le pli : le panneau y est descendu');
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('« autre » sur une liste servie ouvre une saisie hors liste', (tester) async {
+        await monter(tester);
+        await tester.runAsync(() async {
+          await c.repondre('gouvernorat', '11');
+          await c.repondre('commune', '1111');
+          await c.repondre('Comment_souhaitez_vous_aliment', 't_l_charger_depuis_la_plateforme');
+          await c.repondre('type_engin', 'benne');
+          await c.repondre('engin', 'autre');
+        });
+        await tester.pump();
+        final champ = find.byKey(const ValueKey('autre-engin-'));
+        await afficher(tester, champ);
+        expect(champ, findsOneWidget);
+        await tester.enterText(find.descendant(of: champ, matching: find.byType(TextField)), 'Engin TEST hors liste');
+        await laisserEcrire(tester);
+        expect(c.moteur.precisionAutre('engin'), 'Engin TEST hors liste');
+        final ligne = find.byKey(const ValueKey('choix-engin--autre'));
+        expect(tester.widget<Text>(find.descendant(of: ligne, matching: find.byType(Text))).data,
+            langue == 'ar' ? 'أخرى' : 'Autre', reason: 'le libellé vient des fichiers ARB');
+      });
+
       testWidgets('Terminer avec une réponse requise manquante : la liste, et la collecte reste un brouillon', (tester) async {
         await monter(tester);
         await tester.runAsync(() async {

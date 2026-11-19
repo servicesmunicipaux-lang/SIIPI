@@ -276,4 +276,76 @@ class TextesAr extends Textes {
 
   @override
   String get requise => 'إلزامية';
+
+  @override
+  String get fileRefusees =>
+      'رفض SIIPI عملية جمع: افتحها وصحّحها حسب السبب ثم أنهِها من جديد.';
+
+  @override
+  String get anomalieRequise => 'هذه الإجابة مطلوبة';
+
+  @override
+  String get anomalieEntier => 'أدخل عددا صحيحا';
+
+  @override
+  String get anomalieNombre => 'أدخل عددا';
+
+  @override
+  String get anomalieContrainte => 'قيمة مرفوضة';
+
+  @override
+  String get anomalieContrainteIllisible =>
+      'تعذّرت قراءة قاعدة هذا السؤال على الهاتف: أبلغ البلدية بذلك.';
+
+  @override
+  String get anomaliePrecisionAutre => 'اخترت «أخرى»: اكتب ما رأيته.';
+
+  @override
+  String get choixAutre => 'أخرى';
+
+  @override
+  String get precisezAutre => 'حدّد (خارج القائمة)';
+
+  @override
+  String get interditFormulaireAbsent =>
+      'هذه الاستمارة لم تعد على الهاتف: قم بالمزامنة.';
+
+  @override
+  String get interditCollecteAbsente => 'عملية الجمع هذه لم تعد على الهاتف.';
+
+  @override
+  String get interditNonModifiable =>
+      'عملية الجمع هذه لم تعد مسودة: لا يمكن تعديلها.';
+
+  @override
+  String get interditNonTerminable => 'لا تُنهى إلا المسودة.';
+
+  @override
+  String get interditDejaPartie =>
+      'بدأ إرسال عملية الجمع هذه إلى SIIPI: لا يمكن إعادة فتحها.';
+
+  @override
+  String get interditPasUnePhoto => 'هذا السؤال لا يقبل صورة.';
+
+  @override
+  String get interditPhotoTropLourde =>
+      'رُفضت الصورة: حجمها يتجاوز 8 ميغابايت. أعد التقاطها.';
+
+  @override
+  String get interditCollecteTropLourde =>
+      'رُفضت الصورة: ستتجاوز وسائط عملية الجمع هذه 200 ميغابايت.';
+
+  @override
+  String get refusSansCommune =>
+      'هذا الحساب غير مرتبط بأي بلدية: التطبيق الميداني يعمل لفائدة بلدية.';
+
+  @override
+  String refusCollectesAutreCommune(int nombre) {
+    return 'لا تزال $nombre عملية جمع تابعة لبلدية أخرى على هذا الهاتف. أعد ربط حساب تلك البلدية وأنهِها واتركها تُرسل أولا.';
+  }
+
+  @override
+  String refusEnvoisEnAttente(int nombre) {
+    return '$nombre عملية جمع تنتظر الإرسال: اتركها تُرسل قبل تسجيل الخروج.';
+  }
 }

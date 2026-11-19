@@ -21,12 +21,39 @@ import 'base_locale.dart';
 /// médias ; valeur de départ, à fixer avec la DSI).
 const Duration gardeApresAccuse = Duration(days: 7);
 
-class CollecteInterdite implements Exception {
-  CollecteInterdite(this.message);
-  final String message;
-  @override
-  String toString() => message;
+/// Pourquoi une collecte ne peut pas être faite, modifiée ou complétée. Un
+/// code, pas une phrase : l'écran le dit dans la langue de l'agent (ARB).
+enum MotifInterdiction {
+  formulaireAbsent,
+  collecteAbsente,
+  nonModifiable,
+  nonTerminable,
+  dejaPartie,
+  pasUnePhoto,
+  photoTropLourde,
+  collecteTropLourde,
 }
+
+class CollecteInterdite implements Exception {
+  CollecteInterdite(this.motif, [this.detail]);
+  final MotifInterdiction motif;
+
+  /// Pour le journal seulement (identifiant, nom de question) ; jamais montré.
+  final String? detail;
+  @override
+  String toString() => detail == null ? motif.name : '${motif.name} ($detail)';
+}
+
+/// Plafonds des médias (cadrage F0 § 6) : 8 Mo par photo, comme le plafond
+/// général des fichiers de SIIPI ; 200 Mo de médias par collecte. Valeurs de
+/// départ, à mesurer sur les téléphones relevés.
+const int plafondPhoto = 8 * 1024 * 1024;
+const int plafondMediasCollecte = 200 * 1024 * 1024;
+
+/// Les seules listes que l'application garde. `siipi_personnel` est
+/// réservée et n'est jamais servie : servie par erreur, elle ne serait pas
+/// gardée (aucun nom de personne sur le téléphone).
+const Set<String> listesAttendues = {'siipi_engins', 'siipi_circuits', 'siipi_points'};
 
 class FormulaireLocal {
   const FormulaireLocal({
@@ -259,7 +286,7 @@ class Depot {
     final l = await db.query('formulaires',
         columns: ['definition'], where: 'version_id = ?', whereArgs: [versionId]);
     if (l.isEmpty) {
-      throw CollecteInterdite('Formulaire $versionId absent du téléphone : synchronisez.');
+      throw CollecteInterdite(MotifInterdiction.formulaireAbsent, versionId);
     }
     return DefinitionFormulaire.lire(
         jsonDecode(l.first['definition'] as String) as Map<String, dynamic>);
@@ -277,10 +304,34 @@ class Depot {
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
 
+  /// Retire les listes que le serveur ne sert plus : une liste retirée ne doit
+  /// plus proposer ses engins ou ses circuits.
+  Future<void> retirerListesSauf(Set<String> servies) async {
+    for (final l in await db.query('listes', columns: ['nom'])) {
+      final nom = l['nom'] as String;
+      if (!servies.contains(nom)) await db.delete('listes', where: 'nom = ?', whereArgs: [nom]);
+    }
+  }
+
+  /// Au changement de commune : rien de l'ancienne ne reste proposé. Les
+  /// listes partent ; un formulaire qu'aucune collecte ne nomme part, les
+  /// autres sortent du service ; la commune et la dernière synchronisation
+  /// sont oubliées (une synchronisation est due avant toute collecte).
+  Future<void> oublierCommune() async {
+    await db.transaction((t) async {
+      await t.delete('listes');
+      await t.delete('formulaires',
+          where: 'version_id NOT IN (SELECT DISTINCT version_id FROM collectes)');
+      await t.update('formulaires', {'en_service': 0});
+      await t.delete('parametres', where: "cle IN ('commune', 'derniere_synchro')");
+    });
+  }
+
   /// Les listes du téléphone et la commune de l'agent, pour le moteur.
   Future<SourceListes> sourceListes() async {
     final listes = <String, List<Map<String, String>>>{};
     for (final l in await db.query('listes')) {
+      if (!listesAttendues.contains(l['nom'])) continue;
       listes[l['nom'] as String] = [
         for (final ligne in jsonDecode(l['lignes'] as String) as List)
           (ligne as Map).map((k, v) => MapEntry(k.toString(), v?.toString() ?? '')),
@@ -337,9 +388,7 @@ class Depot {
       where: 'id = ? AND etat = ?',
       whereArgs: [id, EtatCollecte.brouillon],
     );
-    if (n == 0) {
-      throw CollecteInterdite('Cette collecte n\'est plus un brouillon : elle ne se modifie plus.');
-    }
+    if (n == 0) throw CollecteInterdite(MotifInterdiction.nonModifiable, id);
   }
 
   Future<void> terminerCollecte(String id, Reponses reponses, Map<String, dynamic> envoi) async {
@@ -351,39 +400,60 @@ class Depot {
         'envoi': jsonEncode(envoi),
         'terminee_le': _maintenant,
         'modifie_le': _maintenant,
+        // Une collecte terminée de nouveau est une version corrigée : le
+        // refus de la précédente ne la concerne plus, elle repart.
+        'derniere_erreur': null,
+        'tentatives': 0,
       },
       where: 'id = ? AND etat = ?',
       whereArgs: [id, EtatCollecte.brouillon],
     );
-    if (n == 0) throw CollecteInterdite('Seul un brouillon se termine.');
+    if (n == 0) throw CollecteInterdite(MotifInterdiction.nonTerminable, id);
   }
 
   /// Une collecte terminée se rouvre tant qu'aucun octet n'est parti.
   Future<void> rouvrirCollecte(String id) async {
     final n = await db.update(
       'collectes',
-      {'etat': EtatCollecte.brouillon, 'envoi': null, 'terminee_le': null, 'modifie_le': _maintenant},
+      {
+        'etat': EtatCollecte.brouillon,
+        'envoi': null,
+        'terminee_le': null,
+        'modifie_le': _maintenant,
+        'derniere_erreur': null,
+        'tentatives': 0,
+      },
       where: 'id = ? AND etat = ? AND donnees_envoyees_le IS NULL',
       whereArgs: [id, EtatCollecte.terminee],
     );
-    if (n == 0) {
-      throw CollecteInterdite('Cette collecte a commencé à partir vers SIIPI : elle ne se rouvre plus.');
-    }
+    if (n == 0) throw CollecteInterdite(MotifInterdiction.dejaPartie, id);
   }
 
-  Future<void> marquerEnCoursEnvoi(String id) => db.update(
-        'collectes',
-        {'etat': EtatCollecte.enCoursEnvoi},
-        where: 'id = ? AND etat = ?',
-        whereArgs: [id, EtatCollecte.terminee],
-      );
+  /// Prend la collecte pour l'envoyer ; rend `false` si elle n'est plus à
+  /// envoyer (rouverte entre-temps par l'agent, ou déjà partie). Une collecte
+  /// déjà « en cours d'envoi » dont les données ne sont pas parties (envoi
+  /// interrompu) se reprend.
+  Future<bool> marquerEnCoursEnvoi(String id) async {
+    final n = await db.update(
+      'collectes',
+      {'etat': EtatCollecte.enCoursEnvoi},
+      where: 'id = ? AND etat IN (?, ?) AND donnees_envoyees_le IS NULL',
+      whereArgs: [id, EtatCollecte.terminee, EtatCollecte.enCoursEnvoi],
+    );
+    return n == 1;
+  }
 
-  Future<void> marquerDonneesEnvoyees(String id) => db.update(
-        'collectes',
-        {'donnees_envoyees_le': _maintenant, 'derniere_erreur': null},
-        where: 'id = ?',
-        whereArgs: [id],
-      );
+  /// Gardée par l'état : une collecte rouverte pendant l'envoi n'est jamais
+  /// marquée « données envoyées » (elle ne repartirait plus).
+  Future<bool> marquerDonneesEnvoyees(String id) async {
+    final n = await db.update(
+      'collectes',
+      {'donnees_envoyees_le': _maintenant, 'derniere_erreur': null},
+      where: 'id = ? AND etat = ?',
+      whereArgs: [id, EtatCollecte.enCoursEnvoi],
+    );
+    return n == 1;
+  }
 
   Future<void> marquerEnvoyee(String id) => db.update(
         'collectes',
@@ -394,7 +464,7 @@ class Depot {
 
   Future<void> marquerRecue(String id) => db.update(
         'collectes',
-        {'etat': EtatCollecte.recue, 'recue_le': _maintenant},
+        {'etat': EtatCollecte.recue, 'recue_le': _maintenant, 'derniere_erreur': null},
         where: 'id = ? AND etat = ?',
         whereArgs: [id, EtatCollecte.envoyee],
       );

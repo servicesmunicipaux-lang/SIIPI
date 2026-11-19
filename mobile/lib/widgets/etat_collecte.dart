@@ -45,4 +45,5 @@ String libelleFile(Textes t, EtatFile e) => switch (e) {
       EtatFile.attenteWifi => t.fileAttenteWifi,
       EtatFile.reconnexionRequise => t.fileReconnexion,
       EtatFile.nouvelEssai => t.fileNouvelEssai,
+      EtatFile.refusees => t.fileRefusees,
     };

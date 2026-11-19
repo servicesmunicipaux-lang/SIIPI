@@ -4,6 +4,7 @@ import '../application/services.dart';
 import '../l10n/genere/textes.dart';
 import '../reseau/client_terrain.dart';
 import '../synchro/session.dart';
+import '../widgets/messages.dart';
 import 'ecran_accueil.dart';
 
 class EcranConnexion extends StatefulWidget {
@@ -72,7 +73,7 @@ class _EtatEcranConnexion extends State<EcranConnexion> {
     } on ErreurRefus catch (e) {
       setState(() => _erreur = t.erreurConnexion(e.message));
     } on ConnexionRefusee catch (e) {
-      setState(() => _erreur = t.erreurConnexion(e.message));
+      setState(() => _erreur = t.erreurConnexion(texteRefusConnexion(t, e)));
     } finally {
       _motDePasse.clear();
       if (mounted) setState(() => _enCours = false);

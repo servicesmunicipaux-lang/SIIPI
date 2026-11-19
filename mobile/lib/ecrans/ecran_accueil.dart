@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../application/services.dart';
 import '../collecte/controleur_collecte.dart';
+import '../commun/horodatage.dart';
 import '../donnees/base_locale.dart';
 import '../donnees/depot.dart';
 import '../l10n/genere/textes.dart';
@@ -116,7 +117,10 @@ class _EtatEcranAccueil extends State<EcranAccueil> {
       ));
 
   String _date(String? iso) {
-    final d = iso == null ? null : DateTime.tryParse(iso)?.toLocal();
+    // L'heure de Tunis, pas celle du fuseau réglé sur le téléphone (règle
+    // d'or 1.3) : un téléphone mal réglé ne doit pas déplacer une collecte.
+    final instant = iso == null ? null : DateTime.tryParse(iso);
+    final d = instant == null ? null : champsTunis(instant);
     if (d == null) return '—';
     String z(int n) => n.toString().padLeft(2, '0');
     return '${z(d.day)}/${z(d.month)}/${d.year} ${z(d.hour)}:${z(d.minute)}';
@@ -159,6 +163,7 @@ class _EtatEcranAccueil extends State<EcranAccueil> {
                     EtatFile.attenteWifi => Icons.wifi_off,
                     EtatFile.reconnexionRequise => Icons.lock_clock,
                     EtatFile.nouvelEssai => Icons.sync_problem,
+                    EtatFile.refusees => Icons.report_outlined,
                   }),
                   title: Text(libelleFile(t, e)),
                   trailing: e == EtatFile.reconnexionRequise

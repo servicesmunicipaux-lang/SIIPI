@@ -53,3 +53,21 @@ String jourTunis(DateTime instant) {
   final t = instant.toUtc().add(decalageTunis);
   return '${t.year.toString().padLeft(4, '0')}-${_deux(t.month)}-${_deux(t.day)}';
 }
+
+/// L'instant écrit à l'heure de Tunis (`…+01:00`), quel que soit le fuseau
+/// réglé sur le téléphone : c'est l'heure que l'agent lit sur sa montre.
+String instantTunis(DateTime instant) {
+  final t = instant.toUtc().add(decalageTunis);
+  return '${t.year.toString().padLeft(4, '0')}-${_deux(t.month)}-${_deux(t.day)}'
+      'T${_deux(t.hour)}:${_deux(t.minute)}:${_deux(t.second)}.${_trois(t.millisecond)}+01:00';
+}
+
+/// Les champs d'une heure de Tunis, portés par un `DateTime` UTC dont on ne
+/// lit que les champs (pour l'affichage et les sélecteurs de date) : jamais un
+/// instant à enregistrer.
+DateTime champsTunis(DateTime instant) => instant.toUtc().add(decalageTunis);
+
+/// L'instant d'une heure saisie comme heure de Tunis : 14 h 30 à Tunis est
+/// 13 h 30 UTC, même si le téléphone est réglé sur un autre fuseau.
+DateTime instantDepuisHeureTunis(int annee, int mois, int jour, int heure, int minute) =>
+    DateTime.utc(annee, mois, jour, heure, minute).subtract(decalageTunis);

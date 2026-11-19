@@ -42,6 +42,10 @@ enum EtatFile {
 
   /// Le serveur était injoignable ; nouvel essai plus tard.
   nouvelEssai,
+
+  /// Plus rien ne part : il ne reste que des collectes refusées par SIIPI,
+  /// que l'agent doit rouvrir et corriger d'après le motif.
+  refusees,
 }
 
 class BilanEnvoi {
@@ -123,12 +127,34 @@ class FileEnvoi {
 
   Future<bool> _wifiSeulement() async => (await depot.parametre('wifi_seulement')) == '1';
 
+  /// Une collecte refusée par SIIPI et pas modifiée depuis : la renvoyer
+  /// telle quelle ne changerait rien. `terminerCollecte` et
+  /// `rouvrirCollecte` effacent le motif : corrigée, elle repart.
+  static bool _refuseeTelleQuelle(CollecteLocale c) =>
+      c.etat == EtatCollecte.terminee && c.derniereErreur != null;
+
+  /// Aucune erreur, prévue ou non, ne laisse la file figée sur « envoi » :
+  /// une erreur imprévue (réponse illisible, fichier, base) se rejoue au
+  /// passage suivant, et les autres collectes ne l'attendent pas.
   Future<BilanEnvoi> _passage() async {
+    try {
+      return await _passageSansGarde();
+    } on Object catch (e, pile) {
+      debugPrint('File d\'envoi : erreur imprévue, nouvel essai plus tard ($e)\n$pile');
+      final bilan = BilanEnvoi()..etat = EtatFile.nouvelEssai;
+      etat.value = bilan.etat;
+      return bilan;
+    }
+  }
+
+  Future<BilanEnvoi> _passageSansGarde() async {
     final bilan = BilanEnvoi();
-    final aEnvoyer = await depot.collectes(etats: EtatCollecte.aEnvoyer);
+    final aEnvoyer = (await depot.collectes(etats: EtatCollecte.aEnvoyer))
+        .where((c) => !_refuseeTelleQuelle(c))
+        .toList();
     if (aEnvoyer.isEmpty) {
       bilan.purgees = await depot.purger();
-      etat.value = bilan.etat = EtatFile.aJour;
+      etat.value = bilan.etat = await _etatAuRepos();
       return bilan;
     }
     final r = await reseau.etat();
@@ -153,8 +179,9 @@ class FileEnvoi {
       await _accuses(jeton, bilan);
       bilan.purgees = await depot.purger();
       if (bilan.etat != EtatFile.attenteWifi) {
-        final reste = await depot.collectes(etats: EtatCollecte.aEnvoyer);
-        bilan.etat = reste.isEmpty ? EtatFile.aJour : EtatFile.nouvelEssai;
+        final reste = (await depot.collectes(etats: EtatCollecte.aEnvoyer))
+            .where((c) => !_refuseeTelleQuelle(c));
+        bilan.etat = reste.isEmpty ? await _etatAuRepos() : EtatFile.nouvelEssai;
       }
     } on ErreurAuthentification {
       await session.jetonRefuse();
@@ -166,14 +193,25 @@ class FileEnvoi {
     return bilan;
   }
 
+  /// Rien ne reste à pousser : « à jour », ou « refusées » s'il reste des
+  /// collectes que seul l'agent peut débloquer (le dire « à jour » serait faux).
+  Future<EtatFile> _etatAuRepos() async {
+    final restantes = await depot.collectes(etats: [EtatCollecte.terminee]);
+    return restantes.any(_refuseeTelleQuelle) ? EtatFile.refusees : EtatFile.aJour;
+  }
+
   /// Toutes les données d'abord : une collecte sans ses photos est déjà
   /// utile au directeur, des photos sans collecte ne le sont pas.
   Future<void> _donnees(String jeton, BilanEnvoi bilan) async {
-    for (final c in await depot.collectes(etats: EtatCollecte.aEnvoyer)) {
-      if (c.donneesEnvoyeesLe != null) continue;
-      final envoi = c.envoi;
-      if (envoi == null) continue;
-      await depot.marquerEnCoursEnvoi(c.id);
+    for (final lue in await depot.collectes(etats: EtatCollecte.aEnvoyer)) {
+      if (lue.donneesEnvoyeesLe != null || _refuseeTelleQuelle(lue)) continue;
+      // La liste a été lue au début du passage ; l'agent a pu rouvrir la
+      // collecte depuis (l'envoi d'une autre dure jusqu'à 30 s). On la prend
+      // d'abord, puis on relit ce qui part : jamais l'ancienne version.
+      if (!await depot.marquerEnCoursEnvoi(lue.id)) continue;
+      final c = await depot.collecte(lue.id);
+      final envoi = c?.envoi;
+      if (c == null || envoi == null) continue;
       final medias = await depot.medias(c.id);
       final corps = {
         ...envoi,
@@ -181,7 +219,7 @@ class FileEnvoi {
       };
       try {
         await client.envoyerCollecte(jeton, corps);
-        await depot.marquerDonneesEnvoyees(c.id);
+        if (!await depot.marquerDonneesEnvoyees(c.id)) continue;
         bilan.collectesEnvoyees++;
         if (medias.isEmpty) await depot.marquerEnvoyee(c.id);
       } on ErreurRefus catch (e) {
@@ -247,7 +285,16 @@ class FileEnvoi {
   /// empreintes vérifiées. Seul cet accusé ouvre la purge.
   Future<void> _accuses(String jeton, BilanEnvoi bilan) async {
     for (final c in await depot.collectes(etats: [EtatCollecte.envoyee])) {
-      final e = await client.etatCollecte(jeton, c.id);
+      final EtatDistant e;
+      try {
+        e = await client.etatCollecte(jeton, c.id);
+      } on ErreurRefus catch (r) {
+        // Un refus sur une collecte (404, 403) ne bloque pas les autres ; elle
+        // garde son motif, n'est jamais purgée, et sera redemandée.
+        await depot.noterErreur(c.id, r.toString());
+        bilan.refus.add('${c.id} : $r');
+        continue;
+      }
       if (e.recue) {
         await depot.marquerRecue(c.id);
         bilan.collectesRecues++;

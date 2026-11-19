@@ -7,14 +7,18 @@
 /// la déplace pas. Voir `docs/specs_metier/jalon_f/MAQUETTE_MOBILE.md`.
 library;
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../application/services.dart';
 import '../collecte/controleur_collecte.dart';
 import '../donnees/base_locale.dart';
+import '../donnees/depot.dart';
 import '../l10n/genere/textes.dart';
 import '../widgets/carte_terrain.dart';
 import '../widgets/etat_collecte.dart';
+import '../widgets/messages.dart';
 import '../widgets/questions.dart';
 
 /// La part de la hauteur disponible donnée à la carte, et ses bornes : sur
@@ -41,12 +45,64 @@ class _EtatEcranCollecte extends State<EcranCollecte> {
   final ScrollController _defilement = ScrollController();
   bool _afficherRequis = false;
 
+  /// La question où l'agent s'était arrêté (F3.4), et la clé qui la repère
+  /// dans le panneau le temps d'y aller.
+  final GlobalKey _cleReprise = GlobalKey(debugLabel: 'reprise');
+  String? _questionReprise;
+  int? _indexReprise;
+
   ControleurCollecte get _c => widget.controleur;
+
+  @override
+  void initState() {
+    super.initState();
+    final nom = _c.questionCourante;
+    final n = nom == null ? null : _c.definition.parNom[nom];
+    if (n != null) {
+      _questionReprise = n.nom;
+      // Dans une répétition, la dernière instance : c'est celle que l'agent
+      // remplissait.
+      final rep = n.repetition;
+      if (rep != null) {
+        final nb = _c.moteur.instances(rep.nom).length;
+        _indexReprise = nb == 0 ? null : nb - 1;
+        if (nb == 0) _questionReprise = rep.nom;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) => _allerALaReprise());
+    }
+  }
+
+  /// Le panneau est construit à la demande : une question loin en bas
+  /// n'existe pas encore. On descend page par page jusqu'à la voir, puis on
+  /// l'amène à l'écran ; si elle n'est plus affichée (devenue sans objet),
+  /// on revient en haut.
+  Future<void> _allerALaReprise() async {
+    var trouvee = false;
+    for (var essai = 0; essai < 80 && mounted; essai++) {
+      final ctx = _cleReprise.currentContext;
+      if (ctx != null && ctx.mounted) {
+        await Scrollable.ensureVisible(ctx, alignment: 0.1);
+        trouvee = true;
+        break;
+      }
+      if (!_defilement.hasClients) break;
+      final pos = _defilement.position;
+      if (pos.pixels >= pos.maxScrollExtent) break;
+      _defilement.jumpTo(math.min(pos.pixels + pos.viewportDimension * 0.8, pos.maxScrollExtent));
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted) return;
+    if (!trouvee && _defilement.hasClients) _defilement.jumpTo(0);
+    setState(() {
+      _questionReprise = null;
+      _indexReprise = null;
+    });
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _c.changerLangue(Localizations.localeOf(context).languageCode);
+    _c.changerLangue(Localizations.localeOf(context).languageCode, libelleAutre: Textes.of(context).choixAutre);
   }
 
   @override
@@ -80,7 +136,7 @@ class _EtatEcranCollecte extends State<EcranCollecte> {
               for (final a in anomalies.take(12))
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text('• ${_libelle(a.question)}${a.index == null ? '' : ' (${a.index! + 1})'} : ${a.message}'),
+                  child: Text('• ${_libelle(a.question)}${a.index == null ? '' : ' (${a.index! + 1})'} : ${texteAnomalie(t, a)}'),
                 ),
             ],
           ),
@@ -135,6 +191,9 @@ class _EtatEcranCollecte extends State<EcranCollecte> {
                   photo: widget.services.photo,
                   afficherRequis: _afficherRequis,
                   defilement: _defilement,
+                  questionReprise: _questionReprise,
+                  indexReprise: _indexReprise,
+                  cleReprise: _cleReprise,
                 ),
               ),
             ],
@@ -165,9 +224,10 @@ class _EtatEcranCollecte extends State<EcranCollecte> {
                   onPressed: () async {
                     try {
                       await _c.rouvrir();
-                    } on Exception catch (e) {
+                    } on CollecteInterdite catch (e) {
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text(texteInterdiction(Textes.of(context), e))));
                       }
                     }
                   },

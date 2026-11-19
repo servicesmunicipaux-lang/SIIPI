@@ -564,6 +564,126 @@ abstract class Textes {
   /// In fr, this message translates to:
   /// **'requise'**
   String get requise;
+
+  /// No description provided for @fileRefusees.
+  ///
+  /// In fr, this message translates to:
+  /// **'Une collecte a été refusée par SIIPI : ouvrez-la, corrigez-la d\'après le motif et terminez-la de nouveau.'**
+  String get fileRefusees;
+
+  /// No description provided for @anomalieRequise.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réponse requise'**
+  String get anomalieRequise;
+
+  /// No description provided for @anomalieEntier.
+  ///
+  /// In fr, this message translates to:
+  /// **'Saisissez un nombre entier'**
+  String get anomalieEntier;
+
+  /// No description provided for @anomalieNombre.
+  ///
+  /// In fr, this message translates to:
+  /// **'Saisissez un nombre'**
+  String get anomalieNombre;
+
+  /// No description provided for @anomalieContrainte.
+  ///
+  /// In fr, this message translates to:
+  /// **'Valeur refusée'**
+  String get anomalieContrainte;
+
+  /// No description provided for @anomalieContrainteIllisible.
+  ///
+  /// In fr, this message translates to:
+  /// **'La règle de cette question n\'a pas pu être lue sur le téléphone : signalez-le à la commune.'**
+  String get anomalieContrainteIllisible;
+
+  /// No description provided for @anomaliePrecisionAutre.
+  ///
+  /// In fr, this message translates to:
+  /// **'Vous avez choisi « Autre » : écrivez ce que vous avez vu.'**
+  String get anomaliePrecisionAutre;
+
+  /// No description provided for @choixAutre.
+  ///
+  /// In fr, this message translates to:
+  /// **'Autre'**
+  String get choixAutre;
+
+  /// No description provided for @precisezAutre.
+  ///
+  /// In fr, this message translates to:
+  /// **'Précisez (hors liste)'**
+  String get precisezAutre;
+
+  /// No description provided for @interditFormulaireAbsent.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ce formulaire n\'est plus sur le téléphone : synchronisez.'**
+  String get interditFormulaireAbsent;
+
+  /// No description provided for @interditCollecteAbsente.
+  ///
+  /// In fr, this message translates to:
+  /// **'Cette collecte n\'est plus sur le téléphone.'**
+  String get interditCollecteAbsente;
+
+  /// No description provided for @interditNonModifiable.
+  ///
+  /// In fr, this message translates to:
+  /// **'Cette collecte n\'est plus un brouillon : elle ne se modifie plus.'**
+  String get interditNonModifiable;
+
+  /// No description provided for @interditNonTerminable.
+  ///
+  /// In fr, this message translates to:
+  /// **'Seul un brouillon se termine.'**
+  String get interditNonTerminable;
+
+  /// No description provided for @interditDejaPartie.
+  ///
+  /// In fr, this message translates to:
+  /// **'Cette collecte a commencé à partir vers SIIPI : elle ne se rouvre plus.'**
+  String get interditDejaPartie;
+
+  /// No description provided for @interditPasUnePhoto.
+  ///
+  /// In fr, this message translates to:
+  /// **'Cette question ne reçoit pas de photo.'**
+  String get interditPasUnePhoto;
+
+  /// No description provided for @interditPhotoTropLourde.
+  ///
+  /// In fr, this message translates to:
+  /// **'Photo refusée : elle dépasse 8 Mo. Reprenez-la.'**
+  String get interditPhotoTropLourde;
+
+  /// No description provided for @interditCollecteTropLourde.
+  ///
+  /// In fr, this message translates to:
+  /// **'Photo refusée : les médias de cette collecte dépasseraient 200 Mo.'**
+  String get interditCollecteTropLourde;
+
+  /// No description provided for @refusSansCommune.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ce compte n\'est rattaché à aucune commune : l\'application de terrain travaille pour une commune.'**
+  String get refusSansCommune;
+
+  /// No description provided for @refusCollectesAutreCommune.
+  ///
+  /// In fr, this message translates to:
+  /// **'{nombre} collecte(s) d\'une autre commune sont encore sur ce téléphone. Reconnectez le compte de cette commune, terminez-les et laissez-les partir d\'abord.'**
+  String refusCollectesAutreCommune(int nombre);
+
+  /// No description provided for @refusEnvoisEnAttente.
+  ///
+  /// In fr, this message translates to:
+  /// **'{nombre} collecte(s) attendent leur envoi : laissez-les partir avant de vous déconnecter.'**
+  String refusEnvoisEnAttente(int nombre);
 }
 
 class _TextesDelegate extends LocalizationsDelegate<Textes> {

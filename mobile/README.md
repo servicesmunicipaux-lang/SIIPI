@@ -114,9 +114,11 @@ Flutter) : à remplacer avant toute diffusion.
 3. **L'écran de collecte** : la fenêtre de carte reste fixe pendant le défilement, sur un petit téléphone, en portrait,
    en FR et en AR, clavier ouvert ; tuiles OpenStreetMap affichées avec l'attribution.
 4. **La photo** : appareil photo de `image_picker`, taille et poids réels d'une photo à 2048 px, rotation, retour de
-   l'appareil photo quand Android a tué l'application en arrière-plan (`retrieveLostData` n'est pas encore traité).
+   l'appareil photo quand Android a tué l'application en arrière-plan (`retrieveLostData`, traité au démarrage,
+   éprouvé seulement avec une capture simulée).
 5. **La file d'envoi** application en arrière-plan : en F3, elle ne tourne que l'application ouverte (premier plan ou
-   récemment quittée) ; l'envoi écran éteint relève de F4 (service déclaré).
+   récemment quittée) ; l'envoi écran éteint relève de F4 (service déclaré). C'est un écart au critère de sortie de
+   F3, écrit à trancher dans `ECARTS_CONTRAT.md` § 6.
 6. **Le Keystore** (`flutter_secure_storage`) après redémarrage du téléphone, et la reprise d'une collecte après que
    l'application a été tuée.
 7. **Les durées du cadrage § 6** (7 jours hors réseau, 1 Mo par morceau, 2048 px) mesurées sur les téléphones relevés.

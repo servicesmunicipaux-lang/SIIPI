@@ -10,9 +10,11 @@ import '../appareil/photo.dart';
 import '../appareil/position.dart';
 import '../collecte/controleur_collecte.dart';
 import '../commun/horodatage.dart';
+import '../donnees/depot.dart';
 import '../l10n/genere/textes.dart';
 import '../moteur/definition.dart';
 import '../moteur/moteur_formulaire.dart';
+import 'messages.dart';
 
 class PanneauQuestions extends StatelessWidget {
   const PanneauQuestions({
@@ -22,6 +24,9 @@ class PanneauQuestions extends StatelessWidget {
     required this.photo,
     required this.afficherRequis,
     this.defilement,
+    this.questionReprise,
+    this.indexReprise,
+    this.cleReprise,
   });
 
   final ControleurCollecte controleur;
@@ -32,6 +37,17 @@ class PanneauQuestions extends StatelessWidget {
   /// « Terminer » : avant, l'agent n'a simplement pas encore répondu.
   final bool afficherRequis;
   final ScrollController? defilement;
+
+  /// La question où reprendre une collecte interrompue : elle porte
+  /// [cleReprise], que l'écran suit pour l'amener à l'écran.
+  final String? questionReprise;
+  final int? indexReprise;
+  final GlobalKey? cleReprise;
+
+  Widget _reperer(NoeudFormulaire n, int? index, Widget w) =>
+      cleReprise != null && n.nom == questionReprise && index == indexReprise
+          ? KeyedSubtree(key: cleReprise, child: w)
+          : w;
 
   @override
   Widget build(BuildContext context) {
@@ -64,20 +80,24 @@ class PanneauQuestions extends StatelessWidget {
     for (final n in noeuds) {
       if (!m.visible(n, index: index)) continue;
       if (n.estRepetition) {
-        resultat.add(_Repetition(panneau: this, noeud: n));
+        resultat.add(_reperer(n, null, _Repetition(panneau: this, noeud: n)));
       } else if (n.estGroupe) {
         resultat.add(_Groupe(
           titre: m.texte(n.libelle, n, index: index),
           enfants: _noeuds(context, n.enfants, index),
         ));
       } else {
-        resultat.add(Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Question(
-            key: ValueKey('q-${n.nom}-${index ?? ''}'),
-            panneau: this,
-            noeud: n,
-            index: index,
+        resultat.add(_reperer(
+          n,
+          index,
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Question(
+              key: ValueKey('q-${n.nom}-${index ?? ''}'),
+              panneau: this,
+              noeud: n,
+              index: index,
+            ),
           ),
         ));
       }
@@ -244,7 +264,7 @@ class Question extends StatelessWidget {
         if (montrer)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text(anomalie.message,
+            child: Text(texteAnomalie(t, anomalie),
                 key: ValueKey('anomalie-${noeud.nom}-${index ?? ''}'),
                 style: TextStyle(color: theme.colorScheme.error)),
           ),
@@ -372,7 +392,10 @@ class _ChampDate extends StatelessWidget {
   }
 
   Future<void> _choisir(BuildContext context) async {
-    final maintenant = DateTime.now();
+    // Les champs de l'heure de Tunis : le sélecteur propose le jour et
+    // l'heure de Tunis, même si le téléphone est réglé sur un autre fuseau.
+    final tunis = champsTunis(DateTime.now());
+    final maintenant = DateTime(tunis.year, tunis.month, tunis.day, tunis.hour, tunis.minute);
     final d = await showDatePicker(
       context: context,
       firstDate: DateTime(2000),
@@ -387,7 +410,9 @@ class _ChampDate extends StatelessWidget {
     }
     final h = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(maintenant));
     if (h == null) return;
-    await question._repondre(instantAvecDecalage(DateTime(d.year, d.month, d.day, h.hour, h.minute)));
+    // L'heure saisie est une heure de Tunis : l'instant enregistré ne dépend
+    // pas du fuseau du téléphone (règle d'or 1.3).
+    await question._repondre(instantTunis(instantDepuisHeureTunis(d.year, d.month, d.day, h.hour, h.minute)));
   }
 }
 
@@ -444,6 +469,26 @@ class _ChoixUnique extends StatelessWidget {
     final v = question._valeur;
     final actif = question._c.modifiable;
     if (choix.isEmpty) return Text(t.aucunChoix, style: Theme.of(context).textTheme.bodySmall);
+    final liste = _liste(context, t, m, n, choix, v, actif);
+    // « Autre » sur une liste servie ouvre une saisie hors liste
+    // (`DEFINITION_FORMULAIRE.md` § 4) : l'engin vu sur le terrain n'est
+    // pas perdu.
+    if (n.type != TypeNoeud.choixFichier || v != choixAutre) return liste;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      liste,
+      const SizedBox(height: 4),
+      Text(t.precisezAutre, style: Theme.of(context).textTheme.bodySmall),
+      ChampTexte(
+        key: ValueKey('autre-${n.nom}-${question.index ?? ''}'),
+        valeur: m.precisionAutre(n.nom, index: question.index),
+        actif: actif,
+        onChanged: (s) => question._c.preciserAutre(n.nom, s, index: question.index),
+      ),
+    ]);
+  }
+
+  Widget _liste(BuildContext context, Textes t, MoteurFormulaire m, NoeudFormulaire n, List<Choix> choix,
+      String v, bool actif) {
     if (choix.length <= choixEnLigneMax) {
       return Column(children: [
         for (final c in choix)
@@ -590,9 +635,13 @@ class _ChampPhoto extends StatelessWidget {
   }
 
   Future<void> _prendre(BuildContext context) async {
-    final octets = await question.panneau.photo.prendre(pixelsMax: question.noeud.pixelsMax);
-    if (octets == null) return;
-    await question._c.ajouterPhoto(question.noeud.nom, octets, index: question.index);
+    final t = Textes.of(context);
+    final messager = ScaffoldMessenger.of(context);
+    try {
+      await question._c.prendrePhoto(question.panneau.photo, question.noeud.nom, index: question.index);
+    } on CollecteInterdite catch (e) {
+      messager.showSnackBar(SnackBar(content: Text(texteInterdiction(t, e))));
+    }
   }
 }
 

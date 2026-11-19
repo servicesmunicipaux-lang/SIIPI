@@ -46,8 +46,13 @@ class SynchroDescendante {
           bilan.formulairesInchanges++;
           continue;
         }
-        final definition = await client.definition(jeton, f.versionId);
+        // Un formulaire à la fois : une définition refusée ou illisible
+        // (`ErreurRefus`, `FormatException`, `TypeError`…) ne doit ni arrêter
+        // les autres ni empêcher `derniere_synchro` d'avancer — sans quoi, au
+        // bout de 7 jours, plus aucune collecte ne pourrait commencer. Seuls
+        // le jeton et le réseau interrompent la synchronisation.
         try {
+          final definition = await client.definition(jeton, f.versionId);
           await depot.enregistrerFormulaire(
             versionId: f.versionId,
             formulaireId: f.formulaireId,
@@ -57,20 +62,41 @@ class SynchroDescendante {
             definition: definition,
           );
           bilan.formulairesTelecharges++;
-        } on Exception catch (e) {
+        } on ErreurAuthentification {
+          rethrow;
+        } on ErreurReseau {
+          rethrow;
+        } on Object catch (e) {
           bilan.refus.add('${f.code} v${f.numero} : $e');
         }
       }
       await depot.mettreEnService({for (final f in disponibles) f.versionId});
 
-      for (final l in await client.listes(jeton)) {
+      // Liste blanche : une liste inattendue (`siipi_personnel` servie par
+      // erreur) n'est ni téléchargée ni gardée.
+      final servies = [
+        for (final l in await client.listes(jeton))
+          if (listesAttendues.contains(l.nom)) l,
+      ];
+      // Une liste que le serveur ne sert plus quitte le téléphone.
+      await depot.retirerListesSauf({for (final l in servies) l.nom});
+      for (final l in servies) {
         if (await depot.versionListe(l.nom) == l.version) {
           bilan.listesInchangees++;
           continue;
         }
-        final t = await client.liste(jeton, l.nom);
-        await depot.enregistrerListe(t.nom, t.version, t.lignes);
-        bilan.listesTelechargees++;
+        try {
+          final t = await client.liste(jeton, l.nom);
+          if (t.nom != l.nom) throw FormatException('liste ${t.nom} reçue pour ${l.nom}');
+          await depot.enregistrerListe(t.nom, t.version, t.lignes);
+          bilan.listesTelechargees++;
+        } on ErreurAuthentification {
+          rethrow;
+        } on ErreurReseau {
+          rethrow;
+        } on Object catch (e) {
+          bilan.refus.add('${l.nom} : $e');
+        }
       }
     } on ErreurAuthentification {
       await session.jetonRefuse();

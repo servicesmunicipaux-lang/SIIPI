@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../application/services.dart';
 import '../l10n/genere/textes.dart';
 import '../synchro/session.dart';
+import '../widgets/messages.dart';
 import 'ecran_connexion.dart';
 
 class EcranParametres extends StatefulWidget {
@@ -83,7 +84,7 @@ class _EtatEcranParametres extends State<EcranParametres> {
                 (_) => false,
               );
             } on ConnexionRefusee catch (e) {
-              messager.showSnackBar(SnackBar(content: Text(e.message)));
+              messager.showSnackBar(SnackBar(content: Text(texteRefusConnexion(t, e))));
             }
           },
         ),

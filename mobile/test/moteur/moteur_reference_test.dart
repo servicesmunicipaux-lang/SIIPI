@@ -208,6 +208,9 @@ void main() {
       expect(m.libelleChoix(m.definition.parNom['engin']!, 'e-1'), 'TEST-001 · benne');
       m.repondre('engin', 'autre');
       expect(m.valeur('matricule_engin'), '', reason: 'pulldata rend une chaîne vide pour autre');
+      expect(m.libelleChoix(m.definition.parNom['engin']!, 'autre'), 'autre',
+          reason: 'sans écran, le moteur n\'écrit aucun libellé : c\'est l\'écran qui le pose (ARB)');
+      m.libelleAutre = 'Autre';
       expect(m.libelleChoix(m.definition.parNom['engin']!, 'autre'), 'Autre');
     });
 
@@ -231,7 +234,8 @@ void main() {
       final q = m.definition.parNom['chiffres_matricule']!;
       m.repondre('chiffres_matricule', '123');
       expect(m.anomalie(q)?.nature, NatureAnomalie.contrainte);
-      expect(m.anomalie(q)?.message, 'Valeur refusée');
+      expect(m.anomalie(q)?.code, CodeAnomalie.contrainte);
+      expect(m.anomalie(q)?.messageFormulaire, isNull, reason: 'le message vient des fichiers ARB');
       expect(nouveauMoteur(langue: 'ar').anomalie(q), isNull);
       m.repondre('chiffres_matricule', '12a45');
       expect(m.anomalie(q)?.nature, NatureAnomalie.format);
@@ -345,6 +349,8 @@ void main() {
     expect(m.definition.titre.dans('ar'), 'جمع المعطيات الأولية');
     final q = m.definition.parNom['Nom_de_circuit']!;
     expect(m.texte(q.libelle, q), 'Nom de circuit');
+    // Le libellé d'« autre » vient des fichiers ARB, posé par l'écran.
+    m.libelleAutre = 'أخرى';
     expect(m.libelleChoix(m.definition.parNom['engin']!, 'autre'), 'أخرى');
   });
 }

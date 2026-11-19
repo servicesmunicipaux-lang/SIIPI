@@ -42,27 +42,45 @@ class SourceListesMemoire implements SourceListes {
 /// Le choix `autre` qu'ajoute l'application en fin de chaque liste servie
 /// (`DEFINITION_FORMULAIRE.md` § 4).
 const String choixAutre = 'autre';
-const Libelle libelleAutre = Libelle(fr: 'Autre', ar: 'أخرى');
+
+/// La clé sous laquelle se garde, et part, ce que l'agent a écrit après
+/// avoir choisi `autre` (`DEFINITION_FORMULAIRE.md` § 4 : « autre » ouvre une
+/// saisie hors liste). `@` n'est jamais dans un nom XLSForm : la clé ne peut
+/// pas heurter une question. Écrite dans `mobile/ECARTS_CONTRAT.md` § 2.
+String cleAutre(String question) => '$question@autre';
 
 /// Ce qui empêche une réponse d'être acceptée.
 class Anomalie {
   const Anomalie({
     required this.question,
-    required this.message,
+    required this.code,
     this.index,
     required this.nature,
+    this.messageFormulaire,
+    this.detail,
   });
 
   final String question;
   final int? index;
-  final String message;
+  final CodeAnomalie code;
   final NatureAnomalie nature;
 
+  /// Le message écrit par l'auteur du formulaire (`required_message`,
+  /// `constraint_message`), déjà dans la langue de l'agent ; sinon l'écran
+  /// dit le [code] avec les fichiers ARB.
+  final String? messageFormulaire;
+
+  /// L'erreur d'une expression illisible, pour le journal.
+  final String? detail;
+
   @override
-  String toString() => '$question${index == null ? '' : '#$index'} : $message';
+  String toString() => '$question${index == null ? '' : '#$index'} : ${messageFormulaire ?? code.name}';
 }
 
 enum NatureAnomalie { requise, contrainte, format, expression }
+
+/// Ce que l'écran dit quand le formulaire n'a pas de message à lui.
+enum CodeAnomalie { requise, entier, nombre, contrainte, contrainteIllisible, precisionAutre }
 
 class MoteurFormulaire {
   MoteurFormulaire({
@@ -82,6 +100,10 @@ class MoteurFormulaire {
   final Reponses reponses;
   /// Tire l'identifiant d'une instance de répétition (UUID sur le téléphone).
   final String Function() nouvelId;
+
+  /// Le libellé du choix `autre`, que l'écran pose depuis les fichiers ARB
+  /// dans la langue de l'agent ; le moteur, sans écran, n'en écrit aucun.
+  String libelleAutre = choixAutre;
 
   final Map<String, bool> _pertinence = {};
 
@@ -147,7 +169,28 @@ class MoteurFormulaire {
       return;
     }
     _ecrire(n, index, v?.trim().isEmpty ?? true ? null : v);
+    // La précision d'« autre » ne survit pas à un autre choix : elle
+    // partirait sinon avec un engin de la liste.
+    if (n.type == TypeNoeud.choixFichier && v != choixAutre) {
+      _porteur(n, index)?.remove(cleAutre(n.nom));
+    }
     recalculer();
+  }
+
+  /// Ce que l'agent a écrit après avoir choisi `autre`.
+  String precisionAutre(String nom, {int? index}) => _porteurPrecision(_noeud(nom), index);
+
+  /// Écrit la précision d'`autre` ; sans effet si `autre` n'est pas choisi.
+  void preciserAutre(String nom, String? v, {int? index}) {
+    final n = _noeud(nom);
+    if (n.estNeutralise || n.type != TypeNoeud.choixFichier) return;
+    final porteur = _porteur(n, index);
+    if (porteur == null || porteur[n.nom] != choixAutre) return;
+    if (v == null || v.trim().isEmpty) {
+      porteur.remove(cleAutre(n.nom));
+    } else {
+      porteur[cleAutre(n.nom)] = v;
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -397,7 +440,7 @@ class MoteurFormulaire {
       ];
     }
     if (servie) {
-      retenus = [...retenus, const Choix(nom: choixAutre, libelle: libelleAutre)];
+      retenus = [...retenus, Choix(nom: choixAutre, libelle: Libelle(fr: libelleAutre, ar: libelleAutre))];
     }
     return retenus;
   }
@@ -411,13 +454,16 @@ class MoteurFormulaire {
 
   String libelleChoix(NoeudFormulaire n, String valeur, {int? index}) {
     if (valeur == choixAutre && n.type == TypeNoeud.choixFichier) {
-      return libelleAutre.dans(langue);
+      final precision = _porteurPrecision(n, index);
+      return precision.isEmpty ? libelleAutre : '$libelleAutre : $precision';
     }
     for (final c in choix(n, index: index)) {
       if (c.nom == valeur) return c.libelle.dans(langue);
     }
     return valeur;
   }
+
+  String _porteurPrecision(NoeudFormulaire n, int? index) => _porteur(n, index)?[cleAutre(n.nom)] ?? '';
 
   // -------------------------------------------------------------------------
   // Validation
@@ -434,23 +480,20 @@ class MoteurFormulaire {
         question: n.nom,
         index: index,
         nature: NatureAnomalie.requise,
-        message: n.messageRequis?.dans(langue) ??
-            (langue == 'ar' ? 'هذه الإجابة مطلوبة' : 'Réponse requise'),
+        code: CodeAnomalie.requise,
+        messageFormulaire: n.messageRequis?.dans(langue),
       );
     }
-    if (n.type == TypeNoeud.entier && !_entier.hasMatch(v)) {
+    // « Autre » sans dire quoi : l'engin vu sur le terrain serait perdu.
+    if (n.type == TypeNoeud.choixFichier && v == choixAutre && _porteurPrecision(n, index).trim().isEmpty) {
       return Anomalie(
-          question: n.nom,
-          index: index,
-          nature: NatureAnomalie.format,
-          message: langue == 'ar' ? 'أدخل عددا صحيحا' : 'Saisissez un nombre entier');
+          question: n.nom, index: index, nature: NatureAnomalie.requise, code: CodeAnomalie.precisionAutre);
+    }
+    if (n.type == TypeNoeud.entier && !_entier.hasMatch(v)) {
+      return Anomalie(question: n.nom, index: index, nature: NatureAnomalie.format, code: CodeAnomalie.entier);
     }
     if (n.type == TypeNoeud.decimal && texteEnNombre(v).isNaN) {
-      return Anomalie(
-          question: n.nom,
-          index: index,
-          nature: NatureAnomalie.format,
-          message: langue == 'ar' ? 'أدخل عددا' : 'Saisissez un nombre');
+      return Anomalie(question: n.nom, index: index, nature: NatureAnomalie.format, code: CodeAnomalie.nombre);
     }
     if (n.contrainte != null) {
       final cle = 'contrainte:${_cle(n, index)}';
@@ -460,15 +503,16 @@ class MoteurFormulaire {
             question: n.nom,
             index: index,
             nature: NatureAnomalie.expression,
-            message: erreursExpressions[cle] ?? 'Contrainte illisible');
+            code: CodeAnomalie.contrainteIllisible,
+            detail: erreursExpressions[cle]);
       }
       if (!enBooleen(r)) {
         return Anomalie(
           question: n.nom,
           index: index,
           nature: NatureAnomalie.contrainte,
-          message: n.messageContrainte?.dans(langue) ??
-              (langue == 'ar' ? 'قيمة مرفوضة' : 'Valeur refusée'),
+          code: CodeAnomalie.contrainte,
+          messageFormulaire: n.messageContrainte?.dans(langue),
         );
       }
     }
@@ -534,6 +578,10 @@ class MoteurFormulaire {
         if (!n.porteValeur) continue;
         final v = _porteur(n, index)?[n.nom];
         if (v != null && v.isNotEmpty) cible[n.nom] = v;
+        if (n.type == TypeNoeud.choixFichier && v == choixAutre) {
+          final precision = _porteurPrecision(n, index).trim();
+          if (precision.isNotEmpty) cible[cleAutre(n.nom)] = precision;
+        }
       }
     }
 
@@ -634,7 +682,7 @@ class _Contexte implements ContexteEvaluation {
       throw ErreurExpression('jr:choice-name : \${$question} ne désigne aucune question', question);
     }
     if (q.type == TypeNoeud.choixFichier) {
-      if (valeur == choixAutre) return libelleAutre.dans(moteur.langue);
+      if (valeur == choixAutre) return moteur.libelleAutre;
       final f = q.fichier == null ? null : _def.fichierPour(fichier: q.fichier);
       final lignes = f == null ? null : moteur.lignesFichier(f);
       for (final l in lignes ?? const <Map<String, String>>[]) {

@@ -1,5 +1,0 @@
-name,label,immatriculation,type,classe_collecte,capacite_m3
-X001,000 TU 0001 - Camion à benne tasseuse,000 TU 0001,benne_tasseuse,benne_tasseuse,12
-X002,000 TU 0002 - Camion à benne basculante (Cbb),000 TU 0002,camion,benne_basculante,6
-X003,000 TU 0003 - Tracteur et remorque agricole (Tag),000 TU 0003,remorque,tracteur_remorque_agricole,4
-autre,Autre,,,,

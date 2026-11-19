@@ -11,6 +11,10 @@ import 'package:image_picker/image_picker.dart';
 abstract interface class CapturePhoto {
   /// Les octets JPEG de la photo, ou `null` si l'agent a renoncé.
   Future<List<int>?> prendre({required int pixelsMax});
+
+  /// La photo prise pendant qu'Android tuait l'application, s'il y en a une
+  /// (à demander au démarrage) ; sinon `null`.
+  Future<List<int>?> recupererPerdue();
 }
 
 class CapturePhotoAppareil implements CapturePhoto {
@@ -28,12 +32,30 @@ class CapturePhotoAppareil implements CapturePhoto {
     );
     return f?.readAsBytes();
   }
+
+  @override
+  Future<List<int>?> recupererPerdue() async {
+    final r = await _selecteur.retrieveLostData();
+    if (r.isEmpty) return null;
+    final f = r.file ?? ((r.files?.isNotEmpty ?? false) ? r.files!.first : null);
+    return f?.readAsBytes();
+  }
 }
 
 class CapturePhotoSimulee implements CapturePhoto {
-  CapturePhotoSimulee(this.octets);
+  CapturePhotoSimulee(this.octets, {this.perdue});
   List<int>? octets;
   int? dernierPixelsMax;
+
+  /// La photo qu'Android aurait gardée pendant que l'application était tuée.
+  List<int>? perdue;
+
+  @override
+  Future<List<int>?> recupererPerdue() async {
+    final p = perdue;
+    perdue = null;
+    return p;
+  }
 
   @override
   Future<List<int>?> prendre({required int pixelsMax}) async {

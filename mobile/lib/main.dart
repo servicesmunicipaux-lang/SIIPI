@@ -9,6 +9,7 @@ import 'appareil/position.dart';
 import 'appareil/reseau.dart';
 import 'application/application.dart';
 import 'application/services.dart';
+import 'collecte/controleur_collecte.dart';
 import 'donnees/base_locale.dart';
 import 'donnees/depot.dart';
 import 'reseau/client_terrain.dart';
@@ -46,6 +47,10 @@ Future<void> main() async {
     versionApplication: versionApplication,
   );
   services.langue.value = await depot.parametre('langue');
+  // Une photo prise pendant qu'Android tuait l'application rejoint sa
+  // question (image_picker, retrieveLostData).
+  await ControleurCollecte.recupererPhotoPerdue(
+      depot: depot, photo: services.photo, dossierMedias: services.dossierMedias, nouvelId: services.nouvelId);
   final ouverte = await session.ouverte();
   file.demarrer();
   runApp(ApplicationTerrain(services: services, sessionOuverte: ouverte));

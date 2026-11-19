@@ -34,7 +34,7 @@ class FauxServeur {
 
   final Map<String, dynamic> definition;
   final String versionId;
-  final String communeId;
+  String communeId;
   final Map<String, List<Map<String, String>>> listes;
   final Map<String, String> versionsListes = {};
 
@@ -60,6 +60,26 @@ class FauxServeur {
   /// perd, le téléphone rejouera l'envoi.
   bool perdreReponseCollecte = false;
 
+  /// Appelé à la réception d'une collecte, avant la réponse : ce que fait
+  /// l'agent pendant que l'envoi est en cours.
+  Future<void> Function(Map<String, dynamic> collecte)? pendantReceptionCollecte;
+
+  /// Refuse (422) une collecte dont la réponse `Nom_de_circuit` vaut ceci.
+  String? circuitRefuse;
+
+  /// Abîme un octet du prochain morceau reçu : l'empreinte ne correspondra
+  /// pas, et l'accusé dira le média manquant.
+  bool abimerProchainMorceau = false;
+
+  /// Répond 404 à `/etat` pour ces collectes.
+  final Set<String> etatsRefuses = {};
+
+  /// Un portail captif : toute requête reçoit 200 et une page HTML.
+  bool portailCaptif = false;
+
+  /// Répond 403 à la définition de formulaire.
+  bool definitionRefusee = false;
+
   Future<void> demarrer() async {
     _serveur = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     _serveur.listen(_traiter);
@@ -82,6 +102,13 @@ class FauxServeur {
   Future<void> _traiter(HttpRequest r) async {
     final chemin = r.uri.path;
     journal.add('${r.method} $chemin');
+    if (portailCaptif) {
+      r.response.statusCode = 200;
+      r.response.headers.contentType = ContentType.html;
+      r.response.write('<html><body>Connectez-vous au Wi-Fi</body></html>');
+      await r.response.close();
+      return;
+    }
     try {
       if (r.method == 'POST' && chemin == '/auth/login') {
         final j = jsonDecode(await utf8.decodeStream(r)) as Map<String, dynamic>;
@@ -109,6 +136,7 @@ class FauxServeur {
       }
       if (r.method == 'GET' && chemin == '/terrain/formulaires/versions/$versionId') {
         requetesDefinition++;
+        if (definitionRefusee) return await _repondre(r, 403, {'error': 'Formulaire non affecté à votre commune.'});
         return await _repondre(r, 200, {'definition': definition});
       }
       if (r.method == 'GET' && chemin == '/terrain/listes') {
@@ -127,6 +155,10 @@ class FauxServeur {
         if (j['format'] != 'siipi-collecte/1') return await _repondre(r, 400, {'error': 'Format de collecte inconnu.'});
         final id = j['id'] as String;
         if (collectes.containsKey(id)) return await _repondre(r, 200, {'deja_recue': true});
+        await pendantReceptionCollecte?.call(j);
+        if (circuitRefuse != null && (j['reponses'] as Map)['Nom_de_circuit'] == circuitRefuse) {
+          return await _repondre(r, 422, {'error': 'Circuit inconnu : corrigez le nom du circuit.'});
+        }
         collectes[id] = j;
         if (perdreReponseCollecte) {
           perdreReponseCollecte = false;
@@ -157,17 +189,34 @@ class FauxServeur {
           return;
         }
         final debut = int.parse(plage.group(1)!);
-        if (debut == m.octets.length) m.octets.add(corps.toBytes());
+        final octets = corps.toBytes();
+        if (abimerProchainMorceau && octets.isNotEmpty) {
+          abimerProchainMorceau = false;
+          octets[0] = octets[0] ^ 0xff;
+        }
+        if (debut == m.octets.length) m.octets.add(octets);
         return await _repondre(r, 200, {'octets_recus': m.octets.length});
       }
       final etat = RegExp(r'^/terrain/collectes/([^/]+)/etat$').firstMatch(chemin);
       if (r.method == 'GET' && etat != null) {
         final c = collectes[etat.group(1)];
-        if (c == null) return await _repondre(r, 404, {'error': 'Collecte introuvable.'});
-        final manquants = [
-          for (final d in (c['medias'] as List).cast<Map<String, dynamic>>())
-            if (!(medias[d['id']]?.complet ?? false)) d['id'] as String,
-        ];
+        if (c == null || etatsRefuses.contains(etat.group(1))) {
+          return await _repondre(r, 404, {'error': 'Collecte introuvable.'});
+        }
+        // L'accusé n'est donné que si chaque média est complet ET que son
+        // empreinte recalculée est celle que la collecte a déclarée. Un média
+        // dont l'empreinte ne correspond pas est écarté : il repartira de zéro.
+        final manquants = <String>[];
+        for (final d in (c['medias'] as List).cast<Map<String, dynamic>>()) {
+          final m = medias[d['id']];
+          final bon = m != null &&
+              m.octets.length == (d['taille'] as num).toInt() &&
+              sha256.convert(m.octets.toBytes()).toString() == d['sha256'];
+          if (!bon) {
+            manquants.add(d['id'] as String);
+            if (m != null && m.octets.length >= m.taille) medias.remove(d['id']);
+          }
+        }
         return await _repondre(r, 200, {'recue': manquants.isEmpty, 'medias_manquants': manquants});
       }
       return await _repondre(r, 404, {'error': 'Route inconnue $chemin'});

@@ -68,12 +68,39 @@ DateTime? echeanceJeton(String jeton) {
   return null;
 }
 
-class ConnexionRefusee implements Exception {
-  ConnexionRefusee(this.message);
-  final String message;
-  @override
-  String toString() => message;
+/// Pourquoi la session refuse : un code, que l'écran dit dans la langue de
+/// l'agent (ARB).
+enum MotifRefusConnexion {
+  /// Le compte n'est rattaché à aucune commune.
+  sansCommune,
+
+  /// Une autre commune a encore des collectes sur ce téléphone.
+  collectesAutreCommune,
+
+  /// Des collectes attendent leur envoi : pas de déconnexion.
+  envoisEnAttente,
 }
+
+class ConnexionRefusee implements Exception {
+  ConnexionRefusee(this.motif, {this.nombre = 0});
+  final MotifRefusConnexion motif;
+
+  /// Le nombre de collectes en cause, s'il y en a.
+  final int nombre;
+  @override
+  String toString() => '${motif.name} ($nombre)';
+}
+
+/// Ce qui appartient encore à une commune sur le téléphone : tout sauf ce
+/// que SIIPI a accusé reçu. Un brouillon en fait partie : terminé sous le
+/// jeton d'une autre commune, il partirait chez elle avec l'engin et le
+/// circuit de la première.
+const List<String> etatsDeLaCommune = [
+  EtatCollecte.brouillon,
+  EtatCollecte.terminee,
+  EtatCollecte.enCoursEnvoi,
+  EtatCollecte.envoyee,
+];
 
 class Session {
   Session({required this.depot, required this.coffre, required this.client, Horloge? horloge})
@@ -89,20 +116,19 @@ class Session {
 
   Future<void> connecter(String identifiant, String motDePasse) async {
     final c = await client.connecter(identifiant.trim(), motDePasse);
-    if (c.communeId == null) {
-      throw ConnexionRefusee(
-          'Ce compte n\'est rattaché à aucune commune : l\'application de terrain travaille pour une commune.');
-    }
-    final precedente = await depot.parametre('commune_id');
+    if (c.communeId == null) throw ConnexionRefusee(MotifRefusConnexion.sansCommune);
+    // La dernière commune connue, même après une déconnexion : les
+    // collectes et les listes du téléphone sont les siennes.
+    final precedente = await depot.parametre('commune_id') ?? await depot.parametre('derniere_commune_id');
     if (precedente != null && precedente != c.communeId) {
-      final enAttente = await depot.collectes(etats: EtatCollecte.aEnvoyer);
-      if (enAttente.isNotEmpty) {
-        throw ConnexionRefusee(
-            'Des collectes d\'une autre commune attendent leur envoi sur ce téléphone. '
-            'Reconnectez le compte de cette commune et laissez-les partir d\'abord.');
+      final restantes = await depot.collectes(etats: etatsDeLaCommune);
+      if (restantes.isNotEmpty) {
+        throw ConnexionRefusee(MotifRefusConnexion.collectesAutreCommune, nombre: restantes.length);
       }
+      await depot.oublierCommune();
     }
     await coffre.ecrire(c.jeton);
+    await depot.poserParametre('derniere_commune_id', c.communeId);
     await depot.poserParametre('commune_id', c.communeId);
     await depot.poserParametre('role', c.role);
   }
@@ -139,8 +165,7 @@ class Session {
   Future<void> deconnecter() async {
     final enAttente = await depot.collectes(etats: EtatCollecte.aEnvoyer);
     if (enAttente.isNotEmpty) {
-      throw ConnexionRefusee(
-          '${enAttente.length} collecte(s) attendent leur envoi : laissez-les partir avant de vous déconnecter.');
+      throw ConnexionRefusee(MotifRefusConnexion.envoisEnAttente, nombre: enAttente.length);
     }
     await coffre.effacer();
     for (final cle in ['commune_id', 'role', 'commune', 'derniere_synchro']) {

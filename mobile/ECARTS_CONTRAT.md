@@ -28,7 +28,22 @@ donc le contrat **supposé** ci-dessous, tiré de `SPEC_F` (F2.2 à F2.4), du ca
 | `GET /terrain/collectes/{id}/etat` | — | `{ recue: bool, medias_manquants: [id] }` — `recue` = collecte **et** tous ses médias, empreintes vérifiées : c'est l'**accusé de réception** qui ouvre la purge du téléphone |
 
 Erreurs lues : `401` → reconnexion ; `408`, `429`, `5xx`, coupure → nouvel essai plus tard ; autre `4xx` → refus, gardé
-avec son motif sur la collecte, jamais purgé.
+avec son motif sur la collecte, jamais purgé. Une réponse `2xx` qui n'a pas la forme attendue (portail captif d'un Wi-Fi
+public, proxy) est traitée comme une coupure : nouvel essai plus tard.
+
+**Refus et renvoi.** Une collecte refusée (`4xx` sur `POST /terrain/collectes`) ne repart **pas telle quelle** : elle
+reste « terminée » avec son motif, et la file dit « refusée par SIIPI ». Rouverte et terminée de nouveau, elle perd son
+motif et repart, **sous le même UUID** (le serveur ne l'avait pas gardée). Un refus de `GET …/etat` (`404`, `403`) se
+note sur sa collecte et ne bloque pas les autres.
+
+**Empreinte des médias.** `recue: true` suppose que le serveur a **recalculé** l'empreinte de chaque média et l'a trouvée
+égale au `sha256` déclaré dans la collecte. Un média complet dont l'empreinte ne correspond pas est **écarté** par le
+serveur et nommé dans `medias_manquants` ; sa déclaration suivante rend `octets_recus: 0`, et il repart entier. C'est
+ce que suppose le faux serveur des tests ; F2 le confirme ou le corrige.
+
+**Listes.** Le téléphone ne garde que `siipi_engins`, `siipi_circuits` et `siipi_points` (liste blanche) : une autre
+liste servie, `siipi_personnel` comprise, n'est ni demandée ni gardée. Une liste que `GET /terrain/listes` ne nomme plus
+quitte le téléphone.
 
 **Version d'une liste.** Le téléphone ne retélécharge une liste que si sa `version` a changé ; le serveur choisit ce
 qu'elle est (horodatage de la dernière modification, empreinte du contenu…). Une version de formulaire publiée ne change
@@ -50,6 +65,13 @@ pas (F1) : son identifiant suffit.
 }
 ```
 
+- **« Autre »** (`DEFINITION_FORMULAIRE.md` § 4). Sur une question `select_one_from_file`, le choix `autre` ouvre une
+  saisie hors liste, **obligatoire** quand `autre` est choisi (« écrivez ce que vous avez vu »). Ce que l'agent a écrit
+  part sous la clé **`<question>@autre`**, à côté de la réponse `autre` (exemple : `"engin": "autre",
+  "engin@autre": "Camion prêté par la commune voisine"`), à la racine ou dans l'instance de répétition. `@` n'est
+  jamais dans un nom XLSForm : la clé ne heurte aucune question. **Écart :** `terrain_elements_proposes` (cadrage
+  § 5) n'existe pas encore ; c'est au serveur de F2 de ranger cette valeur comme un élément proposé, que la commune
+  valide. Un autre choix efface la précision.
 - Les **réponses** sont celles d'ODK : du texte (choix multiple séparé par des espaces, `geopoint` « lat lng alt
   précision »). Seules partent les réponses **pertinentes, non vides, non neutralisées** ; les calculs et les métadonnées
   `start`, `end`, `today` en font partie. Une réponse absente n'a pas de clé (règle d'or 1.1).
@@ -70,6 +92,13 @@ pas (F1) : son identifiant suffit.
 - **Wi-Fi seulement** : les données partent sur tout réseau ; les médias attendent le Wi-Fi si l'agent l'a choisi.
 - En F3, seule la **photo** d'une question `image` est prise (2048 px au plus grand côté, `max-pixels`) ; `audio` est
   affiché, pas collecté : le son arrive en F5.
+- **Plafonds** (cadrage § 6, valeurs de départ) : une photo de plus de **8 Mo** est refusée à la prise, comme une photo
+  qui porterait les médias de la collecte au-delà de **200 Mo** (la photo qu'elle remplace n'est pas comptée). L'agent
+  le lit dans sa langue et reprend la photo.
+- **Prise de vue interrompue.** Avant d'ouvrir l'appareil photo, l'application note la collecte, la question et
+  l'instance ; si Android la tue pendant la prise de vue, la photo retrouvée au démarrage (`retrieveLostData`)
+  rejoint cette question, si la collecte est encore un brouillon et que la photo tient dans les plafonds — sinon elle
+  n'est pas gardée.
 
 ## 4. Points du contrat de la définition
 
@@ -91,4 +120,32 @@ pas (F1) : son identifiant suffit.
 - **Rôle** : l'application accepte tout compte rattaché à une commune ; le rôle `agent_terrain` (point ouvert 5) n'existe
   pas encore au serveur.
 - **Saisie hors réseau** : 7 jours après la dernière synchronisation (valeur de départ du cadrage § 6).
-- **Déconnexion** refusée tant qu'une collecte attend son envoi, et connexion d'une autre commune refusée dans ce cas.
+- **Déconnexion** refusée tant qu'une collecte attend son envoi.
+- **Changement de commune.** La connexion d'un compte d'une autre commune est refusée tant qu'une collecte de la
+  précédente est sur le téléphone, **brouillon compris** (terminé sous le jeton de la nouvelle commune, il partirait chez
+  elle avec l'engin et le circuit de la première) ; seules les collectes déjà reçues par SIIPI ne comptent pas. Acceptée,
+  elle efface les listes de l'ancienne commune, retire ses formulaires (ou les sort du service s'ils sont encore nommés
+  par une collecte reçue) et oublie la dernière synchronisation : une synchronisation est due avant toute collecte.
+
+## 6. Écart au critère de sortie de F3 : l'envoi « sans aucune action » suppose l'application vivante
+
+Le critère de sortie de F3 dit qu'une collecte terminée hors réseau part **sans aucune action** de l'agent au retour du
+réseau. L'application le tient **tant que son processus vit** : la file d'envoi écoute le réseau et se relance toutes
+les 2 minutes, mais il n'y a **aucune tâche d'arrière-plan** (pas de WorkManager) ; la purge des collectes reçues attend
+aussi l'application ouverte. Si Android ferme l'application (économie d'énergie, redémarrage du téléphone), la collecte
+attend sur le téléphone, intacte, et part à la prochaine ouverture. S'y ajoute le jeton de 8 h (§ 5).
+
+**À trancher** (avec F2 et la DSI) : soit le critère se lit « sans action **dans l'application ouverte** », soit F3
+ajoute une tâche d'arrière-plan Android sous contrainte réseau (`workmanager`, licence à lire et à inscrire au registre
+avant tout ajout), avec un jeton d'envoi qui survive aux 8 h (option B du cadrage § 7). Rien n'est perdu dans un cas
+comme dans l'autre.
+
+## 7. Écart au cadrage § 6 : la base locale n'est pas chiffrée
+
+Le cadrage § 6 propose une base locale chiffrée. En F3, la base SQLite (`sqflite`) **n'est pas chiffrée** : seul le
+jeton vit dans le Keystore d'Android (`flutter_secure_storage`). La base est dans le stockage privé de l'application
+(inaccessible aux autres applications sans accès root), et elle ne porte **aucun nom de personne** (§ 2, liste blanche
+du § 1) ; elle porte en revanche les réponses, les positions des points et les photos des collectes en attente.
+`REGISTRE_LICENCES.md` § 7.3 le note déjà. **À trancher** : chiffrer la base avec une dépendance permissive (par exemple
+`sqlcipher_flutter_libs`, dont la licence et celle de SQLCipher sont à lire et à inscrire au registre **avant** l'ajout),
+ou accepter l'écart pour la recette, par une entrée datée.

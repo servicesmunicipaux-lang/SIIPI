@@ -136,6 +136,19 @@ class ClientTerrainHttp implements ClientTerrain {
         if (jeton != null) 'Authorization': 'Bearer $jeton',
       };
 
+  /// Une réponse 2xx qui n'a pas la forme attendue (portail captif d'un
+  /// Wi-Fi public, proxy, page d'erreur) n'est pas SIIPI : c'est le réseau,
+  /// on réessaiera. Jamais une `FormatException` ou une `TypeError` qui
+  /// échapperait à la file d'envoi.
+  Future<T> _lire<T>(Future<http.Response> Function() requete, T Function(http.Response r) lire) async {
+    final r = await _faire(requete);
+    try {
+      return lire(r);
+    } on Object catch (e) {
+      throw ErreurReseau('Réponse illisible (${r.statusCode}) : ce n\'est pas SIIPI qui répond ($e).');
+    }
+  }
+
   Future<http.Response> _faire(Future<http.Response> Function() requete) async {
     http.Response r;
     try {
@@ -173,117 +186,124 @@ class ClientTerrainHttp implements ClientTerrain {
   dynamic _json(http.Response r) => jsonDecode(utf8.decode(r.bodyBytes));
 
   @override
-  Future<Connexion> connecter(String identifiant, String motDePasse) async {
-    final r = await _faire(() => _http.post(_uri('/auth/login'),
-        headers: _entetes(null),
-        body: jsonEncode({'email': identifiant, 'password': motDePasse})));
-    final j = _json(r) as Map<String, dynamic>;
-    final u = j['user'] as Map<String, dynamic>;
-    // `fullName` est dans la réponse : il n'est ni lu ni gardé (aucun nom
-    // de personne sur le téléphone, DECISIONS_2026-11-12.md § 3, point 2).
-    return Connexion(
-      jeton: j['token'] as String,
-      communeId: u['communeId'] as String?,
-      role: u['role'] as String,
-    );
-  }
+  Future<Connexion> connecter(String identifiant, String motDePasse) => _lire(
+        () => _http.post(_uri('/auth/login'),
+            headers: _entetes(null),
+            body: jsonEncode({'email': identifiant, 'password': motDePasse})),
+        (r) {
+          final j = _json(r) as Map<String, dynamic>;
+          final u = j['user'] as Map<String, dynamic>;
+          // `fullName` est dans la réponse : il n'est ni lu ni gardé (aucun nom
+          // de personne sur le téléphone, DECISIONS_2026-11-12.md § 3, point 2).
+          return Connexion(
+            jeton: j['token'] as String,
+            communeId: u['communeId'] as String?,
+            role: u['role'] as String,
+          );
+        },
+      );
 
   @override
-  Future<ContexteTerrain> contexte(String jeton) async {
-    final r = await _faire(() => _http.get(_uri('/terrain/contexte'), headers: _entetes(jeton)));
-    final j = _json(r) as Map<String, dynamic>;
-    final c = (j['commune'] as Map?) ?? const {};
-    return ContexteTerrain(commune: {
-      for (final e in c.entries)
-        if (e.value != null) e.key.toString(): e.value.toString(),
-    });
-  }
+  Future<ContexteTerrain> contexte(String jeton) => _lire(
+        () => _http.get(_uri('/terrain/contexte'), headers: _entetes(jeton)),
+        (r) {
+          final j = _json(r) as Map<String, dynamic>;
+          final c = (j['commune'] as Map?) ?? const {};
+          return ContexteTerrain(commune: {
+            for (final e in c.entries)
+              if (e.value != null) e.key.toString(): e.value.toString(),
+          });
+        },
+      );
 
   @override
-  Future<List<FormulaireDisponible>> formulaires(String jeton) async {
-    final r = await _faire(() => _http.get(_uri('/terrain/formulaires'), headers: _entetes(jeton)));
-    return [
-      for (final f in (_json(r) as Map<String, dynamic>)['formulaires'] as List)
-        FormulaireDisponible(
-          versionId: f['version_id'] as String,
-          formulaireId: f['formulaire_id'] as String,
-          code: f['code'] as String,
-          numero: (f['numero'] as num).toInt(),
-          titre: Libelle.lire(f['titre']) ?? Libelle(fr: f['code'] as String),
-        ),
-    ];
-  }
+  Future<List<FormulaireDisponible>> formulaires(String jeton) => _lire(
+        () => _http.get(_uri('/terrain/formulaires'), headers: _entetes(jeton)),
+        (r) => [
+          for (final f in (_json(r) as Map<String, dynamic>)['formulaires'] as List)
+            FormulaireDisponible(
+              versionId: f['version_id'] as String,
+              formulaireId: f['formulaire_id'] as String,
+              code: f['code'] as String,
+              numero: (f['numero'] as num).toInt(),
+              titre: Libelle.lire(f['titre']) ?? Libelle(fr: f['code'] as String),
+            ),
+        ],
+      );
 
   @override
-  Future<Map<String, dynamic>> definition(String jeton, String versionId) async {
-    final r = await _faire(() => _http.get(
-        _uri('/terrain/formulaires/versions/${Uri.encodeComponent(versionId)}'),
-        headers: _entetes(jeton)));
-    return (_json(r) as Map<String, dynamic>)['definition'] as Map<String, dynamic>;
-  }
+  Future<Map<String, dynamic>> definition(String jeton, String versionId) => _lire(
+        () => _http.get(_uri('/terrain/formulaires/versions/${Uri.encodeComponent(versionId)}'),
+            headers: _entetes(jeton)),
+        (r) => (_json(r) as Map<String, dynamic>)['definition'] as Map<String, dynamic>,
+      );
 
   @override
-  Future<List<ListeDisponible>> listes(String jeton) async {
-    final r = await _faire(() => _http.get(_uri('/terrain/listes'), headers: _entetes(jeton)));
-    return [
-      for (final l in (_json(r) as Map<String, dynamic>)['listes'] as List)
-        ListeDisponible(nom: l['nom'] as String, version: l['version'].toString()),
-    ];
-  }
+  Future<List<ListeDisponible>> listes(String jeton) => _lire(
+        () => _http.get(_uri('/terrain/listes'), headers: _entetes(jeton)),
+        (r) => [
+          for (final l in (_json(r) as Map<String, dynamic>)['listes'] as List)
+            ListeDisponible(nom: l['nom'] as String, version: l['version'].toString()),
+        ],
+      );
 
   @override
-  Future<ListeTelechargee> liste(String jeton, String nom) async {
-    final r = await _faire(() =>
-        _http.get(_uri('/terrain/listes/${Uri.encodeComponent(nom)}'), headers: _entetes(jeton)));
-    final j = _json(r) as Map<String, dynamic>;
-    return ListeTelechargee(
-      nom: j['nom'] as String,
-      version: j['version'].toString(),
-      lignes: [
-        for (final l in j['lignes'] as List)
-          (l as Map).map((k, v) => MapEntry(k.toString(), v?.toString() ?? '')),
-      ],
-    );
-  }
+  Future<ListeTelechargee> liste(String jeton, String nom) => _lire(
+        () => _http.get(_uri('/terrain/listes/${Uri.encodeComponent(nom)}'), headers: _entetes(jeton)),
+        (r) {
+          final j = _json(r) as Map<String, dynamic>;
+          return ListeTelechargee(
+            nom: j['nom'] as String,
+            version: j['version'].toString(),
+            lignes: [
+              for (final l in j['lignes'] as List)
+                (l as Map).map((k, v) => MapEntry(k.toString(), v?.toString() ?? '')),
+            ],
+          );
+        },
+      );
 
   @override
-  Future<AccuseCollecte> envoyerCollecte(String jeton, Map<String, dynamic> collecte) async {
-    final r = await _faire(() => _http.post(_uri('/terrain/collectes'),
-        headers: _entetes(jeton), body: jsonEncode(collecte)));
-    final j = _json(r) as Map<String, dynamic>;
-    return AccuseCollecte(dejaRecue: j['deja_recue'] == true || r.statusCode == 200);
-  }
+  Future<AccuseCollecte> envoyerCollecte(String jeton, Map<String, dynamic> collecte) => _lire(
+        () => _http.post(_uri('/terrain/collectes'), headers: _entetes(jeton), body: jsonEncode(collecte)),
+        (r) {
+          final j = _json(r) as Map<String, dynamic>;
+          return AccuseCollecte(dejaRecue: j['deja_recue'] == true || r.statusCode == 200);
+        },
+      );
 
   @override
-  Future<int> declarerMedia(String jeton, Map<String, dynamic> declaration) async {
-    final r = await _faire(() => _http.post(_uri('/terrain/medias'),
-        headers: _entetes(jeton), body: jsonEncode(declaration)));
-    return ((_json(r) as Map<String, dynamic>)['octets_recus'] as num).toInt();
-  }
+  Future<int> declarerMedia(String jeton, Map<String, dynamic> declaration) => _lire(
+        () => _http.post(_uri('/terrain/medias'), headers: _entetes(jeton), body: jsonEncode(declaration)),
+        (r) => ((_json(r) as Map<String, dynamic>)['octets_recus'] as num).toInt(),
+      );
 
   @override
-  Future<int> envoyerMorceau(String jeton, String mediaId, int debut, List<int> octets, int total) async {
+  Future<int> envoyerMorceau(String jeton, String mediaId, int debut, List<int> octets, int total) {
     final fin = debut + octets.length - 1;
-    final r = await _faire(() => _http.put(
-          _uri('/terrain/medias/${Uri.encodeComponent(mediaId)}/contenu'),
-          headers: {
-            ..._entetes(jeton, type: 'application/octet-stream'),
-            'Content-Range': 'bytes $debut-$fin/$total',
-          },
-          body: octets,
-        ));
-    return ((_json(r) as Map<String, dynamic>)['octets_recus'] as num).toInt();
+    return _lire(
+      () => _http.put(
+        _uri('/terrain/medias/${Uri.encodeComponent(mediaId)}/contenu'),
+        headers: {
+          ..._entetes(jeton, type: 'application/octet-stream'),
+          'Content-Range': 'bytes $debut-$fin/$total',
+        },
+        body: octets,
+      ),
+      (r) => ((_json(r) as Map<String, dynamic>)['octets_recus'] as num).toInt(),
+    );
   }
 
   @override
-  Future<EtatDistant> etatCollecte(String jeton, String collecteId) async {
-    final r = await _faire(() => _http.get(
-        _uri('/terrain/collectes/${Uri.encodeComponent(collecteId)}/etat'),
-        headers: _entetes(jeton)));
-    final j = _json(r) as Map<String, dynamic>;
-    return EtatDistant(
-      recue: j['recue'] == true,
-      mediasManquants: ((j['medias_manquants'] as List?) ?? const []).cast<String>(),
-    );
-  }
+  Future<EtatDistant> etatCollecte(String jeton, String collecteId) => _lire(
+        () => _http.get(_uri('/terrain/collectes/${Uri.encodeComponent(collecteId)}/etat'),
+            headers: _entetes(jeton)),
+        (r) {
+          final j = _json(r) as Map<String, dynamic>;
+          return EtatDistant(
+            recue: j['recue'] == true,
+            mediasManquants: ((j['medias_manquants'] as List?) ?? const []).cast<String>().toList(),
+          );
+        },
+      );
 }

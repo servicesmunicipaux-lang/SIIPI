@@ -118,6 +118,7 @@ position ne passe pas par les services Google Play (propriétaires, § 4, derni�
   et l'identifiant de l'application (option C du § 5) ; **aucun préchargement**. F4.6 reste suspendu à la réponse de la DSI.
 - **Chiffrement de la base locale** (cadrage § 6) : non fait en F3. Le jeton est dans le Keystore (`flutter_secure_storage`), la base
   SQLite est dans le dossier privé de l'application, non chiffrée ; le composant de chiffrement entrera ici avant d'être ajouté.
+  L'écart est écrit, à trancher, dans `mobile/ECARTS_CONTRAT.md` § 7.
 - **SDK Android et Gradle** : non installés sur le poste de développement au 19/11/2026 ; leurs conditions seront lues à l'installation
   (§ 4, ligne « SDK Android »), aucune licence n'est acceptée pour le compte de la FNCT par Claude.
 
