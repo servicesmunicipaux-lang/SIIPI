@@ -173,7 +173,7 @@ Tenu à jour par Claude Code à la fin de chaque sous-jalon (étape 6 de la mét
 | F4 — Trace et carte | À faire | | |
 | F5 — Objets libres | À faire | | |
 | F6 — Validation dans SIIPI | À faire | | |
-| F7 — Essai terrain | À faire | | |
+| F7 — Essai terrain | Préparé (dossier `docs/recette/jalon_f`), essai à faire | `jalon-f/developpement` | |
 | F8 — Éditeur complet | À faire | | |
 
 ## F0 — Cadrage et spécification
