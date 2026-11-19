@@ -58,10 +58,15 @@ class Anomalie {
     required this.nature,
     this.messageFormulaire,
     this.detail,
+    this.troncon,
   });
 
   final String question;
   final int? index;
+
+  /// Le rang du tronçon dont la question est à renseigner
+  /// ([CodeAnomalie.tronconARenseigner]) ; nul sinon.
+  final int? troncon;
   final CodeAnomalie code;
   final NatureAnomalie nature;
 
@@ -80,7 +85,22 @@ class Anomalie {
 enum NatureAnomalie { requise, contrainte, format, expression }
 
 /// Ce que l'écran dit quand le formulaire n'a pas de message à lui.
-enum CodeAnomalie { requise, entier, nombre, contrainte, contrainteIllisible, precisionAutre, trajetAbsent }
+enum CodeAnomalie {
+  requise,
+  entier,
+  nombre,
+  contrainte,
+  contrainteIllisible,
+  precisionAutre,
+  trajetAbsent,
+
+  /// Une question du groupe `troncon` d'un tronçon n'est pas acceptée (F4.7).
+  tronconARenseigner,
+
+  /// Le trajet a été enregistré, et l'engin n'est plus choisi : une trace
+  /// appartient à la collecte et à son engin (cadrage F0 § 1.4).
+  enginAbsent,
+}
 
 class MoteurFormulaire {
   MoteurFormulaire({
@@ -622,6 +642,25 @@ class MoteurFormulaire {
         for (final n in _questionsDuGroupe(groupe))
           ?anomalie(n),
       ];
+
+  /// Les anomalies du groupe pour les réponses [valeurs] d'un tronçon déjà
+  /// enregistré, sans toucher à ce que la racine porte : elle est rendue
+  /// telle quelle après le contrôle.
+  List<Anomalie> anomaliesGroupeAvec(String groupe, Map<String, String> valeurs) {
+    final gardees = <String, String>{};
+    for (final n in _questionsDuGroupe(groupe)) {
+      for (final cle in [n.nom, cleAutre(n.nom)]) {
+        final v = reponses.racine[cle];
+        if (v != null) gardees[cle] = v;
+      }
+    }
+    poserGroupe(groupe, valeurs);
+    try {
+      return anomaliesGroupe(groupe);
+    } finally {
+      poserGroupe(groupe, gardees);
+    }
+  }
 
   // -------------------------------------------------------------------------
   // Ce qui part vers SIIPI

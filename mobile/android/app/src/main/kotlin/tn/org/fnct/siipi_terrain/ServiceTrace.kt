@@ -5,8 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.location.Location
 import android.location.LocationListener
@@ -32,6 +34,11 @@ import java.io.FileOutputStream
  * l'application, le service continue d'écrire ; si Android tue le service, il
  * est relancé (START_STICKY) avec le réglage gardé. À sa réouverture,
  * l'application relit le journal et garde ce qu'elle n'avait pas (F4.9).
+ *
+ * Le journal porte aussi des lignes d'événement, sans numéro ni position :
+ * la localisation coupée puis rétablie, l'écoute refusée par Android, le
+ * téléphone mis en charge. Une panne du GPS n'est jamais tue : elle va au
+ * journal, à l'application, et dans la notification.
  *
  * Le service ne connaît que la collecte : aucun compte, aucun nom
  * (DECISIONS_2026-11-12.md § 3, point ouvert 1). Il ne garde rien d'autre
@@ -64,6 +71,14 @@ class ServiceTrace : Service(), LocationListener {
         @Volatile
         var enPause: Boolean = false
 
+        /** Faux : Android a refusé l'écoute du récepteur (lu par « etatTrace »). */
+        @Volatile
+        var ecouteActive: Boolean = true
+
+        /** Faux : la localisation est désactivée (lu par « etatTrace »). */
+        @Volatile
+        var gpsActif: Boolean = true
+
         fun dossierJournal(contexte: Context): File = File(contexte.filesDir, "trace")
     }
 
@@ -73,10 +88,34 @@ class ServiceTrace : Service(), LocationListener {
     private var titre = "SIIPI Terrain"
     private var texteEnCours = ""
     private var textePause = ""
+    private var texteGpsCoupe = ""
     private var ecoute = false
     private val principal = Handler(Looper.getMainLooper())
 
+    /** Le prochain numéro de mesure ; repris au démarrage (voir [numeroSuivant]). */
+    private var prochainSeq = -1L
+    private var seqDeCollecte: String? = null
+
+    /** Le téléphone mis en charge pendant la tournée : la consommation de
+     * batterie n'est alors plus mesurable (F4.10). */
+    private val recepteurCharge = object : BroadcastReceiver() {
+        override fun onReceive(contexte: Context, intention: Intent) {
+            val c = collecte ?: return
+            evenement(c, "charge")
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val filtre = IntentFilter(Intent.ACTION_POWER_CONNECTED)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(recepteurCharge, filtre, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(recepteurCharge, filtre)
+        }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val prefs = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
@@ -89,6 +128,7 @@ class ServiceTrace : Service(), LocationListener {
                 titre = intent.getStringExtra("titre") ?: titre
                 texteEnCours = intent.getStringExtra("texte_en_cours") ?: texteEnCours
                 textePause = intent.getStringExtra("texte_pause") ?: textePause
+                texteGpsCoupe = intent.getStringExtra("texte_gps_coupe") ?: texteGpsCoupe
                 enPause = false
                 prefs.edit()
                     .putString("collecte", c)
@@ -97,6 +137,7 @@ class ServiceTrace : Service(), LocationListener {
                     .putString("titre", titre)
                     .putString("texte_en_cours", texteEnCours)
                     .putString("texte_pause", textePause)
+                    .putString("texte_gps_coupe", texteGpsCoupe)
                     .putBoolean("en_pause", false)
                     .apply()
             }
@@ -119,7 +160,11 @@ class ServiceTrace : Service(), LocationListener {
         }
         if (collecte == null) return arreterTout()
         collecteActive = collecte
-        if (!passerAuPremierPlan()) return arreterTout()
+        if (!passerAuPremierPlan()) {
+            // Le journal dit pourquoi rien ne s'est mesuré.
+            collecte?.let { evenement(it, "ecoute_impossible") }
+            return arreterTout()
+        }
         if (enPause) arreterEcoute() else demarrerEcoute()
         return START_STICKY
     }
@@ -132,6 +177,7 @@ class ServiceTrace : Service(), LocationListener {
         titre = prefs.getString("titre", titre) ?: titre
         texteEnCours = prefs.getString("texte_en_cours", texteEnCours) ?: texteEnCours
         textePause = prefs.getString("texte_pause", textePause) ?: textePause
+        texteGpsCoupe = prefs.getString("texte_gps_coupe", texteGpsCoupe) ?: texteGpsCoupe
         enPause = prefs.getBoolean("en_pause", false)
         return true
     }
@@ -151,6 +197,12 @@ class ServiceTrace : Service(), LocationListener {
         true
     } catch (e: Exception) {
         false
+    }
+
+    private fun texteNotification(): String = when {
+        enPause -> textePause
+        (!ecouteActive || !gpsActif) && texteGpsCoupe.isNotEmpty() -> texteGpsCoupe
+        else -> texteEnCours
     }
 
     private fun notification(): Notification {
@@ -174,27 +226,53 @@ class ServiceTrace : Service(), LocationListener {
         }
         return constructeur
             .setContentTitle(titre)
-            .setContentText(if (enPause) textePause else texteEnCours)
+            .setContentText(texteNotification())
             .setSmallIcon(R.mipmap.ic_launcher)
             .setOngoing(true)
             .setContentIntent(ouvrir)
             .build()
     }
 
+    /** La notification dit l'état présent (en cours, en pause, GPS coupé). */
+    private fun rafraichirNotification() {
+        if (collecte == null) return
+        try {
+            val gestionnaire = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            gestionnaire.notify(NOTIFICATION, notification())
+        } catch (e: Exception) {
+            // La notification peut être refusée (Android 13) : l'état reste
+            // au journal et dans l'application.
+        }
+    }
+
     private fun localisation() = getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
     private fun demarrerEcoute() {
         arreterEcoute()
+        val c = collecte
+        val etaitEnPanne = !ecouteActive || !gpsActif
         try {
             localisation().requestLocationUpdates(
                 LocationManager.GPS_PROVIDER, cadenceMs, distanceM, this, Looper.getMainLooper()
             )
             ecoute = true
+            ecouteActive = true
+            gpsActif = localisation().isProviderEnabled(LocationManager.GPS_PROVIDER)
         } catch (e: SecurityException) {
             ecoute = false
+            ecouteActive = false
         } catch (e: IllegalArgumentException) {
             ecoute = false
+            ecouteActive = false
         }
+        if (c != null) {
+            when {
+                !ecouteActive -> evenement(c, "ecoute_impossible")
+                !gpsActif -> evenement(c, "gps_coupe")
+                etaitEnPanne -> evenement(c, "gps_retabli")
+            }
+        }
+        rafraichirNotification()
     }
 
     private fun arreterEcoute() {
@@ -209,6 +287,8 @@ class ServiceTrace : Service(), LocationListener {
         collecteActive = null
         enPause = false
         collecte = null
+        ecouteActive = true
+        gpsActif = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
@@ -219,14 +299,50 @@ class ServiceTrace : Service(), LocationListener {
         return START_NOT_STICKY
     }
 
+    /**
+     * Le numéro de la mesure suivante. Il continue d'une reprise à l'autre :
+     * il repère une mesure déjà gardée par l'application. Repris au premier
+     * point après un démarrage comme le plus grand du compteur gardé et de la
+     * dernière ligne lisible du journal, puis le compteur est écrit sur le
+     * disque (`commit`, pas `apply`) **avant** la ligne du journal : un arrêt
+     * brutal entre les deux ne fait jamais réémettre un numéro déjà donné,
+     * dont la mesure serait ignorée comme un doublon.
+     */
+    private fun numeroSuivant(c: String): Long {
+        val prefs = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        if (seqDeCollecte != c || prochainSeq < 0) {
+            prochainSeq = maxOf(prefs.getLong("seq_$c", 0L), dernierSeqDuJournal(c)) + 1
+            seqDeCollecte = c
+        }
+        val seq = prochainSeq
+        prochainSeq += 1
+        prefs.edit().putLong("seq_$c", seq).commit()
+        return seq
+    }
+
+    private fun dernierSeqDuJournal(c: String): Long {
+        var dernier = 0L
+        try {
+            val f = File(dossierJournal(this), "$c.jsonl")
+            if (!f.exists()) return 0L
+            f.forEachLine { ligne ->
+                try {
+                    val j = JSONObject(ligne)
+                    if (j.has("seq")) dernier = maxOf(dernier, j.getLong("seq"))
+                } catch (e: Exception) {
+                    // Une ligne coupée par un arrêt brutal : ignorée.
+                }
+            }
+        } catch (e: Exception) {
+            // Journal illisible : le compteur gardé fait foi.
+        }
+        return dernier
+    }
+
     override fun onLocationChanged(l: Location) {
         val c = collecte ?: return
         if (enPause) return
-        val prefs = getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-        // Le numéro continue d'une reprise à l'autre : il repère une mesure
-        // déjà gardée par l'application.
-        val seq = prefs.getLong("seq_$c", 0L) + 1
-        prefs.edit().putLong("seq_$c", seq).apply()
+        val seq = numeroSuivant(c)
         val mesure = mapOf<String, Any?>(
             "collecte" to c,
             "seq" to seq,
@@ -241,6 +357,17 @@ class ServiceTrace : Service(), LocationListener {
         )
         ecrire(c, mesure)
         principal.post { sortie?.success(mesure) }
+    }
+
+    /** Un événement, au journal puis à l'application si elle écoute. */
+    private fun evenement(c: String, nature: String) {
+        val e = mapOf<String, Any?>(
+            "collecte" to c,
+            "evenement" to nature,
+            "horodatage" to System.currentTimeMillis()
+        )
+        ecrire(c, e)
+        principal.post { sortie?.success(e) }
     }
 
     /** Une ligne, écrite et synchronisée sur le disque avant la suivante. */
@@ -260,16 +387,31 @@ class ServiceTrace : Service(), LocationListener {
     }
 
     // Les anciennes versions d'Android appellent ces méthodes sans
-    // implantation par défaut : elles sont écrites, vides.
+    // implantation par défaut : elles sont écrites.
     @Deprecated("API Android")
     override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
 
-    override fun onProviderEnabled(provider: String) {}
+    override fun onProviderEnabled(provider: String) {
+        if (provider != LocationManager.GPS_PROVIDER || gpsActif) return
+        gpsActif = true
+        collecte?.let { evenement(it, "gps_retabli") }
+        rafraichirNotification()
+    }
 
-    override fun onProviderDisabled(provider: String) {}
+    override fun onProviderDisabled(provider: String) {
+        if (provider != LocationManager.GPS_PROVIDER || !gpsActif) return
+        gpsActif = false
+        collecte?.let { evenement(it, "gps_coupe") }
+        rafraichirNotification()
+    }
 
     override fun onDestroy() {
         arreterEcoute()
+        try {
+            unregisterReceiver(recepteurCharge)
+        } catch (e: IllegalArgumentException) {
+            // Jamais enregistré.
+        }
         // Le réglage reste dans les préférences : relancé, le service reprend.
         collecteActive = null
         super.onDestroy()

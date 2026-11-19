@@ -34,11 +34,15 @@ String _trkpt(PointTrace p) {
 }
 
 /// [nomTrace] : le titre du formulaire et le jour, jamais un nom d'agent.
+/// [nomPoint] et [description] viennent des fichiers ARB, dans la langue de
+/// l'agent : le fichier ne porte aucun texte en dur.
 String versGpx({
   required String nomTrace,
   required List<PointTrace> points,
   required List<Troncon> troncons,
   required List<PointPose> pointsPoses,
+  required String Function(int numero) nomPoint,
+  required String Function(int traces, int ecartes) description,
   String createur = 'SIIPI Terrain (FNCT)',
 }) {
   final dernierRang = points.isEmpty ? 0 : points.last.rang;
@@ -47,13 +51,13 @@ String versGpx({
     ..write('<?xml version="1.0" encoding="UTF-8"?>\n')
     ..write('<gpx version="1.1" creator="${_echapper(createur)}" xmlns="http://www.topografix.com/GPX/1/1">\n')
     ..write('  <metadata><name>${_echapper(nomTrace)}</name>')
-    ..write('<desc>${points.length - ecartes} points tracés, $ecartes écartés pour leur précision (gardés dans SIIPI)</desc>')
+    ..write('<desc>${_echapper(description(points.length - ecartes, ecartes))}</desc>')
     ..write('</metadata>\n');
   var numero = 0;
   for (final p in pointsPoses) {
     numero++;
     b.write('  <wpt lat="${_coord(p.latitude)}" lon="${_coord(p.longitude)}">'
-        '<time>${_heureUtc(p.horodatage)}</time><name>Point $numero</name></wpt>\n');
+        '<time>${_heureUtc(p.horodatage)}</time><name>${_echapper(nomPoint(numero))}</name></wpt>\n');
   }
   b.write('  <trk><name>${_echapper(nomTrace)}</name>\n');
   // Sans tronçon (trace d'avant le découpage), un seul segment.

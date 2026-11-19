@@ -21,6 +21,15 @@ import 'base_locale.dart';
 /// médias ; valeur de départ, à fixer avec la DSI).
 const Duration gardeApresAccuse = Duration(days: 7);
 
+/// Le nom du fichier GPX exporté d'une collecte : le jour et l'identifiant
+/// entier de la collecte, jamais un nom d'agent. L'identifiant entier, et non
+/// un préfixe : la purge retrouve l'export de cette collecte-là et d'aucune
+/// autre.
+String nomExportGpx(String jour, String collecteId) => 'trajet-$jour-$collecteId.gpx';
+
+bool estExportGpx(String nomFichier, String collecteId) =>
+    nomFichier.startsWith('trajet-') && nomFichier.endsWith('-$collecteId.gpx');
+
 /// Pourquoi une collecte ne peut pas être faite, modifiée ou complétée. Un
 /// code, pas une phrase : l'écran le dit dans la langue de l'agent (ARB).
 enum MotifInterdiction {
@@ -196,6 +205,11 @@ class Depot {
 
   final Database db;
   final Horloge horloge;
+
+  /// Le dossier où l'agent exporte ses trajets en GPX (lisible par câble
+  /// USB) ; la purge y efface l'export d'une collecte avec elle. Nul :
+  /// aucun export à effacer.
+  String? dossierExports;
 
   String get _maintenant => instantAvecDecalage(horloge.maintenant());
 
@@ -571,9 +585,24 @@ class Depot {
       for (final m in ms) {
         await _effacerFichier(m.chemin);
       }
+      // Le GPX exporté porte les positions de la tournée hors de la base
+      // privée : il ne survit pas à sa collecte (déclaration INPDP en
+      // attente, cadrage F0, point ouvert 3).
+      await _effacerExportsGpx(c.id);
       purgees++;
     }
     return purgees;
+  }
+
+  Future<void> _effacerExportsGpx(String collecteId) async {
+    final d = dossierExports;
+    if (d == null) return;
+    final dossier = Directory(d);
+    if (!await dossier.exists()) return;
+    await for (final f in dossier.list()) {
+      final nom = f.uri.pathSegments.isEmpty ? '' : f.uri.pathSegments.last;
+      if (f is File && estExportGpx(nom, collecteId)) await f.delete();
+    }
   }
 
   Future<void> _effacerFichier(String chemin) async {

@@ -499,6 +499,36 @@ class TextesAr extends Textes {
       'استؤنف المسار بعد توقف التطبيق: لم تُفقد أي نقطة سبق تسجيلها.';
 
   @override
+  String get traceNotifGpsCoupe =>
+      'الموقع مقطوع: لم يعد المسار يُسجَّل. أعد تفعيل تحديد الموقع.';
+
+  @override
+  String get traceGpsCoupe => 'الموقع مقطوع: لا تُسجَّل أي نقطة';
+
+  @override
+  String get traceOrigineDefaut =>
+      'القيمة الافتراضية لـ SIIPI (لا يحدد النموذج قيمة)';
+
+  @override
+  String traceCoupureCurseur(int numero, int rang) {
+    return 'نهاية المقطع $numero: النقطة $rang';
+  }
+
+  @override
+  String get traceCoupureSurCarte =>
+      'القطع الذي تنقله مُعلَّم على الخريطة في الأعلى.';
+
+  @override
+  String gpxPoint(int numero) {
+    return 'نقطة $numero';
+  }
+
+  @override
+  String gpxDescription(int traces, int ecartes) {
+    return '$traces نقطة مرسومة، $ecartes مستبعدة بسبب دقتها (محفوظة في SIIPI)';
+  }
+
+  @override
   String get interditTraceSansTrajet => 'هذه الاستمارة لا تتضمن مسارا.';
 
   @override
@@ -524,6 +554,14 @@ class TextesAr extends Textes {
   String get interditTraceEtat => 'هذا الإجراء لا يتوافق مع حالة المسار.';
 
   @override
+  String get interditTraceGpsDesactive =>
+      'تحديد الموقع معطَّل: فعّله لتسجيل المسار.';
+
+  @override
+  String get interditTracePositionPerimee =>
+      'الموقع قديم جدًا (أكثر من 30 ثانية): انتظر حتى تستعيد الخريطة موقعك لوضع النقطة.';
+
+  @override
   String get coupureAucunTroncon => 'ابدأ المسار قبل القطع.';
 
   @override
@@ -545,6 +583,15 @@ class TextesAr extends Textes {
   @override
   String get anomalieTrajetAbsent =>
       'المسار مطلوب: ابدأه واتركه يسجل نقطة موثوقة واحدة على الأقل.';
+
+  @override
+  String anomalieTronconARenseigner(int numero) {
+    return 'يجب ملؤها للمقطع $numero';
+  }
+
+  @override
+  String get anomalieEnginAbsent =>
+      'لم تعد الآلية مختارة: المسار يخص الجمع وآليته. اخترها من جديد.';
 
   @override
   String get fermer => 'إغلاق';

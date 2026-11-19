@@ -1,8 +1,11 @@
 /// La feuille du trajet (F4) : état, réglage de l'intervalle, batterie
 /// consommée, tronçons et correction des coupures, export GPX.
 ///
-/// Elle s'ouvre par-dessus l'écran de collecte et se referme : la carte et le
-/// panneau des questions restent dessous, tels quels.
+/// Elle s'ouvre par-dessus le panneau des questions, sous la fenêtre de la
+/// carte, qui reste visible : une coupure se déplace au curseur (ou point par
+/// point) et la carte montre où elle tombe (F4.7). Sur une tournée de deux
+/// heures à 5 s, plus d'un millier de points : des boutons « un point » seuls
+/// ne suffiraient pas.
 library;
 
 import 'package:material_ui/material_ui.dart';
@@ -28,6 +31,11 @@ class FeuilleTrajet extends StatefulWidget {
 class _EtatFeuilleTrajet extends State<FeuilleTrajet> {
   /// La valeur du curseur pendant qu'il glisse ; écrite au lâcher.
   double? _glisse;
+
+  /// La coupure en cours de déplacement (indice du tronçon qu'elle finit) et
+  /// sa valeur, tant que le curseur glisse.
+  int? _coupureGlissee;
+  double? _valeurCoupure;
 
   ControleurCollecte get _c => widget.controleur;
 
@@ -114,7 +122,11 @@ class _EtatFeuilleTrajet extends State<FeuilleTrajet> {
               ),
               Text(
                 '${secondes ? t.traceValeurSecondes(valeur.round()) : t.traceValeurMetres(valeur.round())} · '
-                '${r.origine == OrigineReglage.formulaire ? t.traceOrigineFormulaire : t.traceOrigineAgent}',
+                '${switch (r.origine) {
+                  OrigineReglage.formulaire => t.traceOrigineFormulaire,
+                  OrigineReglage.defaut => t.traceOrigineDefaut,
+                  OrigineReglage.agent => t.traceOrigineAgent,
+                }}',
                 style: theme.textTheme.bodySmall,
               ),
               const Divider(height: 24),
@@ -128,6 +140,7 @@ class _EtatFeuilleTrajet extends State<FeuilleTrajet> {
               if (e.troncons.isNotEmpty) ...[
                 const Divider(height: 24),
                 Text(t.traceTroncons, style: theme.textTheme.titleMedium),
+                if (e.troncons.length > 1) Text(t.traceCoupureSurCarte, style: theme.textTheme.bodySmall),
                 for (var i = 0; i < e.troncons.length; i++)
                   _LigneTroncon(
                     key: ValueKey('troncon-${e.troncons[i].id}'),
@@ -137,7 +150,32 @@ class _EtatFeuilleTrajet extends State<FeuilleTrajet> {
                     derniere: i == e.troncons.length - 1,
                     modifiable: _c.modifiable,
                     avecQuestions: avecQuestions,
-                    deplacer: (decalage) => _geste(() => _c.corrigerCoupure(i, e.troncons[i].fin(fin) + decalage)),
+                    // Bornes de la coupure : le tronçon garde au moins un
+                    // point, le suivant aussi (sauf le dernier, ouvert).
+                    finMin: e.troncons[i].rangDebut,
+                    finMax: i == e.troncons.length - 1
+                        ? fin
+                        : (e.troncons[i + 1].ouvert ? fin : e.troncons[i + 1].rangFin! - 1),
+                    finGlissee: _coupureGlissee == i ? _valeurCoupure : null,
+                    glisser: (v) {
+                      setState(() {
+                        _coupureGlissee = i;
+                        _valeurCoupure = v;
+                      });
+                      e.surligner(v.round());
+                    },
+                    lacher: (v) {
+                      setState(() {
+                        _coupureGlissee = null;
+                        _valeurCoupure = null;
+                      });
+                      _geste(() => _c.corrigerCoupure(i, v.round()));
+                    },
+                    deplacer: (decalage) => _geste(() async {
+                      final nouvelle = e.troncons[i].fin(fin) + decalage;
+                      await _c.corrigerCoupure(i, nouvelle);
+                      e.surligner(nouvelle);
+                    }),
                     questions: () => widget.questionsTroncon(e.troncons[i]),
                   ),
               ],
@@ -167,6 +205,11 @@ class _LigneTroncon extends StatelessWidget {
     required this.derniere,
     required this.modifiable,
     required this.avecQuestions,
+    required this.finMin,
+    required this.finMax,
+    required this.finGlissee,
+    required this.glisser,
+    required this.lacher,
     required this.deplacer,
     required this.questions,
   });
@@ -177,6 +220,11 @@ class _LigneTroncon extends StatelessWidget {
   final bool derniere;
   final bool modifiable;
   final bool avecQuestions;
+  final int finMin;
+  final int finMax;
+  final double? finGlissee;
+  final void Function(double) glisser;
+  final void Function(double) lacher;
   final void Function(int decalage) deplacer;
   final VoidCallback questions;
 
@@ -188,9 +236,8 @@ class _LigneTroncon extends StatelessWidget {
       t.traceTronconDetail(fiables, (longueurM(points) / 1000).toStringAsFixed(2)),
       if (avecQuestions) troncon.reponses == null ? t.traceARenseigner : t.traceRenseigne,
     ].join(' · ');
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
+    final fin = troncon.rangFin;
+    final ligne = Row(
         children: [
           Expanded(
             child: Column(
@@ -223,6 +270,34 @@ class _LigneTroncon extends StatelessWidget {
               onPressed: modifiable ? () => deplacer(1) : null,
             ),
           ],
+        ],
+      );
+    // Le curseur de la coupure : du premier point du tronçon au dernier que
+    // le suivant peut lui céder ; la carte montre le point pendant le geste.
+    final curseur = !derniere && fin != null && finMax > finMin;
+    // Bornée seulement quand le curseur existe : le dernier tronçon, vide
+    // juste après une coupure, a un début au-delà du dernier point.
+    final valeur = curseur
+        ? (finGlissee ?? fin.toDouble()).clamp(finMin.toDouble(), finMax.toDouble())
+        : finMin.toDouble();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ligne,
+          if (curseur)
+            Slider(
+              key: ValueKey('coupure-$index-curseur'),
+              value: valeur.toDouble(),
+              min: finMin.toDouble(),
+              max: finMax.toDouble(),
+              divisions: finMax - finMin,
+              label: t.traceCoupureCurseur(troncon.rang, valeur.round()),
+              semanticFormatterCallback: (v) => t.traceCoupureCurseur(troncon.rang, v.round()),
+              onChanged: modifiable ? glisser : null,
+              onChangeEnd: modifiable ? lacher : null,
+            ),
         ],
       ),
     );

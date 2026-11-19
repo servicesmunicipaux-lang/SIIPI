@@ -4,16 +4,21 @@
 /// texte, tiré des fichiers ARB (fr et ar).
 library;
 
+import 'package:flutter/widgets.dart' show Locale;
+
 import '../donnees/depot.dart';
 import '../l10n/genere/textes.dart';
 import '../moteur/moteur_formulaire.dart';
 import '../synchro/session.dart';
 import '../trace/decoupage.dart';
 import '../trace/enregistreur_trace.dart';
+import '../trace/source_trace.dart';
 
 String texteAnomalie(Textes t, Anomalie a) =>
     a.messageFormulaire ??
     switch (a.code) {
+      CodeAnomalie.tronconARenseigner => t.anomalieTronconARenseigner(a.troncon ?? 0),
+      CodeAnomalie.enginAbsent => t.anomalieEnginAbsent,
       CodeAnomalie.requise => t.anomalieRequise,
       CodeAnomalie.entier => t.anomalieEntier,
       CodeAnomalie.nombre => t.anomalieNombre,
@@ -46,6 +51,8 @@ String texteTraceInterdite(Textes t, TraceInterdite e) => switch (e.motif) {
       MotifTraceInterdite.sansEngin => t.interditTraceSansEngin,
       MotifTraceInterdite.autreCollecte => t.interditTraceAutreCollecte,
       MotifTraceInterdite.positionRefusee => t.interditTracePosition,
+      MotifTraceInterdite.gpsDesactive => t.interditTraceGpsDesactive,
+      MotifTraceInterdite.positionPerimee => t.interditTracePositionPerimee,
       MotifTraceInterdite.sansPoints => t.interditTraceSansPoints,
       MotifTraceInterdite.etat => t.interditTraceEtat,
     };
@@ -65,3 +72,18 @@ String? texteRefusTerrain(Textes t, Object e) => switch (e) {
       CollecteInterdite() => texteInterdiction(t, e),
       _ => null,
     };
+
+/// Les textes de la notification permanente de la trace, dans la langue de
+/// [t].
+TextesNotification textesNotification(Textes t) => TextesNotification(
+      titre: t.traceNotifTitre,
+      enCours: t.traceNotifEnCours,
+      enPause: t.traceNotifPause,
+      gpsCoupe: t.traceNotifGpsCoupe,
+    );
+
+/// La langue des textes hors de l'écran (démarrage, notification) : celle
+/// choisie par l'agent, sinon celle du téléphone si c'est l'arabe, sinon le
+/// français — la même règle que l'application (`application.dart`).
+Textes textesHorsEcran(String? langueChoisie, String langueTelephone) =>
+    lookupTextes(Locale(langueChoisie ?? (langueTelephone == 'ar' ? 'ar' : 'fr')));

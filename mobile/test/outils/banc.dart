@@ -26,6 +26,11 @@ import 'faux_serveur.dart';
 Map<String, dynamic> definitionReference() => jsonDecode(
     File('test/donnees/collecte_donnees_primaires.definition.json').readAsStringSync()) as Map<String, dynamic>;
 
+/// Les textes de notification des essais (l'application les tire des
+/// fichiers ARB).
+const textesEssai = TextesNotification(
+    titre: 'TEST titre', enCours: 'TEST en cours', enPause: 'TEST en pause', gpsCoupe: 'TEST GPS coupé');
+
 /// Engins fictifs, de même forme que `siipi_engins`.
 final enginsFictifs = <Map<String, String>>[
   {'name': 'e-1', 'label': 'TEST-001 · benne', 'immatriculation': '111 TU 0001', 'type': 'benne', 'classe_collecte': 'c1', 'capacite_m3': '8'},
@@ -80,7 +85,7 @@ class Banc {
   /// Le service de trace simulé du banc, et sa batterie.
   final SourceTraceSimulee sourceTrace = SourceTraceSimulee();
   final BatterieSimulee batterie = BatterieSimulee(const NiveauBatterie(pourcentage: 80, enCharge: false));
-  late final RegistreTraces traces = RegistreTraces(source: sourceTrace, batterie: batterie);
+  late final RegistreTraces traces = RegistreTraces(source: sourceTrace, batterie: batterie, textes: textesEssai);
 
   Services services({SourcePosition? position, CapturePhoto? photo}) => Services(
         depot: depot,

@@ -186,12 +186,18 @@ List<Troncon> deplacerCoupure(
 
 /// Après le déplacement de la coupure de [a] (qui finit désormais à
 /// [nouveauRangFin]) et [b] : un point posé de l'un ou de l'autre va dans [a]
-/// s'il est au plus à ce rang, dans [b] sinon. Rend les points changés.
+/// s'il est avant ce rang, dans [b] s'il est après. Un point posé juste
+/// après le point [nouveauRangFin] (`rangTrace` égal) est sur la coupure
+/// même : il garde son tronçon. Sans cette égalité, un point posé juste
+/// après « Couper ici » passerait dans le tronçon précédent à la moindre
+/// correction, même un aller-retour qui rétablit la coupure. Rend les
+/// points changés.
 List<PointPose> reattribuer(List<PointPose> points, Troncon a, Troncon b, int nouveauRangFin) {
   final changes = <PointPose>[];
   for (final p in points) {
     if (p.tronconId != a.id && p.tronconId != b.id) continue;
-    final cible = p.rangTrace <= nouveauRangFin ? a.id : b.id;
+    if (p.rangTrace == nouveauRangFin) continue;
+    final cible = p.rangTrace < nouveauRangFin ? a.id : b.id;
     if (cible != p.tronconId) changes.add(p.dans(cible));
   }
   return changes;

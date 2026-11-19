@@ -925,6 +925,48 @@ abstract class Textes {
   /// **'Le trajet a repris après un arrêt de l\'application : aucun point déjà enregistré n\'est perdu.'**
   String get traceRelance;
 
+  /// No description provided for @traceNotifGpsCoupe.
+  ///
+  /// In fr, this message translates to:
+  /// **'Position coupée : le trajet ne s\'enregistre plus. Réactivez la localisation.'**
+  String get traceNotifGpsCoupe;
+
+  /// No description provided for @traceGpsCoupe.
+  ///
+  /// In fr, this message translates to:
+  /// **'Position coupée : aucun point ne s\'enregistre'**
+  String get traceGpsCoupe;
+
+  /// No description provided for @traceOrigineDefaut.
+  ///
+  /// In fr, this message translates to:
+  /// **'Valeur par défaut de SIIPI (le formulaire n\'en donne pas)'**
+  String get traceOrigineDefaut;
+
+  /// No description provided for @traceCoupureCurseur.
+  ///
+  /// In fr, this message translates to:
+  /// **'Fin du tronçon {numero} : point {rang}'**
+  String traceCoupureCurseur(int numero, int rang);
+
+  /// No description provided for @traceCoupureSurCarte.
+  ///
+  /// In fr, this message translates to:
+  /// **'La coupure que vous déplacez est marquée sur la carte, au-dessus.'**
+  String get traceCoupureSurCarte;
+
+  /// No description provided for @gpxPoint.
+  ///
+  /// In fr, this message translates to:
+  /// **'Point {numero}'**
+  String gpxPoint(int numero);
+
+  /// No description provided for @gpxDescription.
+  ///
+  /// In fr, this message translates to:
+  /// **'{traces} points tracés, {ecartes} écartés pour leur précision (gardés dans SIIPI)'**
+  String gpxDescription(int traces, int ecartes);
+
   /// No description provided for @interditTraceSansTrajet.
   ///
   /// In fr, this message translates to:
@@ -967,6 +1009,18 @@ abstract class Textes {
   /// **'Ce geste ne va pas avec l\'état du trajet.'**
   String get interditTraceEtat;
 
+  /// No description provided for @interditTraceGpsDesactive.
+  ///
+  /// In fr, this message translates to:
+  /// **'La localisation est désactivée : activez-la pour enregistrer le trajet.'**
+  String get interditTraceGpsDesactive;
+
+  /// No description provided for @interditTracePositionPerimee.
+  ///
+  /// In fr, this message translates to:
+  /// **'Position trop ancienne (plus de 30 s) : attendez que la carte retrouve votre position pour poser le point.'**
+  String get interditTracePositionPerimee;
+
   /// No description provided for @coupureAucunTroncon.
   ///
   /// In fr, this message translates to:
@@ -1008,6 +1062,18 @@ abstract class Textes {
   /// In fr, this message translates to:
   /// **'Le trajet est requis : lancez-le et laissez-le enregistrer au moins un point fiable.'**
   String get anomalieTrajetAbsent;
+
+  /// No description provided for @anomalieTronconARenseigner.
+  ///
+  /// In fr, this message translates to:
+  /// **'à renseigner pour le tronçon {numero}'**
+  String anomalieTronconARenseigner(int numero);
+
+  /// No description provided for @anomalieEnginAbsent.
+  ///
+  /// In fr, this message translates to:
+  /// **'L\'engin n\'est plus choisi : un trajet appartient à la collecte et à son engin. Choisissez-le de nouveau.'**
+  String get anomalieEnginAbsent;
 
   /// No description provided for @fermer.
   ///

@@ -102,8 +102,22 @@ class EtatCarteTerrain extends State<CarteTerrain> {
     }
   }
 
+  int? _rangSurligne;
+
   void _traceChangee() {
-    if (mounted) setState(() => misesAJourTrace++);
+    if (!mounted) return;
+    setState(() => misesAJourTrace++);
+    // La coupure que l'agent déplace dans la feuille du trajet : la carte va
+    // la montrer, et cesse de suivre la position le temps du geste.
+    final e = widget.trace;
+    final rang = e?.rangSurligne;
+    if (rang == _rangSurligne) return;
+    _rangSurligne = rang;
+    final p = rang == null ? null : e!.pointDuRang(rang);
+    if (p != null && _carteChargee) {
+      if (suivi) setState(() => suivi = false);
+      _controleur.move(LatLng(p.latitude, p.longitude), _controleur.camera.zoom < 15 ? 17.0 : _controleur.camera.zoom);
+    }
   }
 
   Future<void> _demarrer() async {
@@ -239,6 +253,16 @@ class EtatCarteTerrain extends State<CarteTerrain> {
                       child: Icon(Icons.place, color: theme.colorScheme.error, size: 30),
                     ),
                 ]),
+              if (e != null && e.rangSurligne != null && e.pointDuRang(e.rangSurligne!) != null)
+                MarkerLayer(markers: [
+                  Marker(
+                    key: const Key('coupure-surlignee'),
+                    point: LatLng(e.pointDuRang(e.rangSurligne!)!.latitude, e.pointDuRang(e.rangSurligne!)!.longitude),
+                    width: 26,
+                    height: 26,
+                    child: Icon(Icons.content_cut, color: theme.colorScheme.error, size: 26),
+                  ),
+                ]),
               if (p != null)
                 MarkerLayer(markers: [
                   Marker(
@@ -334,6 +358,8 @@ class BandeauTrace extends StatelessWidget {
     final e = trace;
     final dernier = e.dernierPoint;
     final morceaux = <String>[
+      // Une panne du GPS passe avant tout : « en cours » serait faux.
+      if (e.gpsEnPanne && e.etat == EtatTrace.enCours) t.traceGpsCoupe,
       switch (e.etat) {
         EtatTrace.enCours => t.traceEtatEnCours,
         EtatTrace.enPause => t.traceEtatPause,

@@ -182,7 +182,32 @@ void main() {
           ['b:t2'], reason: 'c était posé après la coupure, au rang 10 : il reste dans t2');
       final reculee = deplacerCoupure(l, 0, nouveauRangFin: 12, dernierRang: 15);
       expect(reattribuer(points, reculee[0], reculee[1], 12).map((p) => '${p.instanceId}:${p.tronconId}'),
-          ['c:t1', 'd:t1']);
+          ['c:t1'], reason: 'd, posé juste après le point 12, est sur la coupure : il garde son tronçon');
+    });
+
+    test('un point posé juste après « Couper ici » ne change pas de tronçon sur un aller-retour', () {
+      final l = couper([premier], dernierRang: 10, nouvelId: 't2', instant: 'x');
+      // Posé après la coupure : rang_trace 10, dans t2.
+      var points = [
+        PointPose(instanceId: 'p', rangTrace: 10, horodatage: 'x', latitude: 36.8, longitude: 10.1, tronconId: 't2'),
+      ];
+      List<PointPose> appliquer(List<Troncon> tr, int fin) {
+        final changes = {for (final p in reattribuer(points, tr[0], tr[1], fin)) p.instanceId: p};
+        return [for (final p in points) changes[p.instanceId] ?? p];
+      }
+
+      // La coupure recule d'un point (le point 10 passe dans t2), puis est
+      // rétablie : le point posé ne passe jamais dans t1.
+      final reculee = deplacerCoupure(l, 0, nouveauRangFin: 9, dernierRang: 15);
+      points = appliquer(reculee, 9);
+      expect(points.single.tronconId, 't2');
+      final retablie = deplacerCoupure(reculee, 0, nouveauRangFin: 10, dernierRang: 15);
+      points = appliquer(retablie, 10);
+      expect(points.single.tronconId, 't2', reason: 'sur la coupure rétablie : il garde son tronçon');
+      // Une coupure qui passe vraiment après lui l'emmène dans t1.
+      final avancee = deplacerCoupure(retablie, 0, nouveauRangFin: 12, dernierRang: 15);
+      points = appliquer(avancee, 12);
+      expect(points.single.tronconId, 't1');
     });
 
     test('longueur d\'un tronçon : les points écartés n\'y comptent pas', () {
@@ -234,6 +259,8 @@ void main() {
         nomTrace: 'Collecte <test> & essai',
         points: pts,
         troncons: troncons,
+        nomPoint: (n) => 'TEST point $n',
+        description: (traces, ecartes) => 'TEST $traces tracés, $ecartes écartés',
         pointsPoses: [
           PointPose(
               instanceId: 'i1', rangTrace: 2, horodatage: pts[1].horodatage, latitude: 36.81, longitude: 10.18),
@@ -242,7 +269,8 @@ void main() {
       expect(gpx, startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
       expect(RegExp('<trkseg>').allMatches(gpx).length, 2);
       expect(RegExp('<trkpt ').allMatches(gpx).length, 4, reason: 'le point écarté est hors du tracé');
-      expect(gpx, contains('1 écartés'));
+      expect(gpx, contains('<desc>TEST 4 tracés, 1 écartés</desc>'), reason: "la description vient de l'appelant (ARB)");
+      expect(gpx, contains('<name>TEST point 1</name>'));
       expect(gpx, contains('<time>2026-11-19T07:00:00.000Z</time>'), reason: '8 h à Tunis = 7 h UTC');
       expect(gpx, contains('<wpt lat="36.8100000" lon="10.1800000">'));
       expect(gpx, contains('Collecte &lt;test&gt; &amp; essai'));

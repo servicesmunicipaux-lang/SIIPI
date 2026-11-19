@@ -28,18 +28,25 @@ const String formatCollecte = 'siipi-collecte/1';
 /// de vue, la photo retrouvée au redémarrage sait où aller.
 const String clePhotoEnAttente = 'photo_en_attente';
 
+/// La position de la carte au-delà de laquelle un point n'est pas posé : le
+/// GPS perdu depuis plus longtemps, le point tomberait où l'agent n'est plus.
+/// Valeur de départ, à mesurer sur les téléphones relevés.
+const Duration agePositionMax = Duration(seconds: 30);
+
 /// L'engin de la collecte, vu par la trace : une session sans engin ne trace
 /// pas (cadrage F0 § 1.4, variante B du point ouvert 1).
 enum EtatEngin {
   /// Un engin de la liste servie (`siipi_engins`) est choisi.
   designe,
 
-  /// « Autre » avec sa précision, ou la liste n'est pas pertinente (le
-  /// formulaire de la FNCT fait alors saisir l'engin à la main, branche
-  /// « Collecte depuis le terrain ») : l'engin est proposé, la trace permise.
+  /// « Autre » avec sa précision : l'engin est proposé, la trace permise.
   propose,
 
-  /// La liste des engins est pertinente et rien n'y est choisi.
+  /// Aucun engin choisi : la liste est pertinente et rien n'y est choisi, ou
+  /// elle n'est pas pertinente du tout. Dans la branche « Collecte depuis le
+  /// terrain » du formulaire de la FNCT, seul `Type_d_engin` (un type,
+  /// facultatif) est posé : aucun engin n'y est désigné, la trace ne part
+  /// pas (`ECARTS_CONTRAT.md` § 8, point ouvert 1).
   manquant,
 
   /// Le formulaire n'a aucune question sur la liste des engins.
@@ -119,7 +126,7 @@ class ControleurCollecte extends ChangeNotifier {
     final questions = _questionsEngin.toList();
     if (questions.isEmpty) return EtatEngin.aucuneQuestion;
     final pertinentes = questions.where((n) => moteur.pertinent(n)).toList();
-    if (pertinentes.isEmpty) return EtatEngin.propose;
+    if (pertinentes.isEmpty) return EtatEngin.manquant;
     for (final n in pertinentes) {
       final v = moteur.valeur(n.nom);
       if (v == choixAutre && moteur.precisionAutre(n.nom).trim().isNotEmpty) return EtatEngin.propose;
@@ -161,6 +168,9 @@ class ControleurCollecte extends ChangeNotifier {
     _verifierModifiable();
     final rep = definition.point;
     if (rep == null) throw const TraceInterdite(MotifTraceInterdite.sansPoints);
+    if (moteur.horloge.maintenant().difference(position.horodatage) > agePositionMax) {
+      throw const TraceInterdite(MotifTraceInterdite.positionPerimee);
+    }
     final index = await ajouterInstance(rep);
     final geo = _premierGeopoint(definition.parNom[rep]!);
     if (geo != null) await repondre(geo.nom, position.enReponse(), index: index);
@@ -216,7 +226,14 @@ class ControleurCollecte extends ChangeNotifier {
     final e = trace;
     final groupe = definition.troncon;
     if (e == null || groupe == null) return;
-    if (e.tronconEnSaisie != null && e.tronconEnSaisie != tronconId) await enregistrerTroncon();
+    // Déjà en saisie (la feuille fermée d'un glissement, puis rouverte) : ses
+    // réponses sont dans la racine, pas encore sur le tronçon. Les y reposer
+    // depuis le tronçon les effacerait, photos comprises.
+    if (e.tronconEnSaisie == tronconId) {
+      notifyListeners();
+      return;
+    }
+    if (e.tronconEnSaisie != null) await enregistrerTroncon();
     final t = e.troncons.where((x) => x.id == tronconId).firstOrNull;
     if (t == null) return;
     moteur.poserGroupe(groupe, t.reponses ?? const {});
@@ -236,6 +253,51 @@ class ControleurCollecte extends ChangeNotifier {
     await e.marquerEnSaisie(null);
     notifyListeners();
     await _enregistrer(null);
+  }
+
+  /// Le tronçon dont les questions restent à poser avant de terminer : le
+  /// dernier, qui n'a pas eu de « Couper ici », s'il a des points et aucune
+  /// réponse. Nul sinon, ou si le formulaire n'a pas de groupe `troncon`.
+  Troncon? tronconAPoserAvantFin() {
+    final e = trace;
+    if (e == null || e.etat == null || definition.troncon == null || e.troncons.isEmpty) return null;
+    final dernier = e.troncons.last;
+    if (dernier.reponses != null || e.tronconEnSaisie == dernier.id) return null;
+    if (dernier.ouvert && dernier.rangDebut > e.dernierRang) return null;
+    return dernier;
+  }
+
+  /// Ce que la trace empêche : l'engin effacé après le départ, une réponse
+  /// d'un tronçon qui ne passe pas (requise, contrainte…), contrôlée sur les
+  /// réponses enregistrées de chaque tronçon.
+  List<Anomalie> _anomaliesTrace() {
+    final e = trace;
+    if (e == null || e.etat == null) return const [];
+    final resultat = <Anomalie>[];
+    final engin = enginPourTrace;
+    if (engin == EtatEngin.manquant || engin == EtatEngin.aucuneQuestion) {
+      resultat.add(Anomalie(
+        question: _questionsEngin.firstOrNull?.nom ?? definition.trace?.question ?? '',
+        code: CodeAnomalie.enginAbsent,
+        nature: NatureAnomalie.requise,
+      ));
+    }
+    final groupe = definition.troncon;
+    if (groupe == null) return resultat;
+    for (final t in e.troncons) {
+      // Un dernier tronçon vide (coupé juste avant la fin) ne part pas.
+      if (t.ouvert && t.rangDebut > e.dernierRang && t.reponses == null) continue;
+      for (final a in moteur.anomaliesGroupeAvec(groupe, t.reponses ?? const {})) {
+        resultat.add(Anomalie(
+          question: a.question,
+          code: CodeAnomalie.tronconARenseigner,
+          nature: a.nature,
+          troncon: t.rang,
+          detail: a.code.name,
+        ));
+      }
+    }
+    return resultat;
   }
 
   /// Les médias que la collecte envoie, ceux des tronçons compris.
@@ -483,7 +545,7 @@ class ControleurCollecte extends ChangeNotifier {
     final e = trace;
     if (e != null && e.tronconEnSaisie != null) await enregistrerTroncon();
     moteur.trajetEnregistre = e?.pointsFiables.isNotEmpty ?? false;
-    final anomalies = moteur.valider();
+    final anomalies = [...moteur.valider(), ..._anomaliesTrace()];
     if (anomalies.isNotEmpty) return anomalies;
     // La trace s'arrête avec la collecte : son journal est rattrapé avant
     // que l'envoi soit figé.

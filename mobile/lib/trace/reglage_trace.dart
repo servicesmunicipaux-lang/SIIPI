@@ -22,8 +22,10 @@ const int distanceDefautM = 10;
 /// affiché, jamais effacé (cadrage F0 § 6 : seuil d'alerte de A-6).
 const double seuilPrecisionM = 15;
 
-/// D'où vient le réglage : du formulaire, ou d'un choix de l'agent.
-enum OrigineReglage { formulaire, agent }
+/// D'où vient le réglage : du formulaire, de la valeur par défaut de SIIPI
+/// quand le formulaire n'en donne pas (`intervalle_origine` = `defaut`), ou
+/// d'un choix de l'agent.
+enum OrigineReglage { formulaire, defaut, agent }
 
 class ReglageEnregistrement {
   const ReglageEnregistrement({
@@ -44,12 +46,19 @@ class ReglageEnregistrement {
   /// `interval=n` écrit par Kobo). Une valeur hors bornes y est ramenée.
   factory ReglageEnregistrement.depuisDefinition(ReglageTrace? trace) {
     final distance = trace?.distanceM;
+    final parDefaut = distance == null && (trace == null || trace.intervalleParDefaut);
     return ReglageEnregistrement(
       mode: distance == null ? ModeIntervalle.secondes : ModeIntervalle.metres,
       intervalleS: _borner(trace?.intervalleS ?? intervalleDefautS, intervalleMinS, intervalleMaxS),
       distanceM: _borner(distance?.round() ?? distanceDefautM, distanceMinM, distanceMaxM),
+      origine: parDefaut ? OrigineReglage.defaut : OrigineReglage.formulaire,
     );
   }
+
+  /// L'origine lue dans un réglage gardé (`versJson`) ; une valeur inconnue
+  /// est celle du formulaire.
+  static OrigineReglage lireOrigine(Object? nom) =>
+      OrigineReglage.values.where((o) => o.name == nom).firstOrNull ?? OrigineReglage.formulaire;
 
   /// Le choix de l'agent, ramené dans les bornes.
   ReglageEnregistrement choisi({ModeIntervalle? mode, int? intervalleS, int? distanceM}) =>

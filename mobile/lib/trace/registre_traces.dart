@@ -13,15 +13,29 @@ import 'reglage_trace.dart';
 import 'source_trace.dart';
 
 class RegistreTraces {
-  RegistreTraces({required this.source, required this.batterie});
+  RegistreTraces({required this.source, required this.batterie, required this.textes});
 
   final SourceTrace source;
   final SourceBatterie batterie;
   final Map<String, Future<EnregistreurTrace>> _ouverts = {};
 
-  /// Les textes de la notification, posés par l'écran dans la langue de
-  /// l'agent ; en français tant qu'aucun écran ne les a donnés.
-  TextesNotification? textes;
+  /// Les textes de la notification, dans la langue de l'agent : tirés des
+  /// fichiers ARB au démarrage (`main.dart`), avant toute reprise de trace,
+  /// puis reposés par l'écran quand la langue change.
+  TextesNotification textes;
+
+  /// De nouveaux textes : chaque trace ouverte les prend, et un service qui
+  /// trace repart avec eux.
+  Future<void> poserTextes(TextesNotification nouveaux) async {
+    textes = nouveaux;
+    for (final f in _ouverts.values) {
+      try {
+        await (await f).changerTextes(nouveaux);
+      } on Object {
+        // Un enregistreur qui n'a pas pu s'ouvrir n'a pas de service.
+      }
+    }
+  }
 
   Future<EnregistreurTrace> ouvrir({
     required Depot depot,
@@ -42,8 +56,8 @@ class RegistreTraces {
         questionTrajet: definition.trace?.question,
         textes: textes,
       );
-    }).then((e) {
-      if (textes != null) e.textes = textes!;
+    }).then((e) async {
+      await e.changerTextes(textes);
       return e;
     }, onError: (Object erreur) {
       _ouverts.remove(collecteId);

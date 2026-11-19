@@ -57,8 +57,14 @@ class MainActivity : FlutterActivity() {
                 "autorisationNotifications" -> demanderNotifications(resultat)
                 "demarrerTrace" -> {
                     val collecte = appel.argument<String>("collecte")
+                    // Refusé avant de lancer le service : une trace « en cours »
+                    // qui ne mesure rien ne doit jamais naître.
                     if (collecte == null) {
                         resultat.error("arguments", "collecte manquante", null)
+                    } else if (!positionAutorisee()) {
+                        resultat.error("position_refusee", "Localisation non autorisée", null)
+                    } else if (!localisation().isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                        resultat.error("gps_desactive", "Localisation désactivée", null)
                     } else {
                         val intention = Intent(this, ServiceTrace::class.java).setAction(ServiceTrace.DEMARRER)
                             .putExtra("collecte", collecte)
@@ -67,19 +73,35 @@ class MainActivity : FlutterActivity() {
                             .putExtra("titre", appel.argument<String>("titre"))
                             .putExtra("texte_en_cours", appel.argument<String>("texte_en_cours"))
                             .putExtra("texte_pause", appel.argument<String>("texte_pause"))
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            startForegroundService(intention)
-                        } else {
-                            startService(intention)
+                            .putExtra("texte_gps_coupe", appel.argument<String>("texte_gps_coupe"))
+                        try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                startForegroundService(intention)
+                            } else {
+                                startService(intention)
+                            }
+                            resultat.success(null)
+                        } catch (e: IllegalStateException) {
+                            // Android refuse un service de premier plan lancé
+                            // depuis l'arrière-plan.
+                            resultat.error("service_refuse", e.message, null)
+                        } catch (e: SecurityException) {
+                            resultat.error("service_refuse", e.message, null)
                         }
-                        resultat.success(null)
                     }
                 }
                 "pauseTrace" -> envoyerAuService(ServiceTrace.PAUSE, resultat)
                 "reprendreTrace" -> envoyerAuService(ServiceTrace.REPRENDRE, resultat)
                 "arreterTrace" -> envoyerAuService(ServiceTrace.ARRETER, resultat)
                 "etatTrace" -> resultat.success(
-                    ServiceTrace.collecteActive?.let { mapOf("collecte" to it, "en_pause" to ServiceTrace.enPause) }
+                    ServiceTrace.collecteActive?.let {
+                        mapOf(
+                            "collecte" to it,
+                            "en_pause" to ServiceTrace.enPause,
+                            "ecoute" to ServiceTrace.ecouteActive,
+                            "gps_actif" to ServiceTrace.gpsActif
+                        )
+                    }
                 )
                 "dossierJournalTrace" -> resultat.success(ServiceTrace.dossierJournal(this).absolutePath)
                 "niveauBatterie" -> resultat.success(niveauBatterie())

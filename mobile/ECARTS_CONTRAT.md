@@ -165,9 +165,9 @@ ni de téléphone (DECISIONS_2026-11-12.md § 3, point ouvert 1 non tranché ; v
   "arretee_le": "2026-11-19T10:41:03.500+01:00",
   "pauses": [ { "debut": "…+01:00", "fin": "…+01:00" } ],
   "batterie": { "debut_pct": 92, "fin_pct": 71, "consommee_pct": 21, "en_charge_vue": false },
-  "points": [ { "rang": 0, "horodatage": "…+01:00", "latitude": 36.8, "longitude": 10.18, "altitude": 12.0,
+  "points": [ { "rang": 1, "horodatage": "…+01:00", "latitude": 36.8, "longitude": 10.18, "altitude": 12.0,
                 "precision_m": 4.0, "vitesse_kmh": 18.0, "cap": 270.0, "ecarte": false } ],
-  "troncons": [ { "id": "uuid", "rang": 1, "rang_debut": 0, "rang_fin": 241, "ouvert_le": "…", "ferme_le": "…",
+  "troncons": [ { "id": "uuid", "rang": 1, "rang_debut": 1, "rang_fin": 241, "ouvert_le": "…", "ferme_le": "…",
                   "reponses": { "…": "…" } } ],
   "points_poses": [ { "instance_id": "uuid de l'instance de répétition", "troncon_id": "uuid", "rang_trace": 37,
                       "horodatage": "…", "latitude": 36.8, "longitude": 10.18, "precision_m": 4.0 } ]
@@ -176,12 +176,39 @@ ni de téléphone (DECISIONS_2026-11-12.md § 3, point ouvert 1 non tranché ; v
 
 - **Tous les points partent**, y compris ceux écartés pour leur précision (`ecarte: true`, `motif_ecart`) : ils sont
   marqués, jamais effacés ; c'est au serveur de ne pas les compter dans une longueur.
-- Les **tronçons** couvrent des rangs de points (bornes comprises) ; le dernier, ouvert à l'arrêt, part fermé sur le
-  dernier rang. Leurs `reponses` sont celles du groupe `troncon` (`definition.troncon`), qui ne partent donc **pas** dans
-  la racine des réponses.
+- Les **points** sont numérotés par `rang` à partir de **1**, dans l'ordre de la trace, sans trou.
+- `reglage.origine` vaut `formulaire` (intervalle donné par le formulaire), `defaut` (le formulaire n'en donne pas :
+  les 5 s de SIIPI, `intervalle_origine` = `defaut` de la définition, `DEFINITION_FORMULAIRE.md` § 5) ou `agent`
+  (changé sur le téléphone).
+- Les **tronçons** couvrent des rangs de points (bornes comprises) ; le dernier, ouvert à l'arrêt, part **fermé** :
+  `rang_fin` = le dernier rang, `ferme_le` = `arretee_le`. Un dernier tronçon **sans aucun point** (coupé juste avant
+  l'arrêt) ne part pas, sauf s'il porte un point posé ou des réponses : il part alors fermé, **sans** `rang_fin`. Leurs
+  `reponses` sont celles du groupe `troncon` (`definition.troncon`), qui ne partent donc **pas** dans la racine des
+  réponses ; chaque tronçon est contrôlé sur ses propres réponses avant que la collecte se termine (une question requise
+  manquante est une anomalie `tronconARenseigner`), et les questions du dernier sont posées avant la fin.
+- Une **pause** couvre aussi l'arrêt d'une trace reprise après la réouverture de sa collecte (`debut` = l'ancien
+  `arretee_le`).
 - Les **points posés** renvoient à leur instance dans `repetitions` (`instance_id`) ; leur geopoint y est aussi, comme
-  réponse. Le rattachement au tronçon suit la dernière correction des coupures.
-- `consommee_pct` est absente quand la consommation n'est pas mesurable (niveau illisible, téléphone mis en charge
-  pendant la tournée).
+  réponse. Le rattachement au tronçon suit la dernière correction des coupures : un point posé avant le rang de la
+  nouvelle coupure va dans le tronçon qui la précède, après dans le suivant ; posé sur la coupure même (`rang_trace` égal
+  à la fin du tronçon), il garde son tronçon. Un point n'est posé que sur une position de la carte de moins de 30 s.
+- `consommee_pct` est absente quand la consommation n'est pas mesurable : niveau illisible, téléphone mis en charge
+  pendant la tournée (vu par le service, `ACTION_POWER_CONNECTED`, ou à une lecture), ou niveau final plus haut que le
+  niveau de départ (une charge passée entre deux lectures).
+- **Engin.** Une trace ne part pas sans engin (variante B du point ouvert 1) : un engin de `siipi_engins` choisi, ou
+  « autre » précisé. Le contrôle est refait à « Terminer » (anomalie `enginAbsent`). **Conséquence pour le formulaire de
+  la FNCT :** la branche « Collecte depuis le terrain » ne pose que `Type_d_engin` (un type, facultatif) ; aucun engin n'y
+  est désigné, et le trajet ne s'y enregistre pas. À trancher avec le point ouvert 1 (`DECISIONS_2026-11-12.md` § 3) : soit
+  la branche reçoit une question d'engin, soit le type suffit — l'application ne le décide pas.
+- **Journal du service.** À côté des mesures, le journal porte des lignes d'événement sans numéro ni position
+  (`{"collecte", "evenement": "gps_coupe" | "gps_retabli" | "ecoute_impossible" | "charge", "horodatage"}`) : la panne
+  du GPS se voit dans le bandeau de la carte et dans la notification, même pour une application qui n'écoutait pas. Elles
+  restent sur le téléphone (le journal est effacé à « Terminer ») ; seule `en_charge_vue` en part.
+- **Correction des coupures (F4.7).** La feuille du trajet s'ouvre sous la fenêtre de la carte, qui reste visible : la
+  coupure se déplace au curseur, ou point par point, et la carte montre le point où elle tombe. Elle n'est pas déplacée
+  par un appui sur la trace elle-même : écart à la spécification (« sur la carte »), à revoir à la recette.
+- **Export GPX.** Il est écrit dans le dossier de l'application visible par câble USB (`trajet-<jour>-<collecte>.gpx`) et
+  effacé par la purge avec sa collecte ; tant que la déclaration INPDP (point ouvert 3) n'a pas de réponse, il ne survit
+  pas à l'accusé de réception. Ses libellés (`Point n`, description) suivent la langue de l'agent.
 - **Écart :** les tables serveur de la trace (cadrage § 5.1) et la route qui les reçoit relèvent de F2 ; le format
   ci-dessus est une proposition de l'application, à reprendre dans `API_TERRAIN.md` quand il existera.

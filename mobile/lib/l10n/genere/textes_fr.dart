@@ -509,6 +509,36 @@ class TextesFr extends Textes {
       'Le trajet a repris après un arrêt de l\'application : aucun point déjà enregistré n\'est perdu.';
 
   @override
+  String get traceNotifGpsCoupe =>
+      'Position coupée : le trajet ne s\'enregistre plus. Réactivez la localisation.';
+
+  @override
+  String get traceGpsCoupe => 'Position coupée : aucun point ne s\'enregistre';
+
+  @override
+  String get traceOrigineDefaut =>
+      'Valeur par défaut de SIIPI (le formulaire n\'en donne pas)';
+
+  @override
+  String traceCoupureCurseur(int numero, int rang) {
+    return 'Fin du tronçon $numero : point $rang';
+  }
+
+  @override
+  String get traceCoupureSurCarte =>
+      'La coupure que vous déplacez est marquée sur la carte, au-dessus.';
+
+  @override
+  String gpxPoint(int numero) {
+    return 'Point $numero';
+  }
+
+  @override
+  String gpxDescription(int traces, int ecartes) {
+    return '$traces points tracés, $ecartes écartés pour leur précision (gardés dans SIIPI)';
+  }
+
+  @override
   String get interditTraceSansTrajet => 'Ce formulaire n\'a pas de trajet.';
 
   @override
@@ -535,6 +565,14 @@ class TextesFr extends Textes {
   String get interditTraceEtat => 'Ce geste ne va pas avec l\'état du trajet.';
 
   @override
+  String get interditTraceGpsDesactive =>
+      'La localisation est désactivée : activez-la pour enregistrer le trajet.';
+
+  @override
+  String get interditTracePositionPerimee =>
+      'Position trop ancienne (plus de 30 s) : attendez que la carte retrouve votre position pour poser le point.';
+
+  @override
   String get coupureAucunTroncon => 'Lancez le trajet avant de couper.';
 
   @override
@@ -557,6 +595,15 @@ class TextesFr extends Textes {
   @override
   String get anomalieTrajetAbsent =>
       'Le trajet est requis : lancez-le et laissez-le enregistrer au moins un point fiable.';
+
+  @override
+  String anomalieTronconARenseigner(int numero) {
+    return 'à renseigner pour le tronçon $numero';
+  }
+
+  @override
+  String get anomalieEnginAbsent =>
+      'L\'engin n\'est plus choisi : un trajet appartient à la collecte et à son engin. Choisissez-le de nouveau.';
 
   @override
   String get fermer => 'Fermer';

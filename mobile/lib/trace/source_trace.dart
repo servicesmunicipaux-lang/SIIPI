@@ -18,22 +18,106 @@ import 'package:flutter/services.dart';
 import 'point_trace.dart';
 import 'reglage_trace.dart';
 
-/// Les textes de la notification permanente, dans la langue de l'agent.
+/// Les textes de la notification permanente, dans la langue de l'agent,
+/// tirés des fichiers ARB : aucun texte en dur ne part au service.
 class TextesNotification {
-  const TextesNotification({required this.titre, required this.enCours, required this.enPause});
+  const TextesNotification({
+    required this.titre,
+    required this.enCours,
+    required this.enPause,
+    required this.gpsCoupe,
+  });
   final String titre;
   final String enCours;
   final String enPause;
+
+  /// Dit dans la notification quand le récepteur GPS ne donne plus rien
+  /// (localisation désactivée, ou écoute refusée par Android).
+  final String gpsCoupe;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TextesNotification &&
+      other.titre == titre &&
+      other.enCours == enCours &&
+      other.enPause == enPause &&
+      other.gpsCoupe == gpsCoupe;
+
+  @override
+  int get hashCode => Object.hash(titre, enCours, enPause, gpsCoupe);
 }
 
-/// Ce que fait le service : la collecte qu'il trace, et s'il est en pause.
+/// Ce que fait le service : la collecte qu'il trace, s'il est en pause, et
+/// si le récepteur GPS lui donne quelque chose.
 class EtatService {
-  const EtatService({required this.collecteId, required this.enPause});
+  const EtatService({required this.collecteId, required this.enPause, this.ecoute = true, this.gpsActif = true});
   final String collecteId;
   final bool enPause;
+
+  /// Faux : Android a refusé l'écoute du récepteur (autorisation retirée,
+  /// fournisseur absent) ; le service tourne sans rien mesurer.
+  final bool ecoute;
+
+  /// Faux : la localisation est désactivée sur le téléphone.
+  final bool gpsActif;
+
+  bool get enPanne => !enPause && (!ecoute || !gpsActif);
+}
+
+/// Ce que le service consigne dans son journal à côté des mesures : une
+/// panne du récepteur, son retour, le téléphone mis en charge. Une ligne
+/// d'événement n'a ni `seq` ni position : la lecture des mesures l'ignore.
+enum NatureEvenement {
+  gpsCoupe('gps_coupe'),
+  gpsRetabli('gps_retabli'),
+  ecouteImpossible('ecoute_impossible'),
+  charge('charge');
+
+  const NatureEvenement(this.code);
+  final String code;
+}
+
+class EvenementTrace {
+  const EvenementTrace({required this.collecteId, required this.nature, required this.instant});
+  final String collecteId;
+  final NatureEvenement nature;
+  final DateTime instant;
+
+  /// Nul si la ligne n'est pas un événement lisible (une mesure, une ligne
+  /// coupée).
+  static EvenementTrace? lire(Object? brut) {
+    if (brut is! Map) return null;
+    final c = brut['collecte'];
+    final code = brut['evenement'];
+    final ms = brut['horodatage'];
+    if (c is! String || code is! String || ms is! num) return null;
+    final nature = NatureEvenement.values.where((n) => n.code == code).firstOrNull;
+    if (nature == null) return null;
+    return EvenementTrace(
+        collecteId: c, nature: nature, instant: DateTime.fromMillisecondsSinceEpoch(ms.toInt(), isUtc: true));
+  }
+
+  /// La forme d'une ligne d'événement du journal (`ServiceTrace.kt`).
+  Map<String, Object?> versJson() =>
+      {'collecte': collecteId, 'evenement': nature.code, 'horodatage': instant.millisecondsSinceEpoch};
+}
+
+/// Le service n'a pas pu démarrer la trace : rien n'a été écrit.
+class DemarrageRefuse implements Exception {
+  const DemarrageRefuse({required this.gpsDesactive});
+
+  /// Vrai : la localisation est désactivée ; faux : l'autorisation manque,
+  /// ou Android a refusé le service de premier plan.
+  final bool gpsDesactive;
+
+  @override
+  String toString() => 'DemarrageRefuse(gpsDesactive: $gpsDesactive)';
 }
 
 abstract interface class SourceTrace {
+  /// Lève [DemarrageRefuse] si le service ne peut pas tracer : l'agent le
+  /// sait tout de suite, au lieu d'une notification « trajet en cours » qui
+  /// ne mesure rien.
   Future<void> demarrer(String collecteId, ReglageEnregistrement reglage, TextesNotification textes);
   Future<void> mettreEnPause(String collecteId);
   Future<void> reprendre(String collecteId);
@@ -45,6 +129,10 @@ abstract interface class SourceTrace {
 
   /// Les mesures reçues en direct, tant que l'application écoute.
   Stream<PositionTrace> get positions;
+
+  /// Les événements reçus en direct (panne du GPS, mise en charge) ; ils
+  /// sont aussi au journal, pour une application qui n'écoutait pas.
+  Stream<EvenementTrace> get evenements;
 
   /// Le contenu brut du journal d'une collecte ; vide s'il n'y en a pas.
   Future<String> lireJournal(String collecteId);
@@ -73,6 +161,7 @@ class SourceTraceSimulee implements SourceTrace {
   final Map<String, StringBuffer> journaux = {};
   final Map<String, int> _seq = {};
   final _flux = StreamController<PositionTrace>.broadcast();
+  final _fluxEvenements = StreamController<EvenementTrace>.broadcast();
 
   String? actif;
   bool enPause = false;
@@ -84,8 +173,15 @@ class SourceTraceSimulee implements SourceTrace {
   /// service continue d'écrire son journal.
   bool applicationEcoute = true;
 
+  /// Faux : la localisation est désactivée sur le téléphone simulé.
+  bool gpsActif = true;
+
+  /// Vrai : les démarrages sont refusés (localisation désactivée).
+  bool refuserDemarrage = false;
+
   @override
   Future<void> demarrer(String collecteId, ReglageEnregistrement reglage, TextesNotification textes) async {
+    if (refuserDemarrage) throw const DemarrageRefuse(gpsDesactive: true);
     actif = collecteId;
     enPause = false;
     this.reglage = reglage;
@@ -118,15 +214,51 @@ class SourceTraceSimulee implements SourceTrace {
     enPause = false;
   }
 
+  /// Android a tué le service avant que son compteur soit sur le disque :
+  /// relancé, il reprend la numérotation depuis la dernière ligne lisible de
+  /// son journal, comme `ServiceTrace.kt` — jamais un numéro déjà donné.
+  void perdreCompteur(String collecteId) {
+    var dernier = 0;
+    for (final l in const LineSplitter().convert(journaux[collecteId]?.toString() ?? '')) {
+      Object? brut;
+      try {
+        brut = jsonDecode(l);
+      } on FormatException {
+        continue;
+      }
+      final seq = brut is Map ? brut['seq'] : null;
+      if (seq is num && seq > dernier) dernier = seq.toInt();
+    }
+    _seq[collecteId] = dernier;
+  }
+
+  /// Livre de nouveau, en direct, une mesure déjà livrée (même numéro).
+  void relivrer(PositionTrace p) => _flux.add(p);
+
+  /// Le récepteur s'éteint ou revient, ou le téléphone est mis en charge :
+  /// consigné au journal, et passé à l'application si elle écoute.
+  void signaler(NatureEvenement nature, DateTime instant) {
+    final c = actif;
+    if (c == null) return;
+    if (nature == NatureEvenement.gpsCoupe) gpsActif = false;
+    if (nature == NatureEvenement.gpsRetabli) gpsActif = true;
+    final ev = EvenementTrace(collecteId: c, nature: nature, instant: instant.toUtc());
+    journaux.putIfAbsent(c, StringBuffer.new).writeln(jsonEncode(ev.versJson()));
+    if (applicationEcoute) _fluxEvenements.add(ev);
+  }
+
   @override
   Future<EtatService?> etat() async =>
-      actif == null ? null : EtatService(collecteId: actif!, enPause: enPause);
+      actif == null ? null : EtatService(collecteId: actif!, enPause: enPause, gpsActif: gpsActif);
 
   @override
   Stream<PositionTrace> get positions => _flux.stream;
 
+  @override
+  Stream<EvenementTrace> get evenements => _fluxEvenements.stream;
+
   /// Le récepteur donne une mesure. Rend `null` si le service ne trace pas
-  /// (arrêté ou en pause) : la mesure n'existe alors nulle part.
+  /// (arrêté, en pause, GPS coupé) : la mesure n'existe alors nulle part.
   PositionTrace? emettre({
     required double latitude,
     required double longitude,
@@ -135,9 +267,10 @@ class SourceTraceSimulee implements SourceTrace {
     double? altitude = 10,
     double? vitesseMs,
     double? cap,
+    bool enDirect = true,
   }) {
     final c = actif;
-    if (c == null || enPause) return null;
+    if (c == null || enPause || !gpsActif) return null;
     final seq = (_seq[c] ?? 0) + 1;
     _seq[c] = seq;
     final p = PositionTrace(
@@ -152,7 +285,7 @@ class SourceTraceSimulee implements SourceTrace {
       cap: cap,
     );
     journaux.putIfAbsent(c, StringBuffer.new).writeln(jsonEncode(p.versJson()));
-    if (applicationEcoute) _flux.add(p);
+    if (applicationEcoute && enDirect) _flux.add(p);
     return p;
   }
 
@@ -166,7 +299,10 @@ class SourceTraceSimulee implements SourceTrace {
   @override
   Future<void> effacerJournal(String collecteId) async => journaux.remove(collecteId);
 
-  Future<void> fermer() => _flux.close();
+  Future<void> fermer() async {
+    await _flux.close();
+    await _fluxEvenements.close();
+  }
 }
 
 class BatterieSimulee implements SourceBatterie {
@@ -183,7 +319,12 @@ class BatterieSimulee implements SourceBatterie {
 const MethodChannel _methodes = MethodChannel('tn.org.fnct.siipi_terrain/appareil');
 
 class SourceTraceAndroid implements SourceTrace {
-  static const _evenements = EventChannel('tn.org.fnct.siipi_terrain/trace');
+  static const _canal = EventChannel('tn.org.fnct.siipi_terrain/trace');
+
+  /// Un seul abonnement au canal, partagé par les mesures et les événements :
+  /// un second `receiveBroadcastStream` remplacerait l'écoute du premier
+  /// côté Android (`ServiceTrace.sortie`).
+  late final Stream<dynamic> _flux = _canal.receiveBroadcastStream();
 
   @override
   Future<void> demarrer(String collecteId, ReglageEnregistrement reglage, TextesNotification textes) async {
@@ -194,14 +335,24 @@ class SourceTraceAndroid implements SourceTrace {
     } on PlatformException {
       // La trace ne dépend pas de la notification.
     }
-    await _methodes.invokeMethod<void>('demarrerTrace', {
-      'collecte': collecteId,
-      'cadence_ms': reglage.cadenceMs,
-      'distance_m': reglage.distanceDemandeeM,
-      'titre': textes.titre,
-      'texte_en_cours': textes.enCours,
-      'texte_pause': textes.enPause,
-    });
+    try {
+      await _methodes.invokeMethod<void>('demarrerTrace', {
+        'collecte': collecteId,
+        'cadence_ms': reglage.cadenceMs,
+        'distance_m': reglage.distanceDemandeeM,
+        'titre': textes.titre,
+        'texte_en_cours': textes.enCours,
+        'texte_pause': textes.enPause,
+        'texte_gps_coupe': textes.gpsCoupe,
+      });
+    } on PlatformException catch (e) {
+      // Les codes que rend MainActivity.kt avant de lancer le service.
+      if (e.code == 'gps_desactive') throw const DemarrageRefuse(gpsDesactive: true);
+      if (e.code == 'position_refusee' || e.code == 'service_refuse') {
+        throw const DemarrageRefuse(gpsDesactive: false);
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -222,7 +373,12 @@ class SourceTraceAndroid implements SourceTrace {
       final m = await _methodes.invokeMethod<Map<Object?, Object?>>('etatTrace');
       final c = m?['collecte'];
       if (c is! String) return null;
-      return EtatService(collecteId: c, enPause: m?['en_pause'] == true);
+      return EtatService(
+        collecteId: c,
+        enPause: m?['en_pause'] == true,
+        ecoute: m?['ecoute'] != false,
+        gpsActif: m?['gps_actif'] != false,
+      );
     } on PlatformException {
       return null;
     } on MissingPluginException {
@@ -231,12 +387,12 @@ class SourceTraceAndroid implements SourceTrace {
   }
 
   @override
-  Stream<PositionTrace> get positions => _evenements
-      .receiveBroadcastStream()
-      .map(PositionTrace.lire)
-      .where((p) => p != null)
-      .cast<PositionTrace>()
-      .handleError((Object _) {});
+  Stream<PositionTrace> get positions =>
+      _flux.map(PositionTrace.lire).where((p) => p != null).cast<PositionTrace>().handleError((Object _) {});
+
+  @override
+  Stream<EvenementTrace> get evenements =>
+      _flux.map(EvenementTrace.lire).where((e) => e != null).cast<EvenementTrace>().handleError((Object _) {});
 
   Future<File?> _journal(String collecteId) async {
     final dossier = await _methodes.invokeMethod<String>('dossierJournalTrace');

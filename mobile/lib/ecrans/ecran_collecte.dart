@@ -12,6 +12,7 @@
 /// l'écran, sans toucher à la fenêtre de la carte.
 library;
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -30,7 +31,6 @@ import '../l10n/genere/textes.dart';
 import '../trace/decoupage.dart';
 import '../trace/enregistreur_trace.dart';
 import '../trace/gpx.dart';
-import '../trace/source_trace.dart';
 import '../widgets/carte_terrain.dart';
 import '../widgets/etat_collecte.dart';
 import '../widgets/feuille_trajet.dart';
@@ -136,11 +136,10 @@ class EtatEcranCollecte extends State<EcranCollecte> {
     }
   }
 
+  /// La langue de l'écran est celle de l'agent : la notification la suit,
+  /// et un service qui trace repart avec ses textes.
   void _poserTextesNotification() {
-    final t = Textes.of(context);
-    final textes = TextesNotification(titre: t.traceNotifTitre, enCours: t.traceNotifEnCours, enPause: t.traceNotifPause);
-    widget.services.traces.textes = textes;
-    _c.trace?.textes = textes;
+    unawaited(widget.services.traces.poserTextes(textesNotification(Textes.of(context))));
   }
 
   @override
@@ -184,6 +183,8 @@ class EtatEcranCollecte extends State<EcranCollecte> {
   Future<void> poserPoint() => _geste(() async {
         final t = Textes.of(context);
         final messager = ScaffoldMessenger.of(context);
+        // Une position trop ancienne (GPS perdu) est refusée par le
+        // contrôleur : le point n'est jamais posé où l'agent n'est plus.
         final position = _cleCarte.currentState?.position;
         if (position == null) {
           messager.showSnackBar(SnackBar(content: Text(t.positionPasEncore)));
@@ -200,14 +201,30 @@ class EtatEcranCollecte extends State<EcranCollecte> {
         WidgetsBinding.instance.addPostFrameCallback((_) => _allerALaReprise());
       });
 
+  /// La hauteur laissée à une feuille pour que la fenêtre de la carte reste
+  /// visible au-dessus d'elle ; sur un écran trop court, la feuille prend
+  /// la place qu'il lui faut.
+  double _hauteurSousLaCarte(BuildContext ctx) {
+    final ecran = MediaQuery.of(ctx).size.height;
+    final boite = _cleCarte.currentContext?.findRenderObject();
+    if (boite is! RenderBox || !boite.hasSize) return ecran * 0.85;
+    final bas = boite.localToGlobal(Offset(0, boite.size.height)).dy;
+    final reste = ecran - bas;
+    return reste < ecran * 0.4 ? ecran * 0.85 : reste;
+  }
+
   Future<void> _ouvrirTrajet() async {
-    if (_c.trace == null) return;
+    final e = _c.trace;
+    if (e == null) return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      // La carte reste visible et vivante au-dessus : elle montre la coupure
+      // que l'agent déplace.
+      barrierColor: Colors.transparent,
       builder: (ctx) => ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+        constraints: BoxConstraints(maxHeight: _hauteurSousLaCarte(ctx)),
         child: FeuilleTrajet(
           controleur: _c,
           exporterGpx: _exporterGpx,
@@ -218,6 +235,8 @@ class EtatEcranCollecte extends State<EcranCollecte> {
         ),
       ),
     );
+    // La feuille fermée, la carte ne met plus rien en avant.
+    e.surligner(null);
   }
 
   /// Écrit la trace en GPX dans le dossier des exports du téléphone.
@@ -234,10 +253,13 @@ class EtatEcranCollecte extends State<EcranCollecte> {
       points: e.points,
       troncons: e.troncons,
       pointsPoses: e.pointsPoses,
+      nomPoint: t.gpxPoint,
+      description: t.gpxDescription,
     );
     final dossier = Directory(widget.services.dossierExports);
     await dossier.create(recursive: true);
-    final chemin = p.join(dossier.path, 'trajet-$jour-${_c.collecteId.substring(0, 8)}.gpx');
+    // Effacé par la purge avec sa collecte (`Depot.purger`).
+    final chemin = p.join(dossier.path, nomExportGpx(jour, _c.collecteId));
     await File(chemin).writeAsString(gpx, flush: true);
     messager.showSnackBar(SnackBar(content: Text(t.traceGpxExporte(chemin))));
   }
@@ -278,6 +300,15 @@ class EtatEcranCollecte extends State<EcranCollecte> {
         ),
       );
       if (ok != true || !mounted) return;
+    }
+    // Le dernier tronçon n'a pas eu de « Couper ici » : ses questions sont
+    // posées avant que l'envoi soit figé (F4.7).
+    final dernier = _c.tronconAPoserAvantFin();
+    if (dernier != null) {
+      await _c.ouvrirSaisieTroncon(dernier.id);
+      if (!mounted) return;
+      await _feuilleTroncon(dernier);
+      if (!mounted) return;
     }
     final anomalies = await _c.terminer();
     if (!mounted) return;

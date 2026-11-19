@@ -274,6 +274,17 @@ extension DepotTrace on Depot {
         whereArgs: [collecteId],
       );
 
+  /// Une pause déjà close : l'arrêt d'une trace qui reprend (collecte
+  /// rouverte). Sans elle, l'arrêt partirait comme du trajet continu.
+  Future<void> ajouterPause(String collecteId, {required String debut, required String fin}) =>
+      db.insert('pauses_trace', {'collecte_id': collecteId, 'debut': debut, 'fin': fin},
+          conflictAlgorithm: ConflictAlgorithm.ignore);
+
+  /// Le service a vu le téléphone mis en charge : la consommation de la
+  /// tournée n'est plus mesurable. Ne s'efface jamais.
+  Future<void> noterChargeVue(String collecteId) =>
+      db.update('traces', {'en_charge_vue': 1}, where: 'collecte_id = ?', whereArgs: [collecteId]);
+
   Future<List<Pause>> pauses(String collecteId) async =>
       (await db.query('pauses_trace', where: 'collecte_id = ?', whereArgs: [collecteId], orderBy: 'debut'))
           .map((l) => Pause(debut: l['debut'] as String, fin: l['fin'] as String?))

@@ -252,10 +252,20 @@ class FichierExterne {
 }
 
 class ReglageTrace {
-  const ReglageTrace({required this.question, required this.intervalleS, this.distanceM});
+  const ReglageTrace({
+    required this.question,
+    required this.intervalleS,
+    this.distanceM,
+    this.intervalleParDefaut = false,
+  });
   final String question;
   final int intervalleS;
   final num? distanceM;
+
+  /// Vrai quand l'intervalle est la valeur par défaut de SIIPI (5 s), le
+  /// formulaire n'en donnant aucun (`intervalle_origine` = `defaut`,
+  /// `DEFINITION_FORMULAIRE.md` § 5) ; il part alors avec cette origine.
+  final bool intervalleParDefaut;
 }
 
 class DefinitionFormulaire {
@@ -345,6 +355,8 @@ class DefinitionFormulaire {
               question: trace['question'] as String,
               intervalleS: (trace['intervalle_s'] as num?)?.toInt() ?? 5,
               distanceM: trace['distance_m'] as num?,
+              // Un intervalle absent est celui de SIIPI, même sans le champ.
+              intervalleParDefaut: trace['intervalle_origine'] == 'defaut' || trace['intervalle_s'] == null,
             ),
       troncon: j['troncon'] as String?,
       point: j['point'] as String?,

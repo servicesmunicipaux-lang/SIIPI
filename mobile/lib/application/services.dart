@@ -35,7 +35,10 @@ class Services {
     String? dossierExports,
     Horloge? horloge,
   })  : horloge = horloge ?? const HorlogeSysteme(),
-        dossierExports = dossierExports ?? p.join(p.dirname(dossierMedias), 'exports');
+        dossierExports = dossierExports ?? p.join(p.dirname(dossierMedias), 'exports') {
+    // La purge efface l'export GPX d'une collecte avec elle.
+    depot.dossierExports = this.dossierExports;
+  }
 
   final Depot depot;
   final ClientTerrain client;

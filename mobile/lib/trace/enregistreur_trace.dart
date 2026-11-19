@@ -39,8 +39,17 @@ enum MotifTraceInterdite {
   /// Le service trace déjà une autre collecte.
   autreCollecte,
 
-  /// La position est refusée ou désactivée.
+  /// La position est refusée (autorisation), ou Android a refusé le
+  /// service de trace.
   positionRefusee,
+
+  /// La localisation est désactivée sur le téléphone : le service ne
+  /// mesurerait rien.
+  gpsDesactive,
+
+  /// La position de la carte est trop ancienne : un point posé là serait
+  /// posé où l'agent n'est plus.
+  positionPerimee,
 
   /// Le formulaire n'a pas de répétition de points (`definition.point`).
   sansPoints,
@@ -65,6 +74,7 @@ class EnregistreurTrace extends ChangeNotifier {
     required this.nouvelId,
     required this.questionTrajet,
     required ReglageEnregistrement reglageFormulaire,
+    required this.textes,
   }) : reglage = reglageFormulaire;
 
   final Depot depot;
@@ -88,14 +98,21 @@ class EnregistreurTrace extends ChangeNotifier {
   /// (Android l'avait arrêté) : dit à l'agent, et éprouvé par les tests.
   int relances = 0;
 
-  TextesNotification textes = const TextesNotification(
-    titre: 'SIIPI Terrain',
-    enCours: 'Trajet en cours',
-    enPause: 'Trajet en pause',
-  );
+  /// Les textes de la notification, dans la langue de l'agent (ARB).
+  TextesNotification textes;
+
+  /// Le service tourne sans rien mesurer : localisation désactivée, ou
+  /// écoute du récepteur refusée par Android. Dit à l'agent (bandeau de la
+  /// carte) et dans la notification ; jamais une trace « en cours » muette.
+  bool gpsEnPanne = false;
+
+  /// Le rang de la trace mis en avant sur la carte (la coupure que l'agent
+  /// déplace dans la feuille du trajet) ; nul sinon.
+  int? rangSurligne;
 
   int _dernierSeq = 0;
   StreamSubscription<PositionTrace>? _abonnement;
+  StreamSubscription<EvenementTrace>? _abonnementEvenements;
   Future<void> _file = Future<void>.value();
   bool _ferme = false;
 
@@ -117,8 +134,8 @@ class EnregistreurTrace extends ChangeNotifier {
     required String collecteId,
     required String Function() nouvelId,
     required ReglageEnregistrement reglageFormulaire,
+    required TextesNotification textes,
     String? questionTrajet,
-    TextesNotification? textes,
   }) async {
     final e = EnregistreurTrace._(
       depot: depot,
@@ -128,8 +145,8 @@ class EnregistreurTrace extends ChangeNotifier {
       nouvelId: nouvelId,
       questionTrajet: questionTrajet,
       reglageFormulaire: reglageFormulaire,
+      textes: textes,
     );
-    if (textes != null) e.textes = textes;
     await e._charger();
     if (e.actif) await e._raccrocher();
     return e;
@@ -155,7 +172,7 @@ class EnregistreurTrace extends ChangeNotifier {
       mode: mode,
       intervalleS: (j['intervalle_s'] as num?)?.toInt() ?? defaut.intervalleS,
       distanceM: (j['distance_m'] as num?)?.toInt() ?? defaut.distanceM,
-      origine: j['origine'] == OrigineReglage.agent.name ? OrigineReglage.agent : OrigineReglage.formulaire,
+      origine: ReglageEnregistrement.lireOrigine(j['origine']),
     );
   }
 
@@ -172,6 +189,31 @@ class EnregistreurTrace extends ChangeNotifier {
     _abonnement ??= source.positions
         .where((p) => p.collecteId == collecteId)
         .listen((p) => _enchainer(() => _recevoir(p)));
+    _abonnementEvenements ??= source.evenements
+        .where((ev) => ev.collecteId == collecteId)
+        .listen((ev) => _enchainer(() => _appliquer([ev])));
+  }
+
+  /// Une panne du récepteur, son retour, une mise en charge : l'état du GPS
+  /// suit le dernier événement ; une charge vue rend la consommation de
+  /// batterie non mesurable, pour toujours.
+  Future<void> _appliquer(List<EvenementTrace> evenements) async {
+    if (_ferme || evenements.isEmpty) return;
+    final avant = gpsEnPanne;
+    var charge = false;
+    for (final ev in evenements) {
+      switch (ev.nature) {
+        case NatureEvenement.gpsCoupe:
+        case NatureEvenement.ecouteImpossible:
+          gpsEnPanne = true;
+        case NatureEvenement.gpsRetabli:
+          gpsEnPanne = false;
+        case NatureEvenement.charge:
+          charge = true;
+      }
+    }
+    if (charge) await depot.noterChargeVue(collecteId);
+    if (avant != gpsEnPanne) notifyListeners();
   }
 
   Future<void> _raccrocher() async {
@@ -184,10 +226,17 @@ class EnregistreurTrace extends ChangeNotifier {
     }
     if (etat == EtatTrace.enCours && service == null) {
       relances++;
-      await source.demarrer(collecteId, reglage, textes);
+      try {
+        await source.demarrer(collecteId, reglage, textes);
+      } on DemarrageRefuse {
+        // La trace reste « en cours » en base, le journal est gardé, et
+        // l'agent voit que rien ne se mesure.
+        gpsEnPanne = true;
+      }
     } else if (etat == EtatTrace.enPause && service != null && !service.enPause) {
       await source.mettreEnPause(collecteId);
     }
+    if (service != null && service.collecteId == collecteId && service.enPanne) gpsEnPanne = true;
     await rattraper();
   }
 
@@ -229,6 +278,18 @@ class EnregistreurTrace extends ChangeNotifier {
     for (final p in lireJournal(brut, collecteId: collecteId, apresSeq: _dernierSeq)) {
       await _examiner(p);
     }
+    await _appliquer(lireEvenementsJournal(brut, collecteId: collecteId));
+  }
+
+  /// Le démarrage du service, dont le refus devient un refus de la trace
+  /// dit à l'agent.
+  Future<void> _demarrerService(ReglageEnregistrement r) async {
+    try {
+      await source.demarrer(collecteId, r, textes);
+    } on DemarrageRefuse catch (e) {
+      throw TraceInterdite(e.gpsDesactive ? MotifTraceInterdite.gpsDesactive : MotifTraceInterdite.positionRefusee);
+    }
+    gpsEnPanne = false;
   }
 
   // -------------------------------------------------------------------------
@@ -242,21 +303,30 @@ class EnregistreurTrace extends ChangeNotifier {
         if (service != null && service.collecteId != collecteId) {
           throw const TraceInterdite(MotifTraceInterdite.autreCollecte);
         }
-        if (choisi != null) reglage = choisi;
+        final r = choisi ?? reglage;
         final b = await batterie.lire();
         final premier = premierTroncon(
             id: nouvelId(), prochainRang: dernierRang + 1, instant: instantAvecDecalage(depot.horloge.maintenant()));
-        await depot.creerTrace(
-          collecteId: collecteId,
-          reglage: reglage.versJson(),
-          premier: premier,
-          batterieDebut: b?.pourcentage,
-          enCharge: b?.enCharge ?? false,
-        );
+        // Le service d'abord : refusé, il ne laisse aucune trace « en cours »
+        // en base. Les mesures arrivées avant l'écoute sont au journal, et le
+        // numéro sauté les fait rattraper.
+        await _demarrerService(r);
+        try {
+          await depot.creerTrace(
+            collecteId: collecteId,
+            reglage: r.versJson(),
+            premier: premier,
+            batterieDebut: b?.pourcentage,
+            enCharge: b?.enCharge ?? false,
+          );
+        } on Object {
+          await source.arreter(collecteId);
+          rethrow;
+        }
+        reglage = r;
         troncons = [premier];
         etat = EtatTrace.enCours;
         _ecouter();
-        await source.demarrer(collecteId, reglage, textes);
         notifyListeners();
       });
 
@@ -281,15 +351,25 @@ class EnregistreurTrace extends ChangeNotifier {
         if (service != null && service.collecteId != collecteId) {
           throw const TraceInterdite(MotifTraceInterdite.autreCollecte);
         }
-        if (etat == EtatTrace.enPause) await depot.fermerPause(collecteId);
-        await depot.changerEtatTrace(collecteId, EtatTrace.enCours);
-        etat = EtatTrace.enCours;
-        _ecouter();
         if (service == null) {
-          await source.demarrer(collecteId, reglage, textes);
+          await _demarrerService(reglage);
         } else {
           await source.reprendre(collecteId);
         }
+        if (etat == EtatTrace.enPause) {
+          await depot.fermerPause(collecteId);
+        } else {
+          // L'arrêt (collecte terminée puis rouverte) est une pause : sans
+          // elle, il partirait comme du trajet continu, durée et vitesse
+          // fausses, et la carte tracerait un trait droit par-dessus.
+          final arretee = (await depot.trace(collecteId))?.arreteeLe;
+          if (arretee != null) {
+            await depot.ajouterPause(collecteId, debut: arretee, fin: instantAvecDecalage(depot.horloge.maintenant()));
+          }
+        }
+        await depot.changerEtatTrace(collecteId, EtatTrace.enCours);
+        etat = EtatTrace.enCours;
+        _ecouter();
         notifyListeners();
       });
 
@@ -317,7 +397,7 @@ class EnregistreurTrace extends ChangeNotifier {
         reglage = nouveau;
         if (etat != null) {
           await depot.changerReglageTrace(collecteId, nouveau.versJson());
-          if (etat == EtatTrace.enCours) await source.demarrer(collecteId, nouveau, textes);
+          if (etat == EtatTrace.enCours) await _demarrerService(nouveau);
         }
         notifyListeners();
       });
@@ -356,6 +436,39 @@ class EnregistreurTrace extends ChangeNotifier {
         troncons = [for (final t in troncons) t.id == tronconId ? t.copier(reponses: reponses) : t];
         await depot.ecrireDecoupage(collecteId, troncons);
         notifyListeners();
+      });
+
+  /// Met un rang de la trace en avant sur la carte, ou plus aucun.
+  void surligner(int? rang) {
+    if (rang == rangSurligne) return;
+    rangSurligne = rang;
+    notifyListeners();
+  }
+
+  /// Le point de trace d'un rang, ou nul.
+  PointTrace? pointDuRang(int rang) {
+    // Les rangs se suivent depuis 1 : l'indice est le rang moins un ; on le
+    // vérifie avant de chercher.
+    final i = rang - 1;
+    if (i >= 0 && i < points.length && points[i].rang == rang) return points[i];
+    return points.where((p) => p.rang == rang).firstOrNull;
+  }
+
+  /// Les textes de la notification changent (langue de l'agent) : un
+  /// service qui trace repart avec eux, pour ne pas garder une notification
+  /// dans l'autre langue.
+  Future<void> changerTextes(TextesNotification nouveaux) => _enchainer(() async {
+        if (nouveaux == textes) return;
+        textes = nouveaux;
+        if (etat != EtatTrace.enCours) return;
+        final service = await source.etat();
+        if (service == null || service.collecteId != collecteId || service.enPause) return;
+        try {
+          await source.demarrer(collecteId, reglage, textes);
+        } on DemarrageRefuse {
+          gpsEnPanne = true;
+          notifyListeners();
+        }
       });
 
   Future<void> marquerEnSaisie(String? tronconId) async {
@@ -408,9 +521,7 @@ class EnregistreurTrace extends ChangeNotifier {
     final ligne = await depot.trace(collecteId);
     if (ligne == null) return null;
     final pauses = await depot.pauses(collecteId);
-    final consommee = ligne.batterieDebut != null && ligne.batterieFin != null && !ligne.enChargeVue
-        ? ligne.batterieDebut! - ligne.batterieFin!
-        : null;
+    final consommee = _consommation(ligne.batterieDebut, ligne.batterieFin, ligne.enChargeVue);
     return {
       if (questionTrajet != null) 'question': questionTrajet,
       'reglage': reglage.versJson(),
@@ -426,7 +537,17 @@ class EnregistreurTrace extends ChangeNotifier {
       'points': [for (final p in points) p.versEnvoi()],
       'troncons': [
         for (final t in troncons)
-          (t.ouvert && dernierRang >= t.rangDebut ? t.copier(rangFin: dernierRang) : t).versEnvoi(),
+          if (!t.ouvert)
+            t.versEnvoi()
+          // Le dernier tronçon part fermé sur le dernier rang, à l'heure de
+          // l'arrêt (ECARTS_CONTRAT.md § 8).
+          else if (dernierRang >= t.rangDebut)
+            t.copier(rangFin: dernierRang, fermeLe: ligne.arreteeLe).versEnvoi()
+          // Coupé juste avant l'arrêt, il n'a aucun point : ce n'est pas un
+          // tronçon, sauf s'il porte un point posé ou des réponses (gardé
+          // alors, fermé, sans `rang_fin`).
+          else if (t.reponses != null || pointsPoses.any((p) => p.tronconId == t.id))
+            t.copier(fermeLe: ligne.arreteeLe).versEnvoi(),
       ],
       'points_poses': [for (final p in pointsPoses) p.versEnvoi()],
     };
@@ -436,15 +557,25 @@ class EnregistreurTrace extends ChangeNotifier {
   /// nulle si elle n'est pas mesurable (niveau illisible, téléphone en charge).
   Future<int?> batterieConsommee() async {
     final l = await depot.trace(collecteId);
-    if (l == null || l.batterieDebut == null || l.enChargeVue) return null;
-    final fin = l.batterieFin ?? (await batterie.lire())?.pourcentage;
-    return fin == null ? null : l.batterieDebut! - fin;
+    if (l == null) return null;
+    final b = l.batterieFin == null ? await batterie.lire() : null;
+    return _consommation(l.batterieDebut, l.batterieFin ?? b?.pourcentage, l.enChargeVue || (b?.enCharge ?? false));
+  }
+
+  /// Nulle quand elle n'est pas mesurable : niveau illisible, charge vue, ou
+  /// niveau qui a monté (une charge passée entre deux lectures, que rien
+  /// n'a vue) — jamais une consommation négative ou sous-estimée présentée
+  /// comme mesurée.
+  static int? _consommation(int? debut, int? fin, bool chargeVue) {
+    if (debut == null || fin == null || chargeVue || fin > debut) return null;
+    return debut - fin;
   }
 
   @override
   void dispose() {
     _ferme = true;
     _abonnement?.cancel();
+    _abonnementEvenements?.cancel();
     super.dispose();
   }
 }

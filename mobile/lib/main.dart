@@ -21,6 +21,7 @@ import 'synchro/session.dart';
 import 'synchro/synchro_descendante.dart';
 import 'trace/registre_traces.dart';
 import 'trace/source_trace.dart';
+import 'widgets/messages.dart';
 
 /// L'adresse de l'API proposée à la première connexion, fixée à la
 /// construction (`--dart-define=SIIPI_API=https://…/api`) ; l'agent peut la
@@ -51,7 +52,13 @@ Future<void> main() async {
   } on Object {
     externe = null;
   }
-  final traces = RegistreTraces(source: SourceTraceAndroid(), batterie: BatterieAndroid());
+  // La langue de l'agent avant toute reprise de trace : la notification
+  // permanente part dans sa langue (fichiers ARB), jamais avec un texte en
+  // dur que l'écran ne viendrait corriger qu'à la réouverture de la collecte.
+  final langue = await depot.parametre('langue');
+  final textes = textesHorsEcran(langue, WidgetsBinding.instance.platformDispatcher.locale.languageCode);
+  final traces = RegistreTraces(
+      source: SourceTraceAndroid(), batterie: BatterieAndroid(), textes: textesNotification(textes));
   final services = Services(
     depot: depot,
     client: client,
@@ -71,7 +78,7 @@ Future<void> main() async {
     ),
     dossierExports: externe == null ? null : p.join(externe.path, 'exports'),
   );
-  services.langue.value = await depot.parametre('langue');
+  services.langue.value = langue;
   // Une photo prise pendant qu'Android tuait l'application rejoint sa
   // question (image_picker, retrieveLostData).
   await ControleurCollecte.recupererPhotoPerdue(
