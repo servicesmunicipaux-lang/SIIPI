@@ -74,3 +74,146 @@ F4.6 écrit : « Le fond OpenStreetMap de la commune est téléchargé à l'avan
 4. L'application affiche les notices des licences qu'elle embarque.
 5. `ANA` § 4 reste la source pour les applications étudiées ; ce registre le reprend et ne le contredit pas. `ANA:123` et `ANA:130` renvoient à des décisions 1 et 2 « ouvertes » : à dater, la forme native étant dite prise (`SPEC_F:15`).
 6. Ce que SIIPI retient d'un code lu au niveau 2 s'écrit en français, dans la spécification, puis se réécrit sans le code source sous les yeux. Cette règle n'est ni dans `FDR:997-1005` ni dans `ANA`.
+
+## 7. Dépendances de l'application mobile (F3, 19/11/2026)
+
+Licences lues sur pub.dev le 19/11/2026 (page du paquet et étiquette `license:` de `https://pub.dev/api/packages/<nom>/score`), **avant** l'ajout au
+`mobile/pubspec.yaml`. Aucune n'est copyleft. Le cadre lui-même (Flutter 3.50.0, Dart 3.14.0, et `material_ui`, la bibliothèque Material que
+Flutter 3.50 sert en paquet, éditeur flutter.dev) suit la ligne Flutter du § 4 (BSD à 3 clauses). L'application affiche ces notices dans
+*Paramètres → Licences* (règle 4 du § 6, par `showLicensePage`, qui reprend les fichiers LICENSE de chaque paquet).
+
+### 7.1 Dépendances directes
+
+| Paquet | Version | Licence lue | Usage | Adresse |
+|---|---|---|---|---|
+| `material_ui` | ^1.1.0 | BSD-3-Clause | Composants Material (Flutter 3.50) | pub.dev/packages/material_ui |
+| `cupertino_ui` | ^1.1.0 | BSD-3-Clause | Traductions Cupertino exigées par les champs de texte (Flutter 3.50) ; déjà transitive par `material_ui` | pub.dev/packages/cupertino_ui |
+| `flutter_localizations` | SDK | BSD-3-Clause (Flutter) | Français, arabe, droite à gauche | — |
+| `intl` | 0.20.x | BSD-3-Clause | Fichiers ARB, dates | pub.dev/packages/intl |
+| `sqflite` | 2.4.x | BSD-2-Clause | Base locale SQLite | pub.dev/packages/sqflite |
+| `path` | 1.9.x | BSD-3-Clause | Chemins des fichiers | pub.dev/packages/path |
+| `path_provider` | 2.1.x | BSD-3-Clause | Dossier privé de l'application (photos) | pub.dev/packages/path_provider |
+| `http` | 1.6.x | BSD-3-Clause | Appels à l'API de SIIPI | pub.dev/packages/http |
+| `uuid` | 4.6.x | MIT | Identifiants tirés sur le téléphone | pub.dev/packages/uuid |
+| `crypto` | 3.0.x | BSD-3-Clause | Empreinte SHA-256 des médias (contrôle du transport) | pub.dev/packages/crypto |
+| `flutter_secure_storage` | 11.2.x | BSD-3-Clause | Jeton gardé dans le Keystore Android, hors de la base | pub.dev/packages/flutter_secure_storage |
+| `flutter_map` | 8.3.x | BSD-3-Clause | Carte épinglée de l'écran de collecte | pub.dev/packages/flutter_map |
+| `latlong2` | 0.10.x | Apache-2.0 | Coordonnées de `flutter_map` | pub.dev/packages/latlong2 |
+| `image_picker` | 1.2.x | Apache-2.0 et BSD-3-Clause | Photo d'une question `image` | pub.dev/packages/image_picker |
+| `sqflite_common_ffi` (tests seulement) | 2.4.x | BSD-2-Clause | Base locale éprouvée sur le poste, sans téléphone | pub.dev/packages/sqflite_common_ffi |
+| `flutter_lints` (tests seulement) | 6.0.x | BSD-3-Clause | Règles d'analyse | pub.dev/packages/flutter_lints |
+
+### 7.2 Écartés à la lecture des transitives
+
+`connectivity_plus` (BSD-3-Clause) et `geolocator` (MIT) ont été lus puis **retirés avant tout usage** : leurs implantations pour Linux
+tirent quatre paquets sous **MPL-2.0** (copyleft au niveau du fichier) — `nm` (par `connectivity_plus`), `dbus`, `geoclue` et `gsettings`
+(par `geolocator_linux`). L'application n'est construite que pour Android, mais ces paquets entreraient au `pubspec.lock` et dans les
+sources livrées. À leur place, un petit canal de plateforme écrit pour SIIPI (`mobile/android/app/src/main/kotlin/…/MainActivity.kt`) :
+`ConnectivityManager` d'Android pour l'état du réseau et le Wi-Fi, `LocationManager` d'Android pour la position. Effet de bord voulu : la
+position ne passe pas par les services Google Play (propriétaires, § 4, dernière ligne).
+
+### 7.3 Points à suivre
+
+- **Tuiles OpenStreetMap** : la carte affiche les tuiles au fil de la consultation, avec l'attribution « © contributeurs OpenStreetMap »
+  et l'identifiant de l'application (option C du § 5) ; **aucun préchargement**. F4.6 reste suspendu à la réponse de la DSI.
+- **Chiffrement de la base locale** (cadrage § 6) : non fait en F3. Le jeton est dans le Keystore (`flutter_secure_storage`), la base
+  SQLite est dans le dossier privé de l'application, non chiffrée ; le composant de chiffrement entrera ici avant d'être ajouté.
+- **SDK Android et Gradle** : non installés sur le poste de développement au 19/11/2026 ; leurs conditions seront lues à l'installation
+  (§ 4, ligne « SDK Android »), aucune licence n'est acceptée pour le compte de la FNCT par Claude.
+
+### 7.4 Dépendances transitives (`mobile/pubspec.lock`, 19/11/2026)
+
+Relevées paquet par paquet sur pub.dev. Toutes permissives : BSD (2 ou 3 clauses), MIT, Apache-2.0, ISC. Aucune GPL, AGPL, LGPL ni MPL.
+
+| Paquet | Version | Licence lue |
+|---|---|---|
+| `archive` | 4.7.1 | mit |
+| `args` | 2.7.0 | bsd-3-clause |
+| `async` | 2.13.1 | bsd-3-clause |
+| `boolean_selector` | 2.1.2 | bsd-3-clause |
+| `characters` | 1.4.1 | bsd-3-clause |
+| `clock` | 1.1.3 | apache-2.0 |
+| `code_assets` | 2.2.0 | bsd-3-clause |
+| `collection` | 1.19.1 | bsd-3-clause |
+| `cross_file` | 0.3.5+5 | bsd-3-clause |
+| `cupertino_ui` | 1.1.7 | bsd-3-clause |
+| `dart_earcut` | 1.2.0 | isc et mit |
+| `dart_polylabel2` | 1.0.0 | isc et bsd-3-clause |
+| `fake_async` | 1.3.3 | apache-2.0 |
+| `ffi` | 2.2.0 | bsd-3-clause |
+| `ffi_leak_tracker` | 0.1.2 | bsd-3-clause |
+| `file` | 7.0.1 | bsd-3-clause |
+| `file_selector_linux` | 0.9.4+1 | bsd-3-clause |
+| `file_selector_macos` | 0.9.5+2 | bsd-3-clause |
+| `file_selector_platform_interface` | 2.7.0 | bsd-3-clause |
+| `file_selector_windows` | 0.9.3+6 | bsd-3-clause |
+| `fixnum` | 1.1.1 | bsd-3-clause |
+| `flutter_plugin_android_lifecycle` | 2.0.35 | bsd-3-clause |
+| `flutter_secure_storage_darwin` | 0.4.3 | bsd-3-clause |
+| `flutter_secure_storage_linux` | 3.0.3 | bsd-3-clause |
+| `flutter_secure_storage_platform_interface` | 2.1.1 | bsd-3-clause |
+| `flutter_secure_storage_web` | 2.1.1 | bsd-3-clause |
+| `flutter_secure_storage_windows` | 4.2.2 | bsd-3-clause |
+| `flutter_web_plugins` | 0.0.0 | SDK Flutter |
+| `glob` | 2.2.0 | bsd-3-clause |
+| `hooks` | 2.2.0 | bsd-3-clause |
+| `http_parser` | 4.1.2 | bsd-3-clause |
+| `image_picker_android` | 0.8.13+25 | apache-2.0 et bsd-3-clause |
+| `image_picker_for_web` | 3.1.1 | bsd-3-clause |
+| `image_picker_ios` | 0.8.13+15 | apache-2.0 et bsd-3-clause |
+| `image_picker_linux` | 0.2.2 | bsd-3-clause |
+| `image_picker_macos` | 0.2.2+1 | bsd-3-clause |
+| `image_picker_platform_interface` | 2.11.2 | bsd-3-clause |
+| `image_picker_windows` | 0.2.2 | bsd-3-clause |
+| `jni` | 1.2.0 | bsd-3-clause |
+| `jni_flutter` | 1.1.0 | bsd-3-clause |
+| `jni_util` | 1.0.0 | bsd-3-clause |
+| `leak_tracker` | 11.0.2 | bsd-3-clause |
+| `leak_tracker_flutter_testing` | 3.0.10 | bsd-3-clause |
+| `leak_tracker_testing` | 3.0.2 | bsd-3-clause |
+| `lints` | 6.1.0 | bsd-3-clause |
+| `listen` | 1.0.1 | bsd-3-clause |
+| `logging` | 1.3.0 | bsd-3-clause |
+| `matcher` | 0.12.20 | bsd-3-clause |
+| `material_color_utilities` | 0.13.0 | apache-2.0 |
+| `meta` | 1.19.0 | bsd-3-clause |
+| `mgrs_dart` | 3.0.0 | mit |
+| `mime` | 2.1.0 | bsd-3-clause |
+| `native_toolchain_c` | 0.19.6 | bsd-3-clause |
+| `objective_c` | 9.6.4 | bsd-3-clause |
+| `package_config` | 3.0.0 | bsd-3-clause |
+| `path_provider_android` | 2.3.1 | bsd-3-clause |
+| `path_provider_foundation` | 2.6.0 | bsd-3-clause |
+| `path_provider_linux` | 2.2.2 | bsd-3-clause |
+| `path_provider_platform_interface` | 2.1.3 | bsd-3-clause |
+| `path_provider_windows` | 2.3.0 | bsd-3-clause |
+| `platform` | 3.2.0 | bsd-3-clause |
+| `plugin_platform_interface` | 2.1.8 | bsd-3-clause |
+| `posix` | 6.5.4 | mit |
+| `process` | 5.0.6 | bsd-3-clause |
+| `proj4dart` | 3.0.0 | mit |
+| `pub_semver` | 2.2.1 | bsd-3-clause |
+| `record_use` | 1.1.1 | bsd-3-clause |
+| `simple_sparse_list` | 0.1.4 | bsd-3-clause |
+| `sky_engine` | 0.0.0 | SDK Flutter |
+| `source_span` | 1.10.2 | bsd-3-clause |
+| `sqflite_android` | 2.4.6 | bsd-2-clause |
+| `sqflite_common` | 2.5.17 | bsd-2-clause |
+| `sqflite_darwin` | 2.4.6 | bsd-2-clause |
+| `sqflite_platform_interface` | 2.4.4 | bsd-2-clause |
+| `sqlite3` | 3.9.1 | mit |
+| `stack_trace` | 1.12.2 | bsd-3-clause |
+| `stream_channel` | 2.1.4 | bsd-3-clause |
+| `string_scanner` | 1.4.1 | bsd-3-clause |
+| `synchronized` | 3.6.1+1 | mit |
+| `term_glyph` | 1.2.2 | bsd-3-clause |
+| `test_api` | 0.7.14 | bsd-3-clause |
+| `typed_data` | 1.4.0 | bsd-3-clause |
+| `unicode` | 1.1.9 | bsd-3-clause |
+| `vector_math` | 2.4.3 | bsd-3-clause |
+| `vm_service` | 15.4.0 | bsd-3-clause |
+| `web` | 1.1.2 | bsd-3-clause |
+| `win32` | 6.4.0 | bsd-3-clause |
+| `wkt_parser` | 2.0.0 | mit |
+| `xdg_directories` | 1.1.0 | bsd-3-clause |
+| `yaml` | 3.1.4 | mit |

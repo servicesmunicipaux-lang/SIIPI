@@ -1,0 +1,53 @@
+/// Les pièces de l'application, branchées une fois : réelles sur le
+/// téléphone (`main.dart`), simulées dans les tests.
+library;
+
+import 'package:flutter/foundation.dart';
+
+import '../appareil/photo.dart';
+import '../appareil/position.dart';
+import '../appareil/reseau.dart';
+import '../commun/horodatage.dart';
+import '../donnees/depot.dart';
+import '../reseau/client_terrain.dart';
+import '../synchro/file_envoi.dart';
+import '../synchro/session.dart';
+import '../synchro/synchro_descendante.dart';
+
+class Services {
+  Services({
+    required this.depot,
+    required this.client,
+    required this.session,
+    required this.synchro,
+    required this.file,
+    required this.reseau,
+    required this.position,
+    required this.photo,
+    required this.dossierMedias,
+    required this.nouvelId,
+    required this.versionApplication,
+    Horloge? horloge,
+  }) : horloge = horloge ?? const HorlogeSysteme();
+
+  final Depot depot;
+  final ClientTerrain client;
+  final Session session;
+  final SynchroDescendante synchro;
+  final FileEnvoi file;
+  final SurveillanceReseau reseau;
+  final SourcePosition position;
+  final CapturePhoto photo;
+  final String dossierMedias;
+  final String Function() nouvelId;
+  final String versionApplication;
+  final Horloge horloge;
+
+  /// La langue choisie par l'agent (`fr`, `ar`), ou `null` : celle du
+  /// téléphone.
+  final ValueNotifier<String?> langue = ValueNotifier(null);
+
+  /// Afficher la carte de fond ? Faux dans les tests de mise en page, qui ne
+  /// chargent aucune tuile.
+  bool fondDeCarte = true;
+}

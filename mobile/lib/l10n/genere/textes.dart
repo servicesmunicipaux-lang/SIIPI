@@ -1,0 +1,600 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'textes_ar.dart';
+import 'textes_fr.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of Textes
+/// returned by `Textes.of(context)`.
+///
+/// Applications need to include `Textes.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'genere/textes.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: Textes.localizationsDelegates,
+///   supportedLocales: Textes.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the Textes.supportedLocales
+/// property.
+abstract class Textes {
+  Textes(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static Textes of(BuildContext context) {
+    return Localizations.of<Textes>(context, Textes)!;
+  }
+
+  static const LocalizationsDelegate<Textes> delegate = _TextesDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('ar'),
+    Locale('fr'),
+  ];
+
+  /// No description provided for @titreApplication.
+  ///
+  /// In fr, this message translates to:
+  /// **'SIIPI Terrain'**
+  String get titreApplication;
+
+  /// No description provided for @connexionTitre.
+  ///
+  /// In fr, this message translates to:
+  /// **'Connexion'**
+  String get connexionTitre;
+
+  /// No description provided for @connexionExplication.
+  ///
+  /// In fr, this message translates to:
+  /// **'Connectez-vous une fois avec réseau. Vous pourrez ensuite collecter sans réseau pendant 7 jours après la dernière synchronisation.'**
+  String get connexionExplication;
+
+  /// No description provided for @adresseServeur.
+  ///
+  /// In fr, this message translates to:
+  /// **'Adresse de SIIPI'**
+  String get adresseServeur;
+
+  /// No description provided for @identifiant.
+  ///
+  /// In fr, this message translates to:
+  /// **'Identifiant'**
+  String get identifiant;
+
+  /// No description provided for @motDePasse.
+  ///
+  /// In fr, this message translates to:
+  /// **'Mot de passe'**
+  String get motDePasse;
+
+  /// No description provided for @seConnecter.
+  ///
+  /// In fr, this message translates to:
+  /// **'Se connecter'**
+  String get seConnecter;
+
+  /// No description provided for @connexionEnCours.
+  ///
+  /// In fr, this message translates to:
+  /// **'Connexion…'**
+  String get connexionEnCours;
+
+  /// No description provided for @erreurReseau.
+  ///
+  /// In fr, this message translates to:
+  /// **'Réseau indisponible : {detail}'**
+  String erreurReseau(String detail);
+
+  /// No description provided for @erreurConnexion.
+  ///
+  /// In fr, this message translates to:
+  /// **'Connexion refusée : {detail}'**
+  String erreurConnexion(String detail);
+
+  /// No description provided for @accueilFormulaires.
+  ///
+  /// In fr, this message translates to:
+  /// **'Formulaires'**
+  String get accueilFormulaires;
+
+  /// No description provided for @accueilCollectes.
+  ///
+  /// In fr, this message translates to:
+  /// **'Mes collectes sur ce téléphone'**
+  String get accueilCollectes;
+
+  /// No description provided for @aucunFormulaire.
+  ///
+  /// In fr, this message translates to:
+  /// **'Aucun formulaire sur ce téléphone. Synchronisez avec réseau.'**
+  String get aucunFormulaire;
+
+  /// No description provided for @aucuneCollecte.
+  ///
+  /// In fr, this message translates to:
+  /// **'Aucune collecte sur ce téléphone.'**
+  String get aucuneCollecte;
+
+  /// No description provided for @synchroniser.
+  ///
+  /// In fr, this message translates to:
+  /// **'Synchroniser'**
+  String get synchroniser;
+
+  /// No description provided for @synchroEnCours.
+  ///
+  /// In fr, this message translates to:
+  /// **'Synchronisation…'**
+  String get synchroEnCours;
+
+  /// No description provided for @synchroFaite.
+  ///
+  /// In fr, this message translates to:
+  /// **'Synchronisé : {formulaires} formulaire(s) et {listes} liste(s) mis à jour.'**
+  String synchroFaite(int formulaires, int listes);
+
+  /// No description provided for @derniereSynchro.
+  ///
+  /// In fr, this message translates to:
+  /// **'Dernière synchronisation : {date}'**
+  String derniereSynchro(String date);
+
+  /// No description provided for @jamaisSynchronise.
+  ///
+  /// In fr, this message translates to:
+  /// **'Jamais synchronisé'**
+  String get jamaisSynchronise;
+
+  /// No description provided for @saisieBloquee.
+  ///
+  /// In fr, this message translates to:
+  /// **'Plus de 7 jours sans synchronisation : synchronisez avant une nouvelle collecte. Vos collectes en cours restent là.'**
+  String get saisieBloquee;
+
+  /// No description provided for @nouvelleCollecte.
+  ///
+  /// In fr, this message translates to:
+  /// **'Nouvelle collecte'**
+  String get nouvelleCollecte;
+
+  /// No description provided for @versionNumero.
+  ///
+  /// In fr, this message translates to:
+  /// **'version {numero}'**
+  String versionNumero(int numero);
+
+  /// No description provided for @etatBrouillon.
+  ///
+  /// In fr, this message translates to:
+  /// **'Brouillon'**
+  String get etatBrouillon;
+
+  /// No description provided for @etatTerminee.
+  ///
+  /// In fr, this message translates to:
+  /// **'Terminée'**
+  String get etatTerminee;
+
+  /// No description provided for @etatEnCoursEnvoi.
+  ///
+  /// In fr, this message translates to:
+  /// **'En cours d\'envoi'**
+  String get etatEnCoursEnvoi;
+
+  /// No description provided for @etatEnvoyee.
+  ///
+  /// In fr, this message translates to:
+  /// **'Envoyée'**
+  String get etatEnvoyee;
+
+  /// No description provided for @etatRecue.
+  ///
+  /// In fr, this message translates to:
+  /// **'Reçue par SIIPI'**
+  String get etatRecue;
+
+  /// No description provided for @fileAJour.
+  ///
+  /// In fr, this message translates to:
+  /// **'Tout est envoyé.'**
+  String get fileAJour;
+
+  /// No description provided for @fileEnvoi.
+  ///
+  /// In fr, this message translates to:
+  /// **'Envoi en cours…'**
+  String get fileEnvoi;
+
+  /// No description provided for @fileHorsReseau.
+  ///
+  /// In fr, this message translates to:
+  /// **'Hors réseau : l\'envoi partira tout seul au retour du réseau.'**
+  String get fileHorsReseau;
+
+  /// No description provided for @fileAttenteWifi.
+  ///
+  /// In fr, this message translates to:
+  /// **'Données envoyées ; les médias attendent le Wi-Fi.'**
+  String get fileAttenteWifi;
+
+  /// No description provided for @fileReconnexion.
+  ///
+  /// In fr, this message translates to:
+  /// **'Connexion expirée : reconnectez-vous pour envoyer. Rien n\'est perdu.'**
+  String get fileReconnexion;
+
+  /// No description provided for @fileNouvelEssai.
+  ///
+  /// In fr, this message translates to:
+  /// **'SIIPI injoignable : nouvel essai automatique.'**
+  String get fileNouvelEssai;
+
+  /// No description provided for @reconnecter.
+  ///
+  /// In fr, this message translates to:
+  /// **'Se reconnecter'**
+  String get reconnecter;
+
+  /// No description provided for @collecteDu.
+  ///
+  /// In fr, this message translates to:
+  /// **'Commencée le {date}'**
+  String collecteDu(String date);
+
+  /// No description provided for @derniereErreur.
+  ///
+  /// In fr, this message translates to:
+  /// **'Refus de SIIPI : {motif}'**
+  String derniereErreur(String motif);
+
+  /// No description provided for @terminer.
+  ///
+  /// In fr, this message translates to:
+  /// **'Terminer'**
+  String get terminer;
+
+  /// No description provided for @rouvrir.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rouvrir'**
+  String get rouvrir;
+
+  /// No description provided for @enregistreAuFurEtAMesure.
+  ///
+  /// In fr, this message translates to:
+  /// **'Chaque réponse est enregistrée sur le téléphone.'**
+  String get enregistreAuFurEtAMesure;
+
+  /// No description provided for @anomaliesTitre.
+  ///
+  /// In fr, this message translates to:
+  /// **'La collecte ne peut pas être terminée'**
+  String get anomaliesTitre;
+
+  /// No description provided for @anomaliesExplication.
+  ///
+  /// In fr, this message translates to:
+  /// **'{nombre} réponse(s) à revoir :'**
+  String anomaliesExplication(int nombre);
+
+  /// No description provided for @compris.
+  ///
+  /// In fr, this message translates to:
+  /// **'Compris'**
+  String get compris;
+
+  /// No description provided for @collecteTerminee.
+  ///
+  /// In fr, this message translates to:
+  /// **'Collecte terminée : elle partira dès que le réseau le permettra.'**
+  String get collecteTerminee;
+
+  /// No description provided for @collecteNonModifiable.
+  ///
+  /// In fr, this message translates to:
+  /// **'Cette collecte n\'est plus modifiable.'**
+  String get collecteNonModifiable;
+
+  /// No description provided for @choisir.
+  ///
+  /// In fr, this message translates to:
+  /// **'Choisir…'**
+  String get choisir;
+
+  /// No description provided for @rechercher.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rechercher'**
+  String get rechercher;
+
+  /// No description provided for @aucunChoix.
+  ///
+  /// In fr, this message translates to:
+  /// **'Aucun choix ne correspond aux réponses précédentes.'**
+  String get aucunChoix;
+
+  /// No description provided for @listeAbsente.
+  ///
+  /// In fr, this message translates to:
+  /// **'La liste {liste} n\'est pas sur le téléphone : synchronisez.'**
+  String listeAbsente(String liste);
+
+  /// No description provided for @effacerReponse.
+  ///
+  /// In fr, this message translates to:
+  /// **'Effacer la réponse'**
+  String get effacerReponse;
+
+  /// No description provided for @prendrePhoto.
+  ///
+  /// In fr, this message translates to:
+  /// **'Prendre une photo'**
+  String get prendrePhoto;
+
+  /// No description provided for @reprendrePhoto.
+  ///
+  /// In fr, this message translates to:
+  /// **'Reprendre la photo'**
+  String get reprendrePhoto;
+
+  /// No description provided for @photoEnregistree.
+  ///
+  /// In fr, this message translates to:
+  /// **'Photo enregistrée'**
+  String get photoEnregistree;
+
+  /// No description provided for @prendrePosition.
+  ///
+  /// In fr, this message translates to:
+  /// **'Poser ma position'**
+  String get prendrePosition;
+
+  /// No description provided for @positionIndisponible.
+  ///
+  /// In fr, this message translates to:
+  /// **'Position indisponible : activez la localisation.'**
+  String get positionIndisponible;
+
+  /// No description provided for @precisionMetres.
+  ///
+  /// In fr, this message translates to:
+  /// **'précision {metres} m'**
+  String precisionMetres(String metres);
+
+  /// No description provided for @trajetEnF4.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le trajet s\'enregistrera automatiquement sur la carte (sous-jalon F4). Il n\'est pas saisi ici.'**
+  String get trajetEnF4;
+
+  /// No description provided for @sonEnF5.
+  ///
+  /// In fr, this message translates to:
+  /// **'L\'enregistrement sonore arrive avec les médias (sous-jalon F5).'**
+  String get sonEnF5;
+
+  /// No description provided for @ajouterInstance.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ajouter : {groupe}'**
+  String ajouterInstance(String groupe);
+
+  /// No description provided for @instanceNumero.
+  ///
+  /// In fr, this message translates to:
+  /// **'{groupe} n° {numero}'**
+  String instanceNumero(String groupe, int numero);
+
+  /// No description provided for @retirerInstance.
+  ///
+  /// In fr, this message translates to:
+  /// **'Retirer'**
+  String get retirerInstance;
+
+  /// No description provided for @confirmerRetrait.
+  ///
+  /// In fr, this message translates to:
+  /// **'Retirer cette saisie ? Ses réponses ne partiront pas.'**
+  String get confirmerRetrait;
+
+  /// No description provided for @annuler.
+  ///
+  /// In fr, this message translates to:
+  /// **'Annuler'**
+  String get annuler;
+
+  /// No description provided for @confirmer.
+  ///
+  /// In fr, this message translates to:
+  /// **'Confirmer'**
+  String get confirmer;
+
+  /// No description provided for @choisirDate.
+  ///
+  /// In fr, this message translates to:
+  /// **'Choisir la date'**
+  String get choisirDate;
+
+  /// No description provided for @choisirHeure.
+  ///
+  /// In fr, this message translates to:
+  /// **'Choisir l\'heure'**
+  String get choisirHeure;
+
+  /// No description provided for @expressionIllisible.
+  ///
+  /// In fr, this message translates to:
+  /// **'Une règle du formulaire n\'a pas pu être lue sur le téléphone : signalez-le à la commune.'**
+  String get expressionIllisible;
+
+  /// No description provided for @carteRecentrer.
+  ///
+  /// In fr, this message translates to:
+  /// **'Recentrer sur ma position'**
+  String get carteRecentrer;
+
+  /// No description provided for @carteAttribution.
+  ///
+  /// In fr, this message translates to:
+  /// **'© contributeurs OpenStreetMap'**
+  String get carteAttribution;
+
+  /// No description provided for @cartePositionAttente.
+  ///
+  /// In fr, this message translates to:
+  /// **'En attente de la position…'**
+  String get cartePositionAttente;
+
+  /// No description provided for @parametres.
+  ///
+  /// In fr, this message translates to:
+  /// **'Paramètres'**
+  String get parametres;
+
+  /// No description provided for @langue.
+  ///
+  /// In fr, this message translates to:
+  /// **'Langue'**
+  String get langue;
+
+  /// No description provided for @langueSysteme.
+  ///
+  /// In fr, this message translates to:
+  /// **'Celle du téléphone'**
+  String get langueSysteme;
+
+  /// No description provided for @wifiSeulement.
+  ///
+  /// In fr, this message translates to:
+  /// **'Médias en Wi-Fi seulement'**
+  String get wifiSeulement;
+
+  /// No description provided for @wifiSeulementExplication.
+  ///
+  /// In fr, this message translates to:
+  /// **'Les données partent sur tout réseau ; photos et sons attendent le Wi-Fi.'**
+  String get wifiSeulementExplication;
+
+  /// No description provided for @licences.
+  ///
+  /// In fr, this message translates to:
+  /// **'Licences des composants'**
+  String get licences;
+
+  /// No description provided for @seDeconnecter.
+  ///
+  /// In fr, this message translates to:
+  /// **'Se déconnecter'**
+  String get seDeconnecter;
+
+  /// No description provided for @aPropos.
+  ///
+  /// In fr, this message translates to:
+  /// **'SIIPI Terrain {version} — FNCT'**
+  String aPropos(String version);
+
+  /// No description provided for @requise.
+  ///
+  /// In fr, this message translates to:
+  /// **'requise'**
+  String get requise;
+}
+
+class _TextesDelegate extends LocalizationsDelegate<Textes> {
+  const _TextesDelegate();
+
+  @override
+  Future<Textes> load(Locale locale) {
+    return SynchronousFuture<Textes>(lookupTextes(locale));
+  }
+
+  @override
+  bool isSupported(Locale locale) =>
+      <String>['ar', 'fr'].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_TextesDelegate old) => false;
+}
+
+Textes lookupTextes(Locale locale) {
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'ar':
+      return TextesAr();
+    case 'fr':
+      return TextesFr();
+  }
+
+  throw FlutterError(
+    'Textes.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
+}

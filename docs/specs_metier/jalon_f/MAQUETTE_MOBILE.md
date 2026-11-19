@@ -1,0 +1,52 @@
+# Jalon F — la maquette de l'application mobile
+
+**Date :** 19/11/2026 · **Statut :** principe posé par Karim Larguech (16/11/2026), **à compléter par lui à partir de son
+prototype** Figma Make « Application de collecte terrain », que les agents de développement n'ont pas pu consulter.
+Rien ici n'invente ce que montre le prototype : ce document écrit la consigne, ce que F3 en a construit, et laisse la place
+au reste.
+
+## 1. Le principe de l'écran de collecte
+
+> Une fenêtre de **carte épinglée** en haut de l'écran de collecte, et les **questions** dessous.
+
+| Partie | Ce qu'elle fait | Ce qu'elle ne fait jamais |
+|---|---|---|
+| **La fenêtre de la carte** | Reste en place, en haut, pendant tout le défilement des questions | Défiler avec les questions ; disparaître sous elles |
+| **La carte, dans la fenêtre** | Vit : suit la position en direct, se déplace, se zoome, se met à jour à chaque point de trace, tronçon, point posé ou objet libre ; reste visible en permanence (position courante, trajet en cours, tronçons, points posés, objets libres) | Se recharger ou se reconstruire quand une réponse change |
+| **Le panneau des questions** | Défile seul, sous la carte ; se recompose selon les réponses (pertinence, groupes, répétitions) | Masquer la carte |
+| **Les actions de terrain** | Poser un point, couper ici, pause, objet libre : accessibles **par-dessus la carte** | Être perdues au fond du panneau |
+
+La mise en page s'éprouve **en portrait**, **en français et en arabe** (droite à gauche : les actions passent du côté de la
+fin de ligne, à gauche), **sur petit écran**.
+
+## 2. Ce que F3 a construit
+
+- `mobile/lib/ecrans/ecran_collecte.dart` : une colonne — la fenêtre de la carte (`SizedBox` de hauteur tenue, hors du
+  défilement), un trait, puis le panneau des questions (`Expanded`, seul à défiler).
+- **Hauteur de la fenêtre** : 38 % de la hauteur disponible, bornée entre 96 et 320 points. Clavier ouvert sur un petit
+  écran, la fenêtre rapetisse sans disparaître. *Valeurs de départ, à remplacer par celles du prototype.*
+- `mobile/lib/widgets/carte_terrain.dart` : fond OpenStreetMap (attribution affichée, aucune tuile préchargée), position
+  courante, suivi de la position tant que l'agent ne déplace pas la carte à la main, bouton « Recentrer » ; un
+  emplacement `actionsTerrain` pour les boutons de F4 et F5. La carte a son propre état : le panneau se recompose à chaque
+  réponse sans la reconstruire.
+- `mobile/lib/widgets/questions.dart` : le panneau ; les listes longues (plus de 6 choix) s'ouvrent dans une feuille avec
+  recherche.
+- **Éprouvé** (`mobile/test/ecrans/ecran_collecte_test.dart`, sur 320 × 568 points, en FR et en AR) : la fenêtre ne bouge
+  pas quand le panneau défile ; une réponse qui fait apparaître un bloc ne recrée pas la carte et ne la déplace pas ; la
+  carte reçoit chaque position ; le bouton de la carte est du côté de la fin de ligne ; aucun débordement.
+- **Pas encore là** (F4, F5) : trajet, tronçons, points posés sur la carte, objets libres, et les boutons « poser un
+  point », « couper ici », « pause », « objet libre ».
+
+## 3. À compléter par Karim Larguech, d'après le prototype
+
+| Sujet | Valeur du prototype |
+|---|---|
+| Hauteur de la fenêtre de carte (part de l'écran, bornes) | |
+| Place et forme des actions de terrain (poser un point, couper ici, pause, objet libre) | |
+| Bouton des objets libres (F5.1) : flottant, barre, menu | |
+| En-tête de l'écran : titre, état de la collecte, état de l'envoi | |
+| Bas de l'écran : « Terminer », navigation entre groupes | |
+| Couleurs, typographie, icônes | |
+| Écrans d'accueil, de connexion, de paramètres | |
+| Paysage : admis ou non | |
+| Autre | |

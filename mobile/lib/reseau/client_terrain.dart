@@ -1,0 +1,289 @@
+/// Le seul endroit où l'application parle à SIIPI.
+///
+/// Les routes suivies sont celles que décrit `mobile/ECARTS_CONTRAT.md` :
+/// `docs/specs_metier/jalon_f/API_TERRAIN.md` n'existait pas au dépôt quand F3
+/// a été écrit. Si le contrat de F2 en diffère, seul ce fichier change.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+import '../moteur/definition.dart';
+
+/// Pas de réseau, serveur injoignable, coupure : on réessaiera plus tard.
+class ErreurReseau implements Exception {
+  ErreurReseau(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// Jeton absent, expiré ou révoqué : l'agent doit se reconnecter.
+class ErreurAuthentification implements Exception {
+  ErreurAuthentification(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// Le serveur refuse la demande telle qu'elle est : la rejouer ne changera
+/// rien. Le message est celui de SIIPI (`ApiError`, actionnable).
+class ErreurRefus implements Exception {
+  ErreurRefus(this.statut, this.message);
+  final int statut;
+  final String message;
+  @override
+  String toString() => '$statut : $message';
+}
+
+class Connexion {
+  const Connexion({required this.jeton, required this.communeId, required this.role});
+  final String jeton;
+  final String? communeId;
+  final String role;
+}
+
+class ContexteTerrain {
+  const ContexteTerrain({required this.commune});
+
+  /// Les valeurs de la commune de l'agent (`id`, `code_municipalite`…), pour
+  /// les colonnes `commune:…` des fichiers externes. Aucun nom de personne.
+  final Map<String, String> commune;
+}
+
+class FormulaireDisponible {
+  const FormulaireDisponible({
+    required this.versionId,
+    required this.formulaireId,
+    required this.code,
+    required this.numero,
+    required this.titre,
+  });
+
+  final String versionId;
+  final String formulaireId;
+  final String code;
+  final int numero;
+  final Libelle titre;
+}
+
+class ListeDisponible {
+  const ListeDisponible({required this.nom, required this.version});
+  final String nom;
+  final String version;
+}
+
+class ListeTelechargee {
+  const ListeTelechargee({required this.nom, required this.version, required this.lignes});
+  final String nom;
+  final String version;
+  final List<Map<String, String>> lignes;
+}
+
+class AccuseCollecte {
+  const AccuseCollecte({required this.dejaRecue});
+
+  /// Le serveur avait déjà cette collecte (envoi rejoué) : rien n'a été créé.
+  final bool dejaRecue;
+}
+
+class EtatDistant {
+  const EtatDistant({required this.recue, required this.mediasManquants});
+
+  /// SIIPI a la collecte et tous ses médias, empreintes vérifiées.
+  final bool recue;
+  final List<String> mediasManquants;
+}
+
+abstract interface class ClientTerrain {
+  Future<Connexion> connecter(String identifiant, String motDePasse);
+  Future<ContexteTerrain> contexte(String jeton);
+  Future<List<FormulaireDisponible>> formulaires(String jeton);
+  Future<Map<String, dynamic>> definition(String jeton, String versionId);
+  Future<List<ListeDisponible>> listes(String jeton);
+  Future<ListeTelechargee> liste(String jeton, String nom);
+  Future<AccuseCollecte> envoyerCollecte(String jeton, Map<String, dynamic> collecte);
+
+  /// Déclare un média (idempotent) ; rend le nombre d'octets que le serveur
+  /// a déjà : c'est là que reprend l'envoi.
+  Future<int> declarerMedia(String jeton, Map<String, dynamic> declaration);
+
+  /// Envoie les octets `[debut, debut + octets.length)` ; rend le nombre
+  /// d'octets que le serveur a désormais.
+  Future<int> envoyerMorceau(String jeton, String mediaId, int debut, List<int> octets, int total);
+
+  Future<EtatDistant> etatCollecte(String jeton, String collecteId);
+}
+
+class ClientTerrainHttp implements ClientTerrain {
+  ClientTerrainHttp(this.adresse, {http.Client? client, this.delai = const Duration(seconds: 30)})
+      : _http = client ?? http.Client();
+
+  /// L'adresse de l'API, sans barre finale (`https://siipi.example/api`) ;
+  /// l'agent la saisit à la connexion.
+  String adresse;
+  final Duration delai;
+  final http.Client _http;
+
+  Uri _uri(String chemin) => Uri.parse('$adresse$chemin');
+
+  Map<String, String> _entetes(String? jeton, {String type = 'application/json'}) => {
+        'Content-Type': type,
+        'Accept': 'application/json',
+        if (jeton != null) 'Authorization': 'Bearer $jeton',
+      };
+
+  Future<http.Response> _faire(Future<http.Response> Function() requete) async {
+    http.Response r;
+    try {
+      r = await requete().timeout(delai);
+    } on TimeoutException {
+      throw ErreurReseau('Le serveur ne répond pas.');
+    } on SocketException catch (e) {
+      throw ErreurReseau('Réseau indisponible (${e.message}).');
+    } on http.ClientException catch (e) {
+      throw ErreurReseau('Échange interrompu (${e.message}).');
+    } on HttpException catch (e) {
+      throw ErreurReseau('Échange interrompu (${e.message}).');
+    }
+    if (r.statusCode >= 200 && r.statusCode < 300) return r;
+    final message = _message(r);
+    if (r.statusCode == 401) throw ErreurAuthentification(message);
+    // 408, 429 et 5xx : le serveur ou le réseau, pas la demande.
+    if (r.statusCode == 408 || r.statusCode == 429 || r.statusCode >= 500) {
+      throw ErreurReseau('SIIPI indisponible (${r.statusCode}) : $message');
+    }
+    throw ErreurRefus(r.statusCode, message);
+  }
+
+  String _message(http.Response r) {
+    try {
+      final j = jsonDecode(utf8.decode(r.bodyBytes));
+      if (j is Map && j['error'] != null) return j['error'].toString();
+      if (j is Map && j['message'] != null) return j['message'].toString();
+    } catch (_) {
+      // Corps illisible : le statut seul sera rapporté.
+    }
+    return 'réponse ${r.statusCode}';
+  }
+
+  dynamic _json(http.Response r) => jsonDecode(utf8.decode(r.bodyBytes));
+
+  @override
+  Future<Connexion> connecter(String identifiant, String motDePasse) async {
+    final r = await _faire(() => _http.post(_uri('/auth/login'),
+        headers: _entetes(null),
+        body: jsonEncode({'email': identifiant, 'password': motDePasse})));
+    final j = _json(r) as Map<String, dynamic>;
+    final u = j['user'] as Map<String, dynamic>;
+    // `fullName` est dans la réponse : il n'est ni lu ni gardé (aucun nom
+    // de personne sur le téléphone, DECISIONS_2026-11-12.md § 3, point 2).
+    return Connexion(
+      jeton: j['token'] as String,
+      communeId: u['communeId'] as String?,
+      role: u['role'] as String,
+    );
+  }
+
+  @override
+  Future<ContexteTerrain> contexte(String jeton) async {
+    final r = await _faire(() => _http.get(_uri('/terrain/contexte'), headers: _entetes(jeton)));
+    final j = _json(r) as Map<String, dynamic>;
+    final c = (j['commune'] as Map?) ?? const {};
+    return ContexteTerrain(commune: {
+      for (final e in c.entries)
+        if (e.value != null) e.key.toString(): e.value.toString(),
+    });
+  }
+
+  @override
+  Future<List<FormulaireDisponible>> formulaires(String jeton) async {
+    final r = await _faire(() => _http.get(_uri('/terrain/formulaires'), headers: _entetes(jeton)));
+    return [
+      for (final f in (_json(r) as Map<String, dynamic>)['formulaires'] as List)
+        FormulaireDisponible(
+          versionId: f['version_id'] as String,
+          formulaireId: f['formulaire_id'] as String,
+          code: f['code'] as String,
+          numero: (f['numero'] as num).toInt(),
+          titre: Libelle.lire(f['titre']) ?? Libelle(fr: f['code'] as String),
+        ),
+    ];
+  }
+
+  @override
+  Future<Map<String, dynamic>> definition(String jeton, String versionId) async {
+    final r = await _faire(() => _http.get(
+        _uri('/terrain/formulaires/versions/${Uri.encodeComponent(versionId)}'),
+        headers: _entetes(jeton)));
+    return (_json(r) as Map<String, dynamic>)['definition'] as Map<String, dynamic>;
+  }
+
+  @override
+  Future<List<ListeDisponible>> listes(String jeton) async {
+    final r = await _faire(() => _http.get(_uri('/terrain/listes'), headers: _entetes(jeton)));
+    return [
+      for (final l in (_json(r) as Map<String, dynamic>)['listes'] as List)
+        ListeDisponible(nom: l['nom'] as String, version: l['version'].toString()),
+    ];
+  }
+
+  @override
+  Future<ListeTelechargee> liste(String jeton, String nom) async {
+    final r = await _faire(() =>
+        _http.get(_uri('/terrain/listes/${Uri.encodeComponent(nom)}'), headers: _entetes(jeton)));
+    final j = _json(r) as Map<String, dynamic>;
+    return ListeTelechargee(
+      nom: j['nom'] as String,
+      version: j['version'].toString(),
+      lignes: [
+        for (final l in j['lignes'] as List)
+          (l as Map).map((k, v) => MapEntry(k.toString(), v?.toString() ?? '')),
+      ],
+    );
+  }
+
+  @override
+  Future<AccuseCollecte> envoyerCollecte(String jeton, Map<String, dynamic> collecte) async {
+    final r = await _faire(() => _http.post(_uri('/terrain/collectes'),
+        headers: _entetes(jeton), body: jsonEncode(collecte)));
+    final j = _json(r) as Map<String, dynamic>;
+    return AccuseCollecte(dejaRecue: j['deja_recue'] == true || r.statusCode == 200);
+  }
+
+  @override
+  Future<int> declarerMedia(String jeton, Map<String, dynamic> declaration) async {
+    final r = await _faire(() => _http.post(_uri('/terrain/medias'),
+        headers: _entetes(jeton), body: jsonEncode(declaration)));
+    return ((_json(r) as Map<String, dynamic>)['octets_recus'] as num).toInt();
+  }
+
+  @override
+  Future<int> envoyerMorceau(String jeton, String mediaId, int debut, List<int> octets, int total) async {
+    final fin = debut + octets.length - 1;
+    final r = await _faire(() => _http.put(
+          _uri('/terrain/medias/${Uri.encodeComponent(mediaId)}/contenu'),
+          headers: {
+            ..._entetes(jeton, type: 'application/octet-stream'),
+            'Content-Range': 'bytes $debut-$fin/$total',
+          },
+          body: octets,
+        ));
+    return ((_json(r) as Map<String, dynamic>)['octets_recus'] as num).toInt();
+  }
+
+  @override
+  Future<EtatDistant> etatCollecte(String jeton, String collecteId) async {
+    final r = await _faire(() => _http.get(
+        _uri('/terrain/collectes/${Uri.encodeComponent(collecteId)}/etat'),
+        headers: _entetes(jeton)));
+    final j = _json(r) as Map<String, dynamic>;
+    return EtatDistant(
+      recue: j['recue'] == true,
+      mediasManquants: ((j['medias_manquants'] as List?) ?? const []).cast<String>(),
+    );
+  }
+}
