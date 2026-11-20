@@ -279,7 +279,7 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
                   </td>
                   {fnct && communeId === null && (
                     <td className="px-3 py-2 text-xs">
-                      {x.affecte_a_toutes ? t('formulairesTerrain.toutes') : x.communes_affectees > 0 ? t('formulairesTerrain.nCommunes', { n: x.communes_affectees }) : t('formulairesTerrain.nonAffecte')}
+                      {x.affecte_sans_version ? <span className="text-amber-800">{t('formulairesTerrain.affecteSansVersion')}</span> : x.affecte_a_toutes ? t('formulairesTerrain.toutes') : x.communes_affectees > 0 ? t('formulairesTerrain.nCommunes', { n: x.communes_affectees }) : t('formulairesTerrain.nonAffecte')}
                     </td>
                   )}
                   <td className="px-3 py-2 text-end">

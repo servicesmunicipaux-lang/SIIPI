@@ -9959,6 +9959,9 @@ const ResumeFormulaire = z
     groupes: z.number().int(),
     repetitions: z.number().int(),
     listes: z.number().int(),
+    neutralises: z.number().int().openapi({
+      description: 'Éléments neutralisés : gardés dans la définition, marqués, jamais affichés, collectés ni envoyés (ce qui désigne une personne, DECISIONS_2026-11-12 § 3).',
+    }),
     langues: z.array(z.enum(['fr', 'ar'])),
   })
   .nullable();
@@ -10013,6 +10016,7 @@ const FormulaireTerrain = registry.register(
     version_publiee: z.object({ id: z.string().uuid(), numero: z.number().int(), publie_le: z.string() }).nullable(),
     affecte_a_toutes: z.boolean(),
     communes_affectees: z.number().int(),
+    affecte_sans_version: z.boolean().openapi({ description: 'Affecté, mais aucune version publiée : rien n’est en service, le téléphone ne reçoit rien.' }),
   })
 );
 const AffectationFormulaire = z.object({

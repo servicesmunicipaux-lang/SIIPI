@@ -24,15 +24,15 @@ d'agent servi, aucun type de question qui désignerait une personne ou son tél�
 - **Le contrôle d'un XLSForm** (`services/xlsform.ts`, lu par `services/xlsx.ts`, qui sait désormais lire toutes les
   feuilles d'un classeur) : le sous-ensemble du cadrage § 3 et les conventions du § 4. **Tout refus cite la feuille,
   la ligne et la raison**, avec le message du cadrage, et tous les refus sont rendus d'un coup. Refusés : `video`,
-  `or_other`, `start-geopoint`, `username`, `deviceid`, `phonenumber`, `audit`, tout type hors de la liste, un groupe
-  répété dans un autre, un groupe non fermé ou fermé deux fois, une fonction hors de la liste, `pulldata` hors des
-  listes `siipi_` ou sur une colonne non servie, un `${nom}` qui ne désigne rien, les colonnes `appearance`,
-  `read_only`, `repeat_count`, `trigger`, `media::…`, `file` remplie, `randomize=true`, les réglages de trace dans
-  `parameters` ou `default`, `public_key`, `submission_url`, `auto_send`, `auto_delete`, une liste `siipi_` inconnue,
-  **`siipi_personnel` (réservée, non servie : point ouvert 2)**, un nom réservé (`troncon`, `point`, `trajet`,
-  `trajet_intervalle_s`, `trajet_distance_m`, `siipi_…`) employé pour autre chose. Les points « à décider » du
-  cadrage suivent sa proposition (`date`, `decimal`, `start`, `end`, `today`, `hint`, `required_message`, `not`,
-  `true`, `false` lus ; `label` sans langue lu comme français ; contrainte sans message et `style` : un avis).
+  `or_other`, tout type hors de la liste (`geoshape`…), un groupe répété dans un autre, un groupe non fermé ou fermé
+  deux fois, une fonction hors de la liste, `pulldata` ou `select_one_from_file` sur un fichier qui ne correspond à
+  aucune liste SIIPI (nommé) ou sur une colonne non servie, un `${nom}` qui ne désigne rien, les colonnes
+  `appearance`, `read_only`, `repeat_count`, `trigger`, `media::…`, `file` remplie, `randomize=true`, les réglages de
+  trace dans `parameters`, `public_key`, `submission_url`, `auto_send`, `auto_delete`, une liste `siipi_` inconnue, un
+  nom réservé (`troncon`, `point`, `trajet`, `trajet_intervalle_s`, `trajet_distance_m`, `siipi_…`) employé pour autre
+  chose. Les points « à décider » du cadrage suivent sa proposition (`date`, `decimal`, `start`, `end`, `today`,
+  `hint`, `required_message`, `not`, `true`, `false` lus ; `label` sans langue lu comme français ; contrainte sans
+  message et `style` : un avis). Ce qui désigne une personne est **neutralisé**, pas refusé (ci-dessous).
 - **La définition JSON** (format `siipi-formulaire/1`), seule forme que lit l'application : son format complet est
   un contrat, `docs/specs_metier/jalon_f/DEFINITION_FORMULAIRE.md` (types, groupes, répétitions, expressions gardées
   en texte XPath, libellés fr/ar, listes de choix, listes `siipi_` employées et leurs colonnes, réglages de la trace,
@@ -46,11 +46,49 @@ d'agent servi, aucun type de question qui désignerait une personne ou son tél�
   ni les brouillons d'un formulaire national, ni un formulaire national qui ne lui est pas affecté (sauf un type).
   `app.formulaires_terrain_en_service(commune)` : les versions publiées en service dans une commune, ce que le
   téléphone téléchargera (F3).
+  **Point ouvert, pas tranché :** qui affecte un formulaire conçu par une commune (`SPEC_F:219` contre `:227`,
+  cadrage F0 § 7, « à lever par écrit »). La variante construite est celle de `SPEC_F:227` : un formulaire communal
+  reste dans sa commune, la base refuse son affectation (déclencheur de la migration 105) ; la FNCT peut le copier en
+  formulaire national. À trancher par Nacer et Karim Larguech, par une entrée datée au registre des décisions.
+  **Second écart à valider :** les réglages de la trace sont deux `calculate` réservés, `trajet_intervalle_s` et
+  `trajet_distance_m` (option B du cadrage § 4.3), et non la colonne `parameters` de `SPEC_F:206`, que pyxform
+  refuse sur un `geotrace` ; écart à valider par les mêmes.
 - **La bibliothèque des formulaires types** (F1.7) : un formulaire national marqué « type », lisible par toute
   commune, qui le **copie** pour l'adapter — la copie est un formulaire à part, avec ses propres versions ; la FNCT
   copie aussi le formulaire d'une commune en formulaire national, puis le marque « type ». **« Collecte des données
-  primaires »**, le formulaire de référence du relevé de circuit, est le premier : chargé et publié par le seed avec
-  le référentiel (`seed/formulairesTypes.ts`), sur toute base, après le même contrôle qu'un téléversement ; rejouable.
+  primaires »** (`collecte_donnees_primaires`), le formulaire de la FNCT, est le premier : chargé et publié par le
+  seed avec le référentiel (`seed/formulairesTypes.ts`), sur toute base, après le même contrôle qu'un téléversement ;
+  rejouable.
+
+### Le formulaire de la FNCT devient le formulaire de référence (16/11/2026)
+Karim Larguech a remis le formulaire de la FNCT, exporté de Kobo, avec la consigne « voici le xls type donc ne
+développe pas un formulaire ». Il est adopté **sans être modifié** (SHA-256 `534bba4f…2ef921847`) :
+`docs/specs_metier/jalon_f/formulaire_reference/collecte_donnees_primaires_fnct.xlsx`, copié pour le seed et pour la
+campagne. Le formulaire `releve_circuit_reference.xlsx` écrit en F0 est retiré du dépôt, avec ses deux CSV d'exemple ;
+sur une base qui portait l'ancien type `releve_circuit`, le seed **retire** sa version publiée avec son motif et lui
+ôte la marque « type » — jamais effacé. C'est SIIPI qui s'adapte au fichier (cadrage F0, note du 16/11/2026 aux §§ 3
+et 4) : le contrôle disait **22 erreurs et 5 avis** sur ce fichier, il dit **0 erreur, 17 avis et 21 éléments
+neutralisés**.
+- **Usages XLSForm et Kobo lus :** une feuille `settings` sans `form_id` ni `form_title` (l'identifiant et le titre
+  viennent du code et des titres donnés au téléversement — nouveaux champs facultatifs `code`, `titreFr`, `titreAr` —
+  sinon du nom du fichier ; avis) ; un `choice_filter` qui nomme en nu une colonne de la liste filtrée (`gouv_id`,
+  `id_commune`, `type_engin` : sémantique ODK) ; le réglage du geotrace que Kobo écrit dans `default`
+  (`unset capture=location interval=5`), **lu comme réglage du trajet** (`trace.reglage_kobo`, intervalle 5 s), sorti
+  de `defaut`, jamais refusé ; la répétition des points **repérée parce qu'elle contient un geopoint** (`group_yr3lt49`,
+  avis), son nom rendu dans `definition.point`.
+- **Fichiers externes Kobo :** `select_one_from_file engins.csv` et `pulldata('engins', …)` sont servis depuis la liste
+  `siipi_engins` de la commune, avec les colonnes du formulaire (`name`, `label`, `matricule` ← `immatriculation`,
+  `id_commune` ← code municipal de la commune, `type_engin` ← `type`) ; la correspondance est écrite dans
+  `definition.fichiers`. Un fichier qui ne correspond à aucune liste SIIPI reste refusé, nommé.
+- **Neutralisé (lignes rouges, `DECISIONS_2026-11-12.md` § 3, non tranché) :** gardé dans la définition, marqué
+  (`neutralise` : motif FR et AR, point ouvert), **jamais affiché, collecté ni envoyé** — les métadonnées `username`,
+  `deviceid`, `phonenumber`, `audit`, `start-geopoint` ; la répétition `personnel_grp` et ce qui en dépend
+  (`personnel.csv` n'est **jamais servi**, `pulldata('personnel', …)`, `nb_chauffeurs`, `nb_agents` et la contrainte qui
+  s'y réfère) ; le groupe « Personnel » de la collecte depuis le terrain (« Nom et Prénom », fonction, photo de la
+  personne). Chaque neutralisation a son avis (la ligne, la raison, le point ouvert) ; la liste est dans
+  `definition.neutralises`, le compte dans `resume.neutralises`. **Un autre formulaire qui porte ces éléments reçoit la
+  même lecture**, pas un refus ; `siipi_personnel` reste réservée et non servie. L'aperçu du portail ne montre pas
+  un élément neutralisé, il les nomme au-dessus du formulaire (FR et AR).
 - **Les routes** `/formulaires-terrain` : liste, en service, contrôle (sans enregistrer), téléversement, nouvelle
   version, lecture d'une version et de sa définition, fichier d'origine, publication, retrait, affectation, copie,
   titres et marque « type » — toutes au contrat. Un fichier refusé : **422** avec chaque erreur et chaque avis.
@@ -61,21 +99,49 @@ d'agent servi, aucun type de question qui désignerait une personne ou son tél�
   de l'application) ; versions, publication, retrait, fichier d'origine, affectation (FNCT), copie d'un formulaire
   type. FR et AR.
 
+### Corrigé (relecture de F1, migration 106)
+- Un `communeId` portant un caractère de contrôle rend **404, jamais 500** (liste, en service, téléversement,
+  copie) ; un directeur qui demande une commune hors de son périmètre (`app.mes_communes()`) reçoit **404** sur la
+  liste et sur « en service », au lieu d'y lire les formulaires nationaux affectés à une autre commune.
+- Le contrôle refuse une **valeur par défaut calculée** hors de la liste des fonctions (`today()`, `count(…)`) :
+  la colonne `default` passe par le même contrôle que les expressions dès qu'elle porte une fonction ou un `${…}` ;
+  **toute seconde trace** (`geotrace` autre que `trajet`, même dans `point`) : une trace sans session ni engin ;
+  **une colonne répétée dans `settings`**, nommée (la dernière l'emportait en silence). Un groupe refusé pour son nom
+  reste ouvert pour la suite : son `end_group` ne ferme plus le groupe parent (plus d'erreur fausse).
+- **Un formulaire sans version publiée ne devient pas « type »** : 409 par la route, refus en base
+  (`app.formulaire_terrain_type_controle`, migration 106) ; le seed inscrit le formulaire type, publie sa version,
+  puis le marque « type ».
+- **La copie sous un autre code** porte ce code dans `definition.formulaire.id`, et l'écart avec le `form_id` du
+  fichier d'origine est dit dans ses avis.
+- La liste dit **« affecté, aucune version en service »** (`affecte_sans_version`) quand la version publiée d'un
+  formulaire affecté a été retirée sans remplaçante, au lieu de « affecté à toutes ».
+
 ### Ce que la campagne `formulaires-terrain` éprouve
 Elle commence par les refus : sans compte, un prestataire, un citoyen, une commune qui téléverse chez une autre, la
-FNCT qui téléverse dans une commune ; dix-neuf formulaires fautifs fabriqués par la campagne (dont le **type non
-supporté, refusé avec un message qui nomme la ligne 3**, au contrôle et au téléversement), un fichier qui n'est pas un
-classeur ; puis, en base, une version publiée réécrite, un état qui recule, deux versions publiées, un formulaire
-communal affecté ou « type ». Le parcours suit le **critère de sortie** : le formulaire de référence (copié dans
-`backend/tests/donnees/`) passe le contrôle sans erreur ni avis, est **téléversé, publié et affecté à une commune**,
+FNCT qui téléverse dans une commune ; les formulaires fautifs fabriqués par la campagne (dont le **type non
+supporté, `geoshape`, refusé avec un message qui nomme la ligne 3**, au contrôle et au téléversement, et un fichier
+externe qui ne correspond à aucune liste SIIPI), un fichier qui n'est pas un classeur ; puis ce qu'elle neutralise
+sans refuser (métadonnées, `siipi_personnel`, un autre formulaire qui porte un groupe « Personnel », « Nom et
+Prénom », `personnel.csv`, `pulldata('personnel', …)` et ce qui en dépend) ; puis, en base, une version publiée
+réécrite, un état qui recule, deux versions publiées, un formulaire communal affecté ou « type ». Le parcours suit le
+**critère de sortie** : **le formulaire de la FNCT, inchangé** (copié dans `backend/tests/donnees/`, son empreinte
+vérifiée) passe le contrôle sans erreur, ses éléments neutralisés présents et marqués, aucune liste de personnel
+servie, `engins.csv` lu depuis `siipi_engins` ; il est **téléversé, publié et affecté à une commune**,
 qui l'a en service et lit sa définition, quand une autre ne le voit pas ; versions, retrait, fichier d'origine
 téléchargé à l'identique, bibliothèque des formulaires types et copies, affectation à toutes qui clôt la précédente,
-journal d'audit sans la définition. Deux communes de test, des comptes temporaires, des formulaires nationaux
-`test_f1_…` effacés en partant ; aucune ligne d'une commune réelle ne bouge et le formulaire type du seed n'est que lu.
+journal d'audit sans la définition ; depuis la relecture, aussi les cas corrigés ci-dessus, le retrait de la version
+en service, l'écriture d'un directeur sur le formulaire type (403) et `FORCE ROW LEVEL SECURITY` sur les trois
+tables. Deux communes de test, des comptes temporaires, des formulaires nationaux `test_f1_…` effacés en partant,
+par leur identifiant ; aucune ligne d'une commune réelle ne bouge et le formulaire type du seed n'est que lu.
 
 ### Non fait (suite du jalon)
 - Le rôle « agent de terrain » et le téléchargement des formulaires et des listes `siipi_` par le téléphone (F2, F3).
-- L'ouverture du formulaire de référence dans Kobo reste à faire par une personne (critère de F0).
+- L'ouverture du formulaire de référence dans Kobo reste à confirmer par une personne (critère de F0) : il vient de
+  Kobo, mais sa prévisualisation demande ses fichiers joints (`engins.csv`, `personnel.csv`), que le dépôt ne porte
+  pas — `personnel.csv` nomme des agents.
+- Les choix `benne` et `tracteur` de la liste `type_engin` du formulaire de la FNCT ne sont pas les types d'engin de
+  SIIPI (`benne_tasseuse`, `tracteur`, …) : servi tel quel, le filtre `type_engin=${type_engin}` ne retiendrait aucune
+  benne. Constaté, non corrigé (le formulaire ne se modifie pas) ; à régler au service de la liste (F3) ou par la FNCT.
 
 ## [0.15.96] — 2026-11-12 — Jalon G, lot G4b : les avenants et le renouvellement des conventions
 

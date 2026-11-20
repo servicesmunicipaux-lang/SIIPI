@@ -31,6 +31,7 @@ type Noeud = {
   parametres: Record<string, string>;
   liste: string | null;
   liste_siipi: string | null;
+  neutralise?: { motif_fr: string; motif_ar: string; point_ouvert: string } | null;
   enfants?: Noeud[];
 };
 type Choix = { nom: string; libelle: { fr: string | null; ar: string | null } };
@@ -43,6 +44,7 @@ export type DefinitionFormulaire = {
   trace: { question: string; intervalle_s: number; distance_m: number | null } | null;
   troncon: string | null;
   point: string | null;
+  neutralises?: { nom: string; ligne: number; type: string }[];
 };
 
 const METADONNEES = new Set(['start', 'end', 'today']);
@@ -115,9 +117,13 @@ export function ApercuFormulaire({ definition }: { definition: DefinitionFormula
     }
   };
 
+  // Un élément neutralisé (ce qui désigne une personne, DECISIONS_2026-11-12 § 3) n'est
+  // jamais montré à l'agent : l'aperçu ne le montre pas non plus, il le nomme au-dessus.
+  const neutralises = definition.neutralises ?? [];
+
   const rendre = (liste: Noeud[]): ReactNode =>
     liste.map((q) => {
-      if (METADONNEES.has(q.type)) return null;
+      if (q.neutralise || METADONNEES.has(q.type)) return null;
       if (q.type === 'calculate') {
         return calculs ? (
           <div key={q.nom} className="rounded border border-dashed border-ardoise-200 px-2 py-1 text-xs text-ardoise-500" dir="ltr">
@@ -180,6 +186,11 @@ export function ApercuFormulaire({ definition }: { definition: DefinitionFormula
           {t('formulairesTerrain.apercu.montrerCalculs')}
         </label>
       </div>
+      {neutralises.length > 0 && (
+        <p className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          {t('formulairesTerrain.apercu.neutralises', { n: neutralises.length, liste: neutralises.map((x) => x.nom).join(', ') })}
+        </p>
+      )}
       {metadonnees.length > 0 && (
         <p className="mb-3 text-xs text-ardoise-600">{t('formulairesTerrain.apercu.metadonnees', { liste: metadonnees.join(', ') })}</p>
       )}

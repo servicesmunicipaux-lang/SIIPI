@@ -4976,6 +4976,7 @@
     "liste": "Une liste de communes",
     "nCommunes": "{{n}} commune(s)",
     "nonAffecte": "Non affecté",
+    "affecteSansVersion": "Affecté, aucune version en service",
     "ouvrir": "Ouvrir",
     "copieDe": "Copie de {{code}} (v{{n}})",
     "copierNational": "Copier en formulaire national",
@@ -5021,7 +5022,8 @@
       "son": "Enregistrer un son",
       "position": "Position prise automatiquement",
       "trajet": "Trajet enregistré automatiquement : un point toutes les {{s}} s.",
-      "ligne": "Tracer une ligne"
+      "ligne": "Tracer une ligne",
+      "neutralises": "{{n}} éléments neutralisés, jamais affichés, collectés ni envoyés (ils désignent une personne, son téléphone ou sa position ; décision de la FNCT en attente) : {{liste}}."
     }
   }
 }

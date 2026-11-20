@@ -33953,6 +33953,9 @@ export interface paths {
                     "application/json": {
                         nomFichier: string;
                         contenu: string;
+                        code?: string;
+                        titreFr?: string;
+                        titreAr?: string;
                     };
                 };
             };
@@ -33987,6 +33990,8 @@ export interface paths {
                                 groupes: number;
                                 repetitions: number;
                                 listes: number;
+                                /** @description Éléments neutralisés : gardés dans la définition, marqués, jamais affichés, collectés ni envoyés (ce qui désigne une personne, DECISIONS_2026-11-12 § 3). */
+                                neutralises: number;
                                 langues: ("fr" | "ar")[];
                             } | null;
                         };
@@ -34207,6 +34212,9 @@ export interface paths {
                     "application/json": {
                         nomFichier: string;
                         contenu: string;
+                        code?: string;
+                        titreFr?: string;
+                        titreAr?: string;
                     };
                 };
             };
@@ -34245,6 +34253,8 @@ export interface paths {
                                 groupes: number;
                                 repetitions: number;
                                 listes: number;
+                                /** @description Éléments neutralisés : gardés dans la définition, marqués, jamais affichés, collectés ni envoyés (ce qui désigne une personne, DECISIONS_2026-11-12 § 3). */
+                                neutralises: number;
                                 langues: ("fr" | "ar")[];
                             } | null;
                             /** @description La définition JSON (format siipi-formulaire/1), seule forme que lit l’application : docs/specs_metier/jalon_f/DEFINITION_FORMULAIRE.md. */
@@ -34857,6 +34867,9 @@ export interface paths {
                     "application/json": {
                         nomFichier: string;
                         contenu: string;
+                        code?: string;
+                        titreFr?: string;
+                        titreAr?: string;
                     };
                 };
             };
@@ -34891,6 +34904,8 @@ export interface paths {
                                 groupes: number;
                                 repetitions: number;
                                 listes: number;
+                                /** @description Éléments neutralisés : gardés dans la définition, marqués, jamais affichés, collectés ni envoyés (ce qui désigne une personne, DECISIONS_2026-11-12 § 3). */
+                                neutralises: number;
                                 langues: ("fr" | "ar")[];
                             } | null;
                         };
@@ -35159,6 +35174,8 @@ export interface paths {
                                 groupes: number;
                                 repetitions: number;
                                 listes: number;
+                                /** @description Éléments neutralisés : gardés dans la définition, marqués, jamais affichés, collectés ni envoyés (ce qui désigne une personne, DECISIONS_2026-11-12 § 3). */
+                                neutralises: number;
                                 langues: ("fr" | "ar")[];
                             } | null;
                         };
@@ -38393,6 +38410,8 @@ export interface components {
             } | null;
             affecte_a_toutes: boolean;
             communes_affectees: number;
+            /** @description Affecté, mais aucune version publiée : rien n’est en service, le téléphone ne reçoit rien. */
+            affecte_sans_version: boolean;
         };
     };
     responses: never;

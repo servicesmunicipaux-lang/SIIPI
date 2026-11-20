@@ -86,7 +86,7 @@ Sous la proposition B du § 1.3, `app.can_read_commune()` et `app.can_write_comm
 
 ## 2. F0.2 — Le premier périmètre : le relevé de circuit
 
-Proposition : confirmer le relevé de circuit (`SPEC_F:19`, `DEC:22`). Le formulaire de référence est dans `docs/specs_metier/jalon_f/formulaire_reference/` : `releve_circuit_reference.xlsx`, ses CSV d'exemple (`siipi_engins.csv`, `siipi_circuits.csv`) et un `README.md`. **Il suit ce cadrage, pas l'inverse** : le cadrage propose, le formulaire illustre ; si la FNCT retient autre chose, le formulaire se régénère. pyxform 4.5.0 le convertit ; ce contrôle se refait après chaque régénération, et l'ouverture dans Kobo reste à une personne (§ 8).
+Proposition : confirmer le relevé de circuit (`SPEC_F:19`, `DEC:22`). *(16/11/2026 : le formulaire décrit ci-dessous est remplacé par le formulaire de la FNCT, pris tel quel, `formulaire_reference/collecte_donnees_primaires_fnct.xlsx` ; voir les notes des §§ 3 et 4.)* Le formulaire de référence était dans `docs/specs_metier/jalon_f/formulaire_reference/` : `releve_circuit_reference.xlsx`, ses CSV d'exemple (`siipi_engins.csv`, `siipi_circuits.csv`) et un `README.md`. **Il suit ce cadrage, pas l'inverse** : le cadrage propose, le formulaire illustre ; si la FNCT retient autre chose, le formulaire se régénère. pyxform 4.5.0 le convertit ; ce contrôle se refait après chaque régénération, et l'ouverture dans Kobo reste à une personne (§ 8).
 
 ### 2.1 Ce que le formulaire de référence contient
 
@@ -118,6 +118,13 @@ Correspondance proposée des douze choix de la liste `zr6co26` : `parc` → `par
 ---
 
 ## 3. F0.3 — Le sous-ensemble XLSForm
+
+> **Note du 16/11/2026 — la proposition change : le formulaire de la FNCT est la référence.** Karim Larguech a remis le formulaire de la FNCT (`test_v3.xlsx`, export Kobo) avec la consigne « voici le xls type donc ne développe pas un formulaire ». Il est adopté tel quel (`formulaire_reference/collecte_donnees_primaires_fnct.xlsx`) et remplace `releve_circuit_reference.xlsx` ; c'est donc SIIPI qui le lit, et plusieurs refus de cette section deviennent des **lectures** ou des **neutralisations** :
+> - **Lus, plus refusés :** une feuille `settings` sans `form_id` ni `form_title` (§ 3.7 : identifiant et titre tirés du code et des titres donnés au téléversement, sinon du nom du fichier, avec un avis) ; le réglage `unset capture=location interval=5` dans `default` d'un `geotrace` (§ 3.5 : lu comme réglage du trajet, avec un avis) ; un fichier externe qui correspond à une liste SIIPI (`engins.csv` → `siipi_engins`, § 3.6 et § 4.3) ; un `choice_filter` qui nomme en nu une colonne de la liste filtrée (§ 3.4).
+> - **Neutralisés, plus refusés :** `start-geopoint`, `username`, `deviceid`, `phonenumber`, `audit` (§ 3.2) ; `siipi_personnel` et `personnel.csv`, un groupe « personnel », une question qui fait saisir un nom, `pulldata('personnel', …)` et tout ce qui en dépend. Un élément neutralisé reste dans la définition, marqué, et n'est jamais affiché, collecté ni envoyé ; chaque neutralisation est dite par un avis qui nomme la ligne et le point ouvert. Les points ouverts 1 et 2 (`DEC:33-34`) **ne sont pas tranchés** : la neutralisation tient leurs lignes rouges sans exiger que le formulaire soit réécrit.
+> - **Restent refusés**, avec la ligne : les types non supportés (`geoshape`…), `video`, `or_other`, les fonctions hors liste, un fichier qui ne correspond à aucune liste SIIPI, les réglages de trace dans `parameters`, les réglages qui enverraient les données ailleurs.
+>
+> Le contrat de la définition est `DEFINITION_FORMULAIRE.md` (§ 4.1 fichiers externes, § 5 trajet et répétition des points, § 8 neutralisation) ; le formulaire, `formulaire_reference/README.md`. Les tableaux ci-dessous restent la proposition du 13/11, lue avec cette note.
 
 États : **S** supporté (proposé), **R** refusé (proposé), **D** à décider (avec la proposition). Tout refus cite la feuille et la ligne (F1.2, `SPEC_F:221`). Dans les messages, `{n}` est le numéro de ligne.
 
@@ -194,6 +201,12 @@ Correspondance proposée des douze choix de la liste `zr6co26` : `parc` → `par
 ---
 
 ## 4. F0.4 — Les conventions de nommage
+
+> **Note du 16/11/2026 — le formulaire de la FNCT est la référence** (voir la note du § 3). Les conventions de cette section restent celles qu'un formulaire *nouveau* suit, mais le formulaire de la FNCT ne les suit pas et n'est pas réécrit ; SIIPI le lit ainsi :
+> - **Fichiers externes (§ 4.2, § 4.3).** Un fichier sans préfixe `siipi_` n'est plus refusé s'il correspond à une liste SIIPI : `engins.csv` et `pulldata('engins', …)` sont servis depuis `siipi_engins`, avec les colonnes que le formulaire emploie (`name`, `label`, `matricule` ← `immatriculation`, `id_commune` ← code municipal de la commune de l'agent, `type_engin` ← `type`). La correspondance est écrite dans la définition (`fichiers`). Un fichier qui ne correspond à aucune liste reste refusé, nommé. `personnel.csv` n'est **jamais servi** : la question qui le nomme est neutralisée (point ouvert 2, non tranché).
+> - **`point` (§ 4.1).** Une répétition qui contient un `geopoint` est reconnue comme la répétition des points relevés, quel que soit son nom (`group_yr3lt49`), avec un avis.
+> - **Réglages de la trace (§ 4.3).** Le réglage écrit par Kobo dans `default` du `trajet` (`interval=5`) est lu, avec un avis ; les `calculate` réservés de l'option B restent lus et l'emportent s'ils existent. L'écart avec `SPEC_F:206` reste à valider.
+> - **Ce qui sort du formulaire Kobo (§ 2.2)** n'en sort plus : le formulaire est pris tel quel. Les éléments que le § 2.2 retirait pour les lignes rouges (métadonnées, listes nominatives, « Nom et Prénom », photo d'une personne) sont neutralisés ; les autres (gouvernorat et commune, aiguillage, dates cachées, `Point` en choix multiple, types d'engin, noms automatiques) sont lus tels quels, et leurs écarts sont des constats (`formulaire_reference/README.md` § 4).
 
 ### 4.1 Noms réservés
 

@@ -9,9 +9,11 @@ La définition est gardée avec sa version (`formulaires_terrain_versions.defini
 `GET /formulaires-terrain/versions/{id}` (champ `definition`). Le fichier d'origine reste disponible par `GET /formulaires-terrain/versions/{id}/fichier`,
 pour être rouvert dans Kobo ; l'application ne le lit jamais.
 
-Le contenu admis est le sous-ensemble arrêté au cadrage (`F0_CADRAGE.md` § 3) et ses conventions (§ 4). Ce qui en sort est **refusé au
-téléversement**, avec la feuille, la ligne et la raison : une définition enregistrée ne contient donc jamais un type, une colonne ou une fonction
-que l'application n'aurait pas à lire.
+Le contenu admis est le sous-ensemble arrêté au cadrage (`F0_CADRAGE.md` § 3) et ses conventions (§ 4), lus depuis le 16/11/2026 de façon à
+**accepter tel quel le formulaire de la FNCT** (`formulaire_reference/collecte_donnees_primaires_fnct.xlsx`, export Kobo). Ce qui en sort est
+**refusé au téléversement**, avec la feuille, la ligne et la raison : une définition enregistrée ne contient donc jamais un type, une colonne ou
+une fonction que l'application n'aurait pas à lire. Ce qui désigne une personne n'est pas refusé : il est **neutralisé** (§ 8) — présent dans
+la définition, marqué, jamais affiché, collecté ni envoyé.
 
 ## 1. Racine
 
@@ -22,27 +24,34 @@ que l'application n'aurait pas à lire.
                   "langue_defaut": "fr", "langues": ["fr", "ar"] },
   "questions": [ /* nœuds, dans l'ordre de la feuille survey */ ],
   "listes": { "type_point": [ /* choix */ ] },
-  "listes_siipi": [ { "nom": "siipi_engins", "colonnes": ["name", "label", "immatriculation", "type", "classe_collecte", "capacite_m3"], "questions": ["engin"] } ],
-  "trace": { "question": "trajet", "intervalle_s": 5, "distance_m": null, "intervalle_origine": "formulaire" },
-  "troncon": "troncon",
-  "point": "point"
+  "listes_siipi": [ { "nom": "siipi_engins", "colonnes": ["name", "label", "immatriculation", "type", "classe_collecte", "capacite_m3"], "questions": ["engin", "matricule_engin"] } ],
+  "fichiers": [ { "fichier": "engins.csv", "liste_siipi": "siipi_engins",
+                  "colonnes": { "name": "name", "label": "label", "matricule": "immatriculation", "id_commune": "commune:code_municipalite", "type_engin": "type" },
+                  "questions": ["engin", "matricule_engin"] } ],
+  "trace": { "question": "trajet", "intervalle_s": 5, "distance_m": null, "intervalle_origine": "formulaire",
+             "reglage_kobo": "unset capture=location interval=5" },
+  "troncon": null,
+  "point": "group_yr3lt49",
+  "neutralises": [ { "nom": "username", "ligne": 6, "type": "username", "motif_fr": "…", "motif_ar": "…", "point_ouvert": "DECISIONS_2026-11-12.md § 3, points ouverts 1 et 2" } ]
 }
 ```
 
 | Champ | Type | Sens |
 |---|---|---|
 | `format` | texte | Toujours `siipi-formulaire/1` pour ce document. |
-| `formulaire.id` | texte | Le `form_id` de la feuille `settings` (exigé). Le code SIIPI du formulaire peut en différer (copie). |
-| `formulaire.titre` | libellé | `form_title` (exigé), en français ; `form_title::العربية (ar)` s'il existe. |
+| `formulaire.id` | texte | Le `form_id` de la feuille `settings`. **Sans `form_id`** (le formulaire de la FNCT n'en a pas, ni de `settings` autre que `style`) : le code donné au téléversement (`code`), ou, pour une nouvelle version, le code du formulaire ; à défaut, le nom du fichier sans extension, ramené à un identifiant (`collecte_donnees_primaires_fnct`) — avec un avis qui dit d'où il vient. Un `code` donné à la création l'emporte sur `form_id` (avis). Le code SIIPI du formulaire peut en différer (copie). |
+| `formulaire.titre` | libellé | `form_title`, en français ; `form_title::العربية (ar)` s'il existe. **Sans `form_title`** : le titre donné au téléversement (`titreFr`, `titreAr`), sinon le nom du fichier (avis). |
 | `formulaire.version` | texte ou `null` | La valeur `version` de `settings`, telle quelle. Le numéro de version de SIIPI est à part (`numero`). |
 | `formulaire.langue_defaut` | `fr` ou `ar` | `default_language` lu ; à défaut, `fr`. |
 | `formulaire.langues` | liste | Les langues réellement présentes dans les libellés (`fr`, `ar`). Sans `ar` : avis « Aucun libellé arabe ». |
 | `questions` | liste de nœuds | L'arbre des questions et des groupes (§ 2). |
 | `listes` | objet | Les listes de choix de la feuille `choices` **employées** par une question (§ 3). Une liste déclarée et jamais employée est laissée (avis). |
-| `listes_siipi` | liste | Les listes servies par SIIPI qu'emploie le formulaire (§ 4). |
+| `listes_siipi` | liste | Les listes servies par SIIPI qu'emploie le formulaire (§ 4), par des éléments non neutralisés. |
+| `fichiers` | liste | Chaque fichier externe du formulaire (`engins.csv`, `siipi_engins.csv`…), la liste SIIPI qui le sert et la source de chacune de ses colonnes (§ 4). |
 | `trace` | objet ou `null` | Les réglages du trajet (§ 5) ; `null` sans question `trajet`. |
 | `troncon` | texte ou `null` | Le nom du groupe des questions de tronçon (`troncon`) s'il existe. |
-| `point` | texte ou `null` | Le nom du groupe répété des points (`point`) s'il existe. |
+| `point` | texte ou `null` | Le nom du groupe répété des points : `point`, ou la répétition repérée par son `geopoint` (§ 5). |
+| `neutralises` | liste | Chaque élément neutralisé : `nom`, `ligne`, `type`, `motif_fr`, `motif_ar`, `point_ouvert` (§ 8). |
 
 Un **libellé** est toujours un objet `{ "fr": texte|null, "ar": texte|null }`. Un champ facultatif absent vaut `null` (jamais une chaîne vide).
 L'application affiche la langue de l'agent si elle est présente, sinon l'autre.
@@ -65,26 +74,29 @@ Chaque ligne de la feuille `survey` (hors `end_group`, `end_repeat`) donne un n�
 | `contrainte` | texte ou `null` | `constraint`, en texte (§ 6). Sans `constraint_message` : avis. |
 | `message_contrainte` | libellé ou `null` | `constraint_message`. |
 | `calcul` | texte ou `null` | `calculation`, en texte (§ 6). |
-| `filtre_choix` | texte ou `null` | `choice_filter`, en texte ; il peut nommer toute colonne de la liste (`classe_collecte`, `name`). |
-| `defaut` | texte ou `null` | `default`, tel quel. |
+| `filtre_choix` | texte ou `null` | `choice_filter`, en texte. Il nomme **en nu une colonne de la liste filtrée** (sémantique ODK) : une colonne de la feuille `choices` (`gouv_id`) ou du fichier externe (`id_commune`, `type_engin` de `engins.csv`), même quand une question porte le même nom ; `${nom}` désigne une question. |
+| `defaut` | texte ou `null` | `default`, tel quel — sauf sur `trajet`, où le réglage écrit par Kobo (`unset capture=location interval=5`) est lu dans `trace` et `defaut` vaut `null`. |
 | `parametres` | objet | `parameters` lu en `clé → valeur` : seuls `max-pixels` (image) et `randomize=false` (choix, sans effet) sont admis. |
 | `liste` | texte ou `null` | Pour `select_one` / `select_multiple` : le nom de la liste dans `listes`. |
-| `liste_siipi` | texte ou `null` | Pour `select_one_from_file` : le nom de la liste servie (`siipi_engins`…), sans `.csv`. |
+| `liste_siipi` | texte ou `null` | Pour `select_one_from_file` : la liste SIIPI qui sert le fichier (`siipi_engins` pour `engins.csv`) ; `null` si l'élément est neutralisé. |
+| `fichier` | texte ou `null` | Pour `select_one_from_file` : le fichier tel que le formulaire le nomme (`engins.csv`, `personnel.csv`). |
+| `neutralise` | objet ou `null` | `{ "motif_fr", "motif_ar", "point_ouvert" }` : l'élément est neutralisé (§ 8). `null` sinon. |
 | `enfants` | liste de nœuds | Seulement pour `groupe` et `repetition`. |
 
 **Types** (`type`) : `text`, `integer`, `decimal`, `date`, `datetime`, `note`, `calculate`, `select_one`, `select_multiple`,
 `select_one_from_file`, `image`, `audio`, `geopoint`, `geotrace`, `groupe`, `repetition`, et les métadonnées `start`, `end`, `today`
-— remplies par l'application sans question : début et fin de la session (instants avec décalage), jour de Tunis.
+— remplies par l'application sans question : début et fin de la session (instants avec décalage), jour de Tunis. Les métadonnées
+`start-geopoint`, `username`, `deviceid`, `phonenumber`, `audit` figurent avec ce type, **toujours neutralisées** (§ 8).
 
 **Structure.** Un groupe peut en contenir d'autres ; une répétition ne contient jamais une autre répétition. Le groupe `troncon` est hors de toute
 répétition ; la répétition `point` est hors de `troncon` (l'application rattache le point au tronçon en cours) ; la question `trajet` est à la
 racine.
 
-**Refusés au téléversement** (le message est celui du cadrage § 3) : `video` (la vidéo est un objet libre, F5), `start-geopoint`, `username`,
-`deviceid`, `phonenumber`, `audit` (ils désigneraient une personne, son téléphone ou sa position), `or_other`, `geoshape`, `time`, `range`,
-`rank`, `barcode`, `file`, `acknowledge` et tout autre type ; les colonnes `appearance`, `read_only`, `repeat_count`, `trigger`, `media::…`,
-`file` remplie et toute colonne inconnue remplie ; `randomize=true`, `seed` ; les réglages de trace dans `parameters` ou `default` ; dans
-`settings`, `public_key`, `submission_url`, `auto_send`, `auto_delete`. `style` est ignoré (avis).
+**Refusés au téléversement** (le message est celui du cadrage § 3) : `video` (la vidéo est un objet libre, F5), `or_other`, `geoshape`,
+`time`, `range`, `rank`, `barcode`, `file`, `acknowledge` et tout autre type ; les colonnes `appearance`, `read_only`, `repeat_count`,
+`trigger`, `media::…`, `file` remplie et toute colonne inconnue remplie ; `randomize=true`, `seed` ; les réglages de trace dans `parameters` ;
+dans `settings`, `public_key`, `submission_url`, `auto_send`, `auto_delete`. `style` est ignoré (avis). `start-geopoint`, `username`,
+`deviceid`, `phonenumber`, `audit` ne sont plus refusés depuis le 16/11/2026 : ils sont neutralisés (§ 8).
 
 ## 3. Listes de choix
 
@@ -112,11 +124,32 @@ fixées par le cadrage § 4.2 :
 | `siipi_circuits` | `name`, `label`, `code`, `mode_collecte`, `poste`, `voyages_par_jour`, `vehicule_id` |
 | `siipi_points` | `name`, `label`, `circuit_id`, `voyage`, `ordre`, `type`, `lat`, `lng` |
 
-`siipi_personnel` est **réservée et non servie** tant que le point ouvert 2 (`DECISIONS_2026-11-12.md` § 3) n'est pas tranché : un formulaire
-qui l'emploie est refusé. Tout autre nom `siipi_…` est refusé ; un `pulldata` sur une colonne absente du tableau est refusé.
+`siipi_personnel` est **réservée et non servie** tant que le point ouvert 2 (`DECISIONS_2026-11-12.md` § 3) n'est pas tranché : la question
+qui l'emploie est **neutralisée** (§ 8), le formulaire n'est pas refusé. Tout autre nom `siipi_…` est refusé ; un `pulldata` sur une colonne
+absente du tableau est refusé.
 
-Chaque entrée de `listes_siipi` dit la liste, ses colonnes, et les questions qui la choisissent. L'application ajoute en fin de chaque liste
-servie le choix `autre` (« Autre », « أخرى »), qui ouvre la saisie hors liste ; `pulldata` rend une chaîne vide pour `autre`.
+Chaque entrée de `listes_siipi` dit la liste, ses colonnes, et les questions qui la choisissent (par `select_one_from_file` ou `pulldata`).
+L'application ajoute en fin de chaque liste servie le choix `autre` (« Autre », « أخرى »), qui ouvre la saisie hors liste ; `pulldata` rend une
+chaîne vide pour `autre`.
+
+### 4.1 Les fichiers externes et leur correspondance (`fichiers`)
+
+Un formulaire Kobo nomme ses fichiers joints (`select_one_from_file engins.csv`, `pulldata('engins', …)`). SIIPI les sert **depuis une liste
+SIIPI de la commune de l'agent, avec les colonnes que le formulaire emploie**, par une table de correspondance tenue dans le code
+(`CORRESPONDANCES_FICHIERS`, `backend/src/services/xlsform.ts`) :
+
+| Fichier du formulaire | Liste SIIPI | Colonnes du fichier ← source dans SIIPI |
+|---|---|---|
+| `siipi_engins.csv`, `siipi_circuits.csv`, `siipi_points.csv` | la liste du même nom | chaque colonne du tableau ci-dessus, telle quelle |
+| `engins.csv` (formulaire de la FNCT) | `siipi_engins` | `name` ← `name` ; `label` ← `label` ; `matricule` ← `immatriculation` ; `id_commune` ← `commune:code_municipalite` (le code municipal de la commune de l'agent, le même sur chaque ligne : celui des choix `commune` du formulaire) ; `type_engin` ← `type` |
+
+Chaque entrée de `fichiers` porte `fichier` (tel qu'écrit), `liste_siipi`, `colonnes` (colonne du fichier → source ; une source `commune:…` est
+une valeur de la commune) et `questions`. Un `pulldata` ou un `choice_filter` ne peut nommer qu'une colonne du fichier. **Un fichier absent de
+la table est refusé, nommé** (« le fichier vehicules.csv ne correspond à aucune liste servie par SIIPI »). **`personnel.csv` n'est jamais
+servi** : il porte des noms d'agents ; la question qui le nomme est neutralisée (§ 8). Le service lui-même (le CSV envoyé au téléphone)
+viendra en F2–F3 ; il suivra cette table. Constat : les choix `benne` et `tracteur` de la liste `type_engin` du formulaire de la FNCT ne sont
+pas des valeurs de `vehicules.type` (`benne_tasseuse`…) ; le filtre `type_engin=${type_engin}` ne retiendrait pas une benne tasseuse. Le
+formulaire ne se modifie pas : à régler au service de la liste (F3) ou par la FNCT.
 
 ## 5. La trace (`trace`) et les noms réservés
 
@@ -129,9 +162,21 @@ servie le choix `autre` (« Autre », « أخرى »), qui ouvre la saisie hors 
 | `point` | un `begin_repeat`, hors de `troncon` | Ses questions sont posées à chaque point posé sur la carte. |
 | `siipi_…` | jamais un nom de question | Réservé aux listes. |
 
-`trace` vaut `{ "question": "trajet", "intervalle_s": n, "distance_m": n|null, "intervalle_origine": "formulaire"|"defaut" }` :
-sans `trajet_intervalle_s`, l'intervalle est 5 s (`defaut`, avec un avis). Les réglages sont des `calculate` et non la colonne `parameters`
-(option B du cadrage § 4.3) : **écart à la spécification, à valider** — pyxform refuse `capture` et `interval` sur un `geotrace`.
+**La répétition des points repérée.** Sans répétition nommée `point`, la première répétition non neutralisée, hors de `troncon`, qui
+contient un `geopoint` (directement ou dans un groupe) est lue comme la répétition des points relevés : son `role` vaut `point`, son nom va
+dans `definition.point`, et un avis le dit. C'est le cas du formulaire de la FNCT (`group_yr3lt49`, « Points », ligne 66).
+
+`trace` vaut `{ "question": "trajet", "intervalle_s": n, "distance_m": n|null, "intervalle_origine": "formulaire"|"defaut", "reglage_kobo": texte|null }` :
+sans réglage, l'intervalle est 5 s (`defaut`, avec un avis). **Le réglage écrit par Kobo dans `default`** du `trajet`
+(`unset capture=location interval=5`, formulaire de la FNCT ligne 65) est lu : `interval=n` (1 à 60) donne l'intervalle (`formulaire`, avis
+« lu comme un réglage »), le texte est gardé dans `reglage_kobo`, et `defaut` du nœud vaut `null` ; il n'est jamais refusé. Un intervalle
+absent ou hors bornes laisse 5 s, avec un avis ; `trajet_intervalle_s`, s'il existe aussi, l'emporte (avis). Les réglages sont des
+`calculate` (ou le `default` de Kobo) et non la colonne `parameters`
+(option B du cadrage § 4.3) : **écart à la spécification, à valider** par Nacer et Karim Larguech (point toujours ouvert ; F1 a
+construit cette variante) — pyxform refuse `capture` et `interval` sur un `geotrace`.
+**Une seule trace par formulaire :** tout `geotrace` qui ne s'appelle pas `trajet` est refusé, même dans `point` ; une seconde
+trace n'appartiendrait ni à la session ni à un engin (`DECISIONS_2026-11-12.md` § 3, non tranché).
+Une valeur `default` qui porte une fonction ou un `${…}` est contrôlée comme une expression (même liste de fonctions).
 L'agent peut changer l'intervalle sur le téléphone (F4). Un nom réservé employé pour autre chose est refusé.
 
 ## 6. Expressions
@@ -145,7 +190,10 @@ ne les réécrit ni ne les évalue. Au téléversement, il vérifie seulement :
 - les **opérateurs** : `.`, `..`, `${nom}`, `and`, `or`, `=`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`, `*`, `div`, `mod`, les parenthèses et les
   chaînes entre apostrophes ou guillemets ; un chemin XPath (`/`, `[`, `@`) est refusé : une question se désigne par `${nom}` ;
 - chaque **`${nom}`** (dans une expression, une chaîne, un libellé ou `default`) désigne une question du formulaire ;
-- `pulldata` lit une liste `siipi_` servie, sur des colonnes servies.
+- `pulldata` lit un fichier de la table des correspondances (§ 4.1), sur ses colonnes ; `pulldata('personnel', …)` neutralise la question (§ 8) ;
+- un nom nu dans `choice_filter` est une colonne de la liste filtrée (§ 2).
+
+Les expressions d'un élément neutralisé ne sont ni contrôlées ni évaluées.
 
 L'application (F3) évalue ces expressions ; l'aperçu du portail les montre sous la question, sans les évaluer.
 
@@ -153,4 +201,26 @@ L'application (F3) évalue ces expressions ; l'aperçu du portail les montre sou
 
 Aucun nom d'agent, aucune liste nominative, aucun identifiant de téléphone, aucune position : ce sont les collectes (F2) qui portent les
 données, rattachées à une session, un engin et un circuit — jamais à une personne nommée (`DECISIONS_2026-11-12.md` § 3, points 1 et 2,
-non tranchés).
+non tranchés). Les questions neutralisées (§ 8) y figurent, avec leur libellé, mais aucune liste de personnes n'y est jointe et aucune ne
+sera servie.
+
+## 8. La neutralisation
+
+Un élément **neutralisé** reste dans la définition, à sa place, avec `neutralise = { "motif_fr", "motif_ar", "point_ouvert" }`. Il n'est
+**jamais affiché par l'application, jamais collecté, jamais envoyé** ; aucune expression qui lui appartient n'est évaluée ni contrôlée ; il
+ne compte dans aucun résumé (`resume.neutralises` les compte à part). Le formulaire n'est pas refusé : il reste tel que son auteur l'a écrit,
+et si la FNCT tranche autrement le point ouvert, la marque se lève sans que le fichier change. Chaque neutralisation produit un avis, qui
+nomme la ligne, la raison et le point ouvert de `DECISIONS_2026-11-12.md` § 3. **Tout formulaire** reçoit cette lecture, pas seulement
+celui de la FNCT.
+
+| Ce qui est neutralisé | Pourquoi | Point ouvert |
+|---|---|---|
+| Les métadonnées `username`, `deviceid`, `phonenumber` | Elles désignent la personne qui saisit, ou son téléphone | 1 et 2 |
+| `audit` | Il enregistrerait la position de l'agent à chaque question | 1 |
+| `start-geopoint` | La position est prise par le trajet et par chaque point, jamais au nom de l'agent | 1 |
+| Un groupe ou une répétition dont le nom ou le libellé dit « personnel » (`personnel_grp`, « Personnel »), avec tout ce qu'il contient | Il fait choisir ou saisir des agents | 2 |
+| Une question qui fait saisir un nom de personne (« Nom et Prénom », « Nom du chauffeur ») | Un nom d'agent | 2 |
+| `select_one_from_file personnel.csv` ou `siipi_personnel.csv` ; la question qui appelle `pulldata('personnel', …)` | Des noms d'agents, jamais servis au téléphone | 2 |
+| Tout élément qui dépend d'un élément neutralisé (calcul, condition, contrainte, libellé ou valeur qui le nomme par `${…}`) : `nb_chauffeurs`, `nb_agents` | Sans l'élément dont il dépend, il n'a pas de sens | celui de l'élément |
+
+Les types vraiment non supportés (`geoshape`…) restent **refusés**, avec la ligne, même dans un groupe neutralisé.

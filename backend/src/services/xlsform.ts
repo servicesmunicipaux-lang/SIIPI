@@ -14,6 +14,13 @@
 // faire, pas seulement ce qui ne va pas. Tous les refus sont rendus d'un coup,
 // pour qu'une seule relecture du classeur suffise.
 //
+// LE FORMULAIRE DE LA FNCT EST ACCEPTÉ TEL QUEL (16/11/2026, formulaire_reference/
+// collecte_donnees_primaires_fnct.xlsx) : c'est ce code qui s'adapte à lui, jamais
+// l'inverse. Ce qui y désigne une personne est NEUTRALISÉ (gardé, marqué, jamais
+// affiché, collecté ni envoyé), pas refusé — et tout autre formulaire reçoit la
+// même lecture. Les lignes rouges de DECISIONS_2026-11-12 § 3 tiennent ainsi sans
+// qu'un formulaire de référence ait à être réécrit.
+//
 // LE CLASSEUR EST LU PAR `xlsx.ts`, le seul lecteur de classeurs de SIIPI.
 
 import { ErreurXlsx, estXlsx, lireFeuillesXlsx } from './xlsx.js';
@@ -28,7 +35,20 @@ export type TypeQuestion =
   | 'text' | 'integer' | 'decimal' | 'date' | 'datetime' | 'note' | 'calculate'
   | 'select_one' | 'select_multiple' | 'select_one_from_file'
   | 'image' | 'audio' | 'geopoint' | 'geotrace'
-  | 'start' | 'end' | 'today';
+  | 'start' | 'end' | 'today'
+  // Lus, gardés, jamais remplis : toujours neutralisés (voir `neutralise`).
+  | 'start-geopoint' | 'username' | 'deviceid' | 'phonenumber' | 'audit';
+
+/**
+ * Un élément NEUTRALISÉ : gardé dans la définition, à sa place, mais jamais
+ * affiché par l'application, jamais collecté, jamais envoyé. C'est la lecture du
+ * formulaire de la FNCT (16/11/2026) : il porte des éléments qui désignent une
+ * personne (métadonnées du téléphone, noms d'agents) ; le refuser obligerait à
+ * réécrire un formulaire de référence, le garder tel quel servirait des noms au
+ * téléphone. Le point ouvert reste nommé : s'il est tranché autrement, la marque
+ * se lève sans que le fichier ait changé.
+ */
+export type Neutralisation = { motif_fr: string; motif_ar: string; point_ouvert: string };
 
 export type Noeud = {
   type: TypeQuestion | 'groupe' | 'repetition';
@@ -48,10 +68,19 @@ export type Noeud = {
   parametres: Record<string, string>;
   liste: string | null;
   liste_siipi: string | null;
+  /** Le fichier nommé par le formulaire (select_one_from_file engins.csv), tel qu'écrit. */
+  fichier: string | null;
+  neutralise: Neutralisation | null;
   enfants?: Noeud[];
 };
 
 export type Choix = { nom: string; libelle: Libelle; colonnes: Record<string, string> };
+
+/**
+ * Un fichier externe du formulaire et la liste SIIPI qui le sert : chaque colonne
+ * du fichier, telle que le formulaire l'emploie, et sa source dans SIIPI.
+ */
+export type FichierExterne = { fichier: string; liste_siipi: string; colonnes: Record<string, string>; questions: string[] };
 
 export type Definition = {
   format: typeof FORMAT_DEFINITION;
@@ -59,9 +88,14 @@ export type Definition = {
   questions: Noeud[];
   listes: Record<string, Choix[]>;
   listes_siipi: Array<{ nom: string; colonnes: string[]; questions: string[] }>;
-  trace: { question: string; intervalle_s: number; distance_m: number | null; intervalle_origine: 'formulaire' | 'defaut' } | null;
+  fichiers: FichierExterne[];
+  trace: {
+    question: string; intervalle_s: number; distance_m: number | null; intervalle_origine: 'formulaire' | 'defaut';
+    reglage_kobo: string | null;
+  } | null;
   troncon: string | null;
   point: string | null;
+  neutralises: Array<{ nom: string; ligne: number; type: string } & Neutralisation>;
 };
 
 export type ResultatXlsForm = {
@@ -69,8 +103,15 @@ export type ResultatXlsForm = {
   erreurs: Constat[];
   avis: Constat[];
   definition: Definition | null;
-  resume: { questions: number; groupes: number; repetitions: number; listes: number; langues: Array<'fr' | 'ar'> } | null;
+  resume: { questions: number; groupes: number; repetitions: number; listes: number; neutralises: number; langues: Array<'fr' | 'ar'> } | null;
 };
+
+/**
+ * Ce que la route ou le seed sait du fichier hors de son contenu. Ce ne sont que
+ * des valeurs DE RECHANGE : un form_id ou un form_title écrit dans settings
+ * l'emporte toujours.
+ */
+export type OptionsLecture = { nomFichier?: string; code?: string; titre?: { fr?: string | null; ar?: string | null } };
 
 // ---------------------------------------------------------------------------
 // Le sous-ensemble (cadrage § 3) et les conventions (cadrage § 4)
@@ -95,6 +136,90 @@ export const LISTES_SIIPI: Readonly<Record<string, readonly string[]>> = {
 /** Réservée, jamais servie tant que le point ouvert 2 n'est pas tranché (cadrage § 1.5). */
 const LISTE_NON_SERVIE = 'siipi_personnel';
 const NOMS_LISTES_SIIPI = Object.keys(LISTES_SIIPI).join(', ');
+
+/**
+ * Les fichiers externes qu'un formulaire peut nommer (select_one_from_file x.csv,
+ * pulldata('x', …)), et la liste SIIPI qui les sert, colonne par colonne. Les
+ * listes siipi_ se servent telles quelles ; `engins` est le fichier du formulaire
+ * de la FNCT (Kobo), servi depuis siipi_engins avec SES noms de colonnes.
+ * Une source « commune:… » est une valeur de la commune de l'agent, la même sur
+ * chaque ligne (id_commune : le code municipal, celui des choix `commune` du
+ * formulaire de la FNCT). Un fichier absent de cette table est refusé, nommé.
+ */
+const identite = (liste: string) => Object.fromEntries(LISTES_SIIPI[liste].map((c) => [c, c]));
+export const CORRESPONDANCES_FICHIERS: Readonly<Record<string, { liste: string; colonnes: Record<string, string> }>> = {
+  siipi_engins: { liste: 'siipi_engins', colonnes: identite('siipi_engins') },
+  siipi_circuits: { liste: 'siipi_circuits', colonnes: identite('siipi_circuits') },
+  siipi_points: { liste: 'siipi_points', colonnes: identite('siipi_points') },
+  engins: {
+    liste: 'siipi_engins',
+    colonnes: { name: 'name', label: 'label', matricule: 'immatriculation', id_commune: 'commune:code_municipalite', type_engin: 'type' },
+  },
+};
+const NOMS_FICHIERS = Object.keys(CORRESPONDANCES_FICHIERS).map((f) => `${f}.csv`).join(', ');
+
+// Les points ouverts de DECISIONS_2026-11-12.md § 3 qu'une neutralisation laisse ouverts.
+const PO1 = 'DECISIONS_2026-11-12.md § 3, point ouvert 1 (la trace et la personne)';
+const PO2 = 'DECISIONS_2026-11-12.md § 3, point ouvert 2 (les noms d’agents)';
+const PO12 = 'DECISIONS_2026-11-12.md § 3, points ouverts 1 et 2';
+
+/** Les fichiers qui portent des noms d'agents : jamais servis, la question qui les nomme est neutralisée. */
+const FICHIERS_PERSONNES: ReadonlySet<string> = new Set(['personnel', LISTE_NON_SERVIE]);
+
+const NOMS_AGENTS: Neutralisation = {
+  motif_fr: 'Il désigne des agents par leur nom : aucun nom d’agent n’est saisi, servi au téléphone ni envoyé tant que la FNCT n’a pas tranché.',
+  motif_ar: 'يحدّد الأعوان بأسمائهم: لا يُدخَل أيّ اسم عون ولا يُرسَل إلى الهاتف ولا منه في انتظار قرار الجامعة.',
+  point_ouvert: PO2,
+};
+const METADONNEES_NEUTRALISEES: Readonly<Record<string, Neutralisation>> = {
+  'start-geopoint': {
+    motif_fr: 'La position est prise par le trajet et par chaque point, jamais au démarrage, au nom de l’agent.',
+    motif_ar: 'يُؤخذ الموقع من المسار ومن كل نقطة، لا عند فتح الاستمارة باسم العون.',
+    point_ouvert: PO1,
+  },
+  username: {
+    motif_fr: 'Il désignerait la personne qui saisit.',
+    motif_ar: 'يحدّد هوية الشخص الذي يُدخل البيانات.',
+    point_ouvert: PO12,
+  },
+  deviceid: {
+    motif_fr: 'Il désignerait le téléphone, donc la personne qui le porte.',
+    motif_ar: 'يحدّد الهاتف، أي الشخص الذي يحمله.',
+    point_ouvert: PO12,
+  },
+  phonenumber: {
+    motif_fr: 'Il désignerait le téléphone et son titulaire.',
+    motif_ar: 'يحدّد الهاتف وصاحبه.',
+    point_ouvert: PO12,
+  },
+  audit: {
+    motif_fr: 'Il enregistrerait la position de l’agent à chaque question.',
+    motif_ar: 'يسجّل موقع العون عند كل سؤال.',
+    point_ouvert: PO1,
+  },
+};
+
+/** Sans accents, en minuscules : « Prénom » et « prenom » se lisent pareil. */
+const normaliser = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+/** Un groupe du personnel : son nom ou son libellé dit « personnel ». */
+const estGroupePersonnel = (nom: string, libelleFr: string | null) =>
+  /(^|[^a-z])personnel([^a-z]|$)/.test(normaliser(nom)) || /(^|[^a-z])personnel([^a-z]|$)/.test(normaliser(libelleFr ?? ''));
+/** Une question qui fait saisir le nom d'une personne. */
+const estNomDePersonne = (nom: string, libelleFr: string | null) => {
+  const l = normaliser(libelleFr ?? '');
+  return /(^|_)nom_?et_?pr/.test(normaliser(nom))
+    || /\bnoms?\b[^.?]{0,20}\bprenoms?\b/.test(l)
+    || /\bnom (du|de l'|de l’|de la|des) (chauffeur|conducteur|agent|personnel|ouvrier|employe)/.test(l);
+};
+
+/** « test_v3.xlsx » → « test_v3 » ; un identifiant XLSForm tiré d'un nom de fichier. */
+function identifiantDeFichier(nomFichier: string): string | null {
+  const base = (nomFichier.split(/[\\/]/).pop() ?? '').replace(/\.[A-Za-z0-9]{1,5}$/, '');
+  let id = normaliser(base).replace(/[^a-z0-9_.-]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!id) return null;
+  if (!/^[a-z_]/.test(id)) id = `f_${id}`;
+  return id.slice(0, 100);
+}
 
 const COLONNES_SURVEY: ReadonlySet<string> = new Set([
   'type', 'name', 'label', 'hint', 'required', 'required_message', 'relevant', 'constraint', 'constraint_message',
@@ -199,12 +324,12 @@ function renvoisDe(texte: string): string[] {
   return [...texte.matchAll(/\$\{([^}]*)\}/g)].map((m) => m[1].trim());
 }
 
-type Expression = { ligne: number; colonne: string; texte: string; avecColonnesDeListe: boolean };
+type Expression = { ligne: number; colonne: string; texte: string; avecColonnesDeListe: boolean; noeud: Noeud };
 
 // ---------------------------------------------------------------------------
 // La lecture
 // ---------------------------------------------------------------------------
-export function lireXlsForm(octets: Buffer): ResultatXlsForm {
+export function lireXlsForm(octets: Buffer, options: OptionsLecture = {}): ResultatXlsForm {
   const erreurs: Constat[] = [];
   const avis: Constat[] = [];
   const refuser = (feuille: Feuille, ligne: number | null, message: string, colonne: string | null = null) =>
@@ -247,11 +372,20 @@ export function lireXlsForm(octets: Buffer): ResultatXlsForm {
   let titre: Libelle = { fr: null, ar: null };
   let versionXls: string | null = null;
   let langueDefaut: 'fr' | 'ar' = 'fr';
-  if (!settings || settings.rangees.length < 2) {
-    refuser('settings', null, 'Feuille settings : ajoutez form_title et form_id.');
-  } else {
+  let ligneReglages: number | null = null;
+  if (settings && settings.rangees.length >= 2) {
+    ligneReglages = settings.rangees[1].ligne;
     const entetes = settings.rangees[0].cellules.map((e, i) => lireEntete(e, i));
     const valeurs = settings.rangees[1];
+    // Une colonne répétée : la dernière l'emporterait en silence, et le form_id lu
+    // ne serait peut-être pas celui que l'auteur croit avoir écrit.
+    const vues = new Set<string>();
+    for (const c of entetes) {
+      if (!c.base) continue;
+      const cle = `${c.base}::${c.langue ?? c.autreLangue ?? ''}`;
+      if (vues.has(cle)) refuser('settings', null, `Feuille settings : la colonne ${c.entete} figure deux fois. Gardez-en une.`, c.base);
+      vues.add(cle);
+    }
     for (const c of entetes) {
       const v = (valeurs.cellules[c.indice] ?? '').trim();
       if (!c.base) continue;
@@ -274,11 +408,34 @@ export function lireXlsForm(octets: Buffer): ResultatXlsForm {
         signaler('settings', valeurs.ligne, `Feuille settings : ${c.base} n’est pas lu ; il est ignoré.`, c.base);
       }
     }
-    if (!titre.fr || !formId) refuser('settings', valeurs.ligne, 'Feuille settings : ajoutez form_title et form_id.');
-    else if (!NOM_VALIDE.test(formId) || formId.length > 100) {
+    if (formId && (!NOM_VALIDE.test(formId) || formId.length > 100)) {
       refuser('settings', valeurs.ligne, `Feuille settings : form_id « ${formId} » n’est pas un identifiant (lettres, chiffres, _ . -, 100 caractères au plus, sans espace).`, 'form_id');
     }
     if (versionXls && versionXls.length > 50) refuser('settings', valeurs.ligne, 'Feuille settings : version compte 50 caractères au plus.', 'version');
+  }
+  // Sans form_id ni form_title, le formulaire reste un XLSForm valide : Kobo les tire
+  // du nom du formulaire, et le formulaire de la FNCT n'en porte pas. SIIPI prend le
+  // code donné au téléversement, sinon le nom du fichier ; le titre donné, sinon ce
+  // nom. Les deux sont dits, pour qu'on sache d'où ils viennent.
+  if (!formId) {
+    const tire = options.code && NOM_VALIDE.test(options.code) ? options.code : identifiantDeFichier(options.nomFichier ?? '');
+    if (!tire) {
+      refuser('settings', ligneReglages, 'Feuille settings : ajoutez form_id, ou donnez un code au téléversement : le nom du fichier ne donne aucun identifiant.', 'form_id');
+    } else {
+      formId = tire;
+      signaler('settings', ligneReglages,
+        `Feuille settings : pas de form_id ; l’identifiant « ${formId} » est tiré ${options.code ? 'du code donné au téléversement' : 'du nom du fichier'}. Ajoutez form_id pour le fixer.`, 'form_id');
+    }
+  }
+  if (!titre.fr) {
+    const tire = options.titre?.fr?.trim() || (options.nomFichier ? (options.nomFichier.split(/[\\/]/).pop() ?? '').replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/[_]+/g, ' ').trim() : '') || formId;
+    if (tire) {
+      titre = { fr: tire, ar: titre.ar ?? (options.titre?.ar?.trim() || null) };
+      signaler('settings', ligneReglages,
+        `Feuille settings : pas de form_title ; le titre « ${tire} » est tiré ${options.titre?.fr ? 'du titre donné au téléversement' : 'du nom du fichier'}. Ajoutez form_title pour le fixer.`, 'form_title');
+    }
+  } else if (!titre.ar && options.titre?.ar?.trim()) {
+    titre = { ...titre, ar: options.titre.ar.trim() };
   }
 
   // --- Choix -----------------------------------------------------------------
@@ -352,11 +509,12 @@ export function lireXlsForm(octets: Buffer): ResultatXlsForm {
   const pile: Ouvert[] = [];
   const noms = new Map<string, number>();
   const expressions: Expression[] = [];
-  const libellesARenvois: Array<{ ligne: number; colonne: string; texte: string }> = [];
+  const libellesARenvois: Array<{ ligne: number; colonne: string; texte: string; noeud: Noeud }> = [];
   const listesEmployees = new Map<string, number>();
-  const siipiEmployees = new Map<string, string[]>();
+  const tousLesNoeuds: Noeud[] = [];
   const reserves = { troncon: null as Noeud | null, point: null as Noeud | null, trajet: null as Noeud | null };
   const reglagesTrace: { intervalle: Noeud | null; distance: Noeud | null } = { intervalle: null, distance: null };
+  let reglageKobo: { ligne: number; texte: string } | null = null;
 
   const enfantsCourants = () => (pile.length ? pile[pile.length - 1].noeud.enfants! : racine);
   const dansRepetition = () => pile.some((o) => o.nature === 'repetition');
@@ -412,40 +570,48 @@ export function lireXlsForm(octets: Buffer): ResultatXlsForm {
       refuser('survey', n, `Ligne ${n} : le type video n’est pas lu. Retirez la question : l’agent prend une vidéo à tout moment par le bouton des médias.`, 'type');
       continue;
     }
-    if (type === 'start-geopoint') {
-      refuser('survey', n, `Ligne ${n} : start-geopoint n’est pas lu. Retirez la ligne : la position est prise par le trajet et par chaque point.`, 'type');
-      continue;
-    }
-    if (['username', 'deviceid', 'phonenumber'].includes(type)) {
-      refuser('survey', n, `Ligne ${n} : ${type} n’est pas lu, il désignerait une personne ou son téléphone. Retirez la ligne.`, 'type');
-      continue;
-    }
-    if (type === 'audit') {
-      refuser('survey', n, `Ligne ${n} : audit n’est pas lu, il enregistrerait la position de l’agent à chaque question. Retirez la ligne.`, 'type');
-      continue;
-    }
+    // Les métadonnées qui désignent une personne, son téléphone ou sa position
+    // (start-geopoint, username, deviceid, phonenumber, audit) sont NEUTRALISÉES,
+    // pas refusées : le formulaire de la FNCT les porte (survey:4-9). Elles restent
+    // dans la définition, marquées ; l'application ne les remplit jamais.
+    const metaNeutralisee = Object.hasOwn(METADONNEES_NEUTRALISEES, type) ? METADONNEES_NEUTRALISEES[type] : null;
     if ((type === 'select_one' || type === 'select_multiple') && /\bor_other\b/.test(argument)) {
       refuser('survey', n, `Ligne ${n} : or_other n’est pas lu. Ajoutez le choix autre à la liste, puis une question text affichée quand ce choix est pris.`, 'type');
       continue;
     }
     const estGroupe = type === 'begin_group' || type === 'begin_repeat';
     const estSelect = type === 'select_one' || type === 'select_multiple' || type === 'select_one_from_file';
-    if (!estGroupe && !estSelect && !TYPES_SIMPLES.has(type) && !METADONNEES_LUES.has(type)) {
+    if (!metaNeutralisee && !estGroupe && !estSelect && !TYPES_SIMPLES.has(type) && !METADONNEES_LUES.has(type)) {
       refuser('survey', n, `Ligne ${n} : le type ${motType} n’est pas lu par l’application. Remplacez-le par un type de la liste des types supportés, ou retirez la question.`, 'type');
       continue;
     }
 
     // --- Le nom
+    // Un groupe refusé pour son nom s'ouvre quand même, hors de l'arbre : sans cela,
+    // son end_group fermerait le groupe parent, et les lignes suivantes recevraient
+    // des erreurs fausses (« ferme un groupe déjà fermé »).
+    const ouvrirGroupeRefuse = () => {
+      if (!estGroupe) return;
+      const fantome: Noeud = {
+        type: type === 'begin_group' ? 'groupe' : 'repetition', nom: nom || `(ligne ${n})`, ligne: n, role: null,
+        libelle: null, indice: null, requis: false, message_requis: null, relevant: null, contrainte: null, message_contrainte: null,
+        calcul: null, filtre_choix: null, defaut: null, parametres: {}, liste: null, liste_siipi: null, fichier: null, neutralise: null, enfants: [],
+      };
+      pile.push({ noeud: fantome, nature: type === 'begin_group' ? 'groupe' : 'repetition' });
+    };
     if (!nom) {
       refuser('survey', n, `Ligne ${n} : la question n’a pas de nom. Remplissez la colonne name.`, 'name');
+      ouvrirGroupeRefuse();
       continue;
     }
     if (!NOM_VALIDE.test(nom)) {
       refuser('survey', n, `Ligne ${n} : le nom « ${nom} » n’est pas lu. Un nom commence par une lettre et ne porte que des lettres, des chiffres, _ . ou -, sans espace ni accent.`, 'name');
+      ouvrirGroupeRefuse();
       continue;
     }
     if (noms.has(nom)) {
       refuser('survey', n, `Ligne ${n} : le nom ${nom} est déjà employé ligne ${noms.get(nom)}. Chaque question porte un nom unique.`, 'name');
+      ouvrirGroupeRefuse();
       continue;
     }
     noms.set(nom, n);
@@ -478,25 +644,48 @@ export function lireXlsForm(octets: Buffer): ResultatXlsForm {
     const contrainte = colonne('constraint');
     const calcul = colonne('calculation');
 
+    // --- La neutralisation (lignes rouges, DECISIONS_2026-11-12 § 3 non tranché)
+    // Héritée d'un groupe neutralisé ; propre à la ligne quand elle désigne une
+    // personne. Le groupe dit sa neutralisation une fois, pour tout ce qu'il contient.
+    const ancetreNeutralise = [...pile].reverse().find((o) => o.noeud.neutralise)?.noeud ?? null;
+    let neutralisation: Neutralisation | null = ancetreNeutralise?.neutralise ?? null;
+    const neutraliserIci = (motif: Neutralisation, raison: string) => {
+      if (neutralisation) return;
+      neutralisation = motif;
+      signaler('survey', n,
+        `Ligne ${n} : ${raison}${estGroupe ? ', avec tout ce qu’il contient' : ''} — neutralisation : ${motif.motif_fr} Gardé dans la définition, marqué, jamais affiché, collecté ni envoyé (${motif.point_ouvert}, non tranché).`,
+        'type');
+    };
+    if (metaNeutralisee) neutraliserIci(metaNeutralisee, `la métadonnée ${type}`);
+    if (estGroupe && estGroupePersonnel(nom, libelle.fr)) neutraliserIci(NOMS_AGENTS, `le groupe ${nom}`);
+    if (!estGroupe && TYPES_SIMPLES.has(type) && type !== 'calculate' && type !== 'note' && estNomDePersonne(nom, libelle.fr)) {
+      neutraliserIci(NOMS_AGENTS, `la question ${nom}`);
+    }
+
     let liste: string | null = null;
     let listeSiipi: string | null = null;
+    let fichierNomme: string | null = null;
     if (estSelect) {
       if (!argument) {
         refuser('survey', n, `Ligne ${n} : ${type} doit nommer sa liste (${type === 'select_one_from_file' ? 'select_one_from_file siipi_engins.csv' : `${type} nom_de_liste`}).`, 'type');
       } else if (type === 'select_one_from_file') {
         const fichier = argument.split(' ')[0];
         const base = fichier.replace(/\.(csv|xml|geojson)$/i, '');
-        if (base === LISTE_NON_SERVIE) {
-          refuser('survey', n, `Ligne ${n} : la liste ${LISTE_NON_SERVIE} n’est pas servie : aucun nom d’agent n’est envoyé au téléphone tant que la FNCT n’a pas tranché (point ouvert 2). Saisissez l’équipe en effectifs.`, 'type');
+        fichierNomme = fichier;
+        if (FICHIERS_PERSONNES.has(base)) {
+          // personnel.csv (Kobo) ou siipi_personnel : des noms d'agents. Jamais servi ; la
+          // question reste, neutralisée, et le formulaire n'est pas refusé.
+          neutraliserIci(NOMS_AGENTS, `la question ${nom} (liste ${fichier}, jamais servie)`);
         } else if (!/\.csv$/i.test(fichier)) {
           refuser('survey', n, `Ligne ${n} : une liste fournie par SIIPI se lit d’un fichier .csv (${base}.csv).`, 'type');
-        } else if (!/^siipi_/.test(base)) {
-          refuser('survey', n, `Ligne ${n} : le fichier ${fichier} n’est pas fourni par SIIPI, l’application ne l’aurait pas. Listes fournies : ${NOMS_LISTES_SIIPI}.`, 'type');
-        } else if (!LISTES_SIIPI[base]) {
-          refuser('survey', n, `Ligne ${n} : la liste ${base} n’existe pas dans SIIPI. Listes fournies : ${NOMS_LISTES_SIIPI}.`, 'type');
+        } else if (!Object.hasOwn(CORRESPONDANCES_FICHIERS, base)) {
+          refuser('survey', n,
+            /^siipi_/.test(base)
+              ? `Ligne ${n} : la liste ${base} n’existe pas dans SIIPI. Listes fournies : ${NOMS_LISTES_SIIPI}.`
+              : `Ligne ${n} : le fichier ${fichier} ne correspond à aucune liste servie par SIIPI : l’application ne l’aurait pas. Fichiers servis : ${NOMS_FICHIERS}.`,
+            'type');
         } else {
-          listeSiipi = base;
-          siipiEmployees.set(base, [...(siipiEmployees.get(base) ?? []), nom]);
+          listeSiipi = CORRESPONDANCES_FICHIERS[base].liste;
         }
       } else {
         const l = argument.split(' ')[0];
@@ -529,6 +718,10 @@ export function lireXlsForm(octets: Buffer): ResultatXlsForm {
       else role = nom;
     } else if (/^siipi_/.test(nom)) {
       reserve('');
+    } else if (type === 'geotrace') {
+      // Une seconde trace n'appartiendrait ni à la session ni à un engin : elle ouvrirait
+      // une trace sans rattachement, ligne rouge tant que DECISIONS_2026-11-12 § 3 n'est pas tranché.
+      refuser('survey', n, `Ligne ${n} : une seule trace par formulaire, la question trajet. Retirez la question ${nom}.`, 'type');
     }
 
     // --- Ce que le cadrage refuse ou signale sur les colonnes
@@ -549,32 +742,28 @@ export function lireXlsForm(octets: Buffer): ResultatXlsForm {
         }
       }
     }
-    if (defaut && type === 'geotrace' && /capture|interval/i.test(defaut)) {
-      refuser('survey', n, `Ligne ${n} : les réglages du trajet ne se mettent pas dans default. Videz default et suivez la convention du trajet.`, 'default');
+    // Kobo écrit le réglage du geotrace dans default (« unset capture=location interval=5 ») :
+    // c'est un réglage du trajet, pas une valeur par défaut. Il est lu (intervalle), jamais
+    // refusé, et sort de `defaut` : l'application ne le prendrait pas pour une géométrie.
+    let defautRetenu: string | null = defaut || null;
+    if (defaut && role === 'trajet' && /\b(capture|interval|distance)\s*=/i.test(defaut)) {
+      reglageKobo = { ligne: n, texte: defaut };
+      defautRetenu = null;
     }
     if (defaut && (nom === 'type_point' || liste === 'type_point') && pile.some((o) => o.noeud.nom === 'point')) {
       refuser('survey', n, `Ligne ${n} : la question du type de point n’a pas de valeur par défaut : l’agent choisit le type de chaque point. Videz default.`, 'default');
     }
-    if (contrainte && !messageContrainte.fr && !messageContrainte.ar) {
+    if (!neutralisation && contrainte && !messageContrainte.fr && !messageContrainte.ar) {
       signaler('survey', n, `Ligne ${n} : la contrainte n’a pas de message. Ajoutez constraint_message : l’agent verra sinon « Valeur refusée ».`, 'constraint');
     }
-    if (!TYPES_SANS_LIBELLE.has(type) && !libelle.fr && !libelle.ar && type !== 'begin_group') {
+    // Une métadonnée neutralisée n'a pas de libellé, et n'en a pas besoin : rien n'est affiché.
+    if (!metaNeutralisee && !TYPES_SANS_LIBELLE.has(type) && !libelle.fr && !libelle.ar && type !== 'begin_group') {
       refuser('survey', n, `Ligne ${n} : la question ${nom} n’a pas de libellé. Remplissez label.`, 'label');
     } else if (libelle.fr === null && libelle.ar) {
       refuser('survey', n, `Ligne ${n} : la question ${nom} n’a pas de libellé français. Remplissez label en français.`, 'label');
     }
     if (type === 'calculate' && !calcul) {
       refuser('survey', n, `Ligne ${n} : la question calculate ${nom} n’a pas de calcul. Remplissez calculation.`, 'calculation');
-    }
-
-    // --- Les expressions, vérifiées une fois tous les noms connus
-    for (const base of COLONNES_EXPRESSION) {
-      const texte = colonne(base);
-      if (texte) expressions.push({ ligne: n, colonne: base, texte, avecColonnesDeListe: base === 'choice_filter' });
-    }
-    if (defaut) for (const v of renvoisDe(defaut)) libellesARenvois.push({ ligne: n, colonne: 'default', texte: `\${${v}}` });
-    for (const l of [libelle, indice, messageRequis, messageContrainte]) {
-      for (const t of [l.fr, l.ar]) if (t && t.includes('${')) libellesARenvois.push({ ligne: n, colonne: 'label', texte: t });
     }
 
     const noeud: Noeud = {
@@ -591,16 +780,35 @@ export function lireXlsForm(octets: Buffer): ResultatXlsForm {
       message_contrainte: libelleOuNull(messageContrainte),
       calcul: calcul || null,
       filtre_choix: colonne('choice_filter') || null,
-      defaut: defaut || null,
+      defaut: defautRetenu,
       parametres: parametres ?? {},
       liste,
-      liste_siipi: listeSiipi,
+      liste_siipi: neutralisation ? null : listeSiipi,
+      fichier: fichierNomme,
+      neutralise: neutralisation,
     };
+    tousLesNoeuds.push(noeud);
     if (role === 'troncon') reserves.troncon = noeud;
     if (role === 'point') reserves.point = noeud;
     if (role === 'trajet') reserves.trajet = noeud;
     if (role === 'trajet_intervalle_s') reglagesTrace.intervalle = noeud;
     if (role === 'trajet_distance_m') reglagesTrace.distance = noeud;
+
+    // --- Les expressions, vérifiées une fois tous les noms connus (et les neutralisations établies)
+    for (const base of COLONNES_EXPRESSION) {
+      const texte = colonne(base);
+      if (texte) expressions.push({ ligne: n, colonne: base, texte, avecColonnesDeListe: base === 'choice_filter', noeud });
+    }
+    // Une valeur par défaut calculée (une fonction, un renvoi) passe par le même contrôle que
+    // les expressions : sinon today() ou count(${x}), refusés partout ailleurs, entreraient là.
+    // Le nom de fonction collé à sa parenthèse : un texte par défaut comme « Rue (principale) »
+    // n'est pas pris pour un appel de fonction.
+    if (defautRetenu && (defautRetenu.includes('${') || /[A-Za-z_][\w:-]*\(/.test(defautRetenu))) {
+      expressions.push({ ligne: n, colonne: 'default', texte: defautRetenu, avecColonnesDeListe: false, noeud });
+    }
+    for (const l of [libelle, indice, messageRequis, messageContrainte]) {
+      for (const t of [l.fr, l.ar]) if (t && t.includes('${')) libellesARenvois.push({ ligne: n, colonne: 'label', texte: t, noeud });
+    }
 
     if (estGroupe) {
       if (type === 'begin_repeat' && dansRepetition()) {
@@ -626,15 +834,64 @@ export function lireXlsForm(octets: Buffer): ResultatXlsForm {
     if (!listesEmployees.has(l)) signaler('choices', ligne, `La liste ${l} n’est employée par aucune question : elle est ignorée.`);
   }
 
-  // --- Les expressions et les renvois
+  // --- Les neutralisations qui suivent
+  // pulldata('personnel', …) lit des noms d'agents : la question qui l'appelle est
+  // neutralisée. Puis ce qui dépend d'un élément neutralisé (un calcul, une
+  // condition, un libellé qui le nomme) l'est à son tour : nb_chauffeurs compte les
+  // chauffeurs nommés dans personnel_grp, il n'a plus de sens sans eux.
+  const nomVersNoeud = new Map(tousLesNoeuds.map((q) => [q.nom, q]));
+  const neutraliserArbre = (q: Noeud, motif: Neutralisation) => {
+    q.neutralise = q.neutralise ?? motif;
+    q.liste_siipi = null;
+    for (const e of q.enfants ?? []) neutraliserArbre(e, motif);
+  };
+  const neutraliserApres = (q: Noeud, motif: Neutralisation, raison: string) => {
+    if (q.neutralise) return;
+    neutraliserArbre(q, motif);
+    signaler('survey', q.ligne,
+      `Ligne ${q.ligne} : ${q.enfants ? 'le groupe' : 'la question'} ${q.nom}${q.enfants ? ', avec tout ce qu’il contient' : ''} — neutralisation : ${raison} Gardé dans la définition, marqué, jamais affiché, collecté ni envoyé (${motif.point_ouvert}, non tranché).`,
+      'type');
+  };
+  for (const e of expressions) {
+    for (const m of e.texte.matchAll(/pulldata\s*\(\s*['"]([^'"]*)['"]/g)) {
+      if (FICHIERS_PERSONNES.has(m[1])) neutraliserApres(e.noeud, NOMS_AGENTS, `${NOMS_AGENTS.motif_fr} (pulldata sur ${m[1]}, jamais servi)`);
+    }
+  }
+  const textesDe = (q: Noeud) => [
+    q.relevant, q.contrainte, q.calcul, q.filtre_choix, q.defaut,
+    ...[q.libelle, q.indice, q.message_requis, q.message_contrainte].flatMap((l) => [l?.fr ?? null, l?.ar ?? null]),
+  ].filter((t): t is string => !!t);
+  for (let change = true; change;) {
+    change = false;
+    for (const q of tousLesNoeuds) {
+      if (q.neutralise) continue;
+      const source = textesDe(q).flatMap(renvoisDe).map((v) => nomVersNoeud.get(v)).find((s) => s?.neutralise);
+      if (source?.neutralise) {
+        const motif: Neutralisation = {
+          motif_fr: `Il dépend de ${source.nom}, neutralisé.`,
+          motif_ar: `يعتمد على ${source.nom} المُحيَّد.`,
+          point_ouvert: source.neutralise.point_ouvert,
+        };
+        neutraliserApres(q, motif, motif.motif_fr);
+        change = true;
+      }
+    }
+  }
+
+  // --- Les expressions et les renvois (des éléments non neutralisés : les autres ne sont jamais évalués)
   const colonnesFiltrables = new Set<string>(['name', 'label']);
   for (const choixDeListe of Object.values(listes)) for (const c of choixDeListe) for (const k of Object.keys(c.colonnes)) colonnesFiltrables.add(k);
   for (const cols of Object.values(LISTES_SIIPI)) for (const k of cols) colonnesFiltrables.add(k);
+  // choice_filter nomme en nu une colonne de la liste filtrée (sémantique ODK) : id_commune,
+  // type_engin du fichier engins.csv, même quand une question porte le même nom.
+  for (const f of Object.values(CORRESPONDANCES_FICHIERS)) for (const k of Object.keys(f.colonnes)) colonnesFiltrables.add(k);
 
+  const pulldataEmployes = new Map<string, string[]>();
   const verifierRenvoi = (ligne: number, colonne: string, v: string) => {
     if (!noms.has(v)) refuser('survey', ligne, `Ligne ${ligne} : \${${v}} ne désigne aucune question du formulaire. Corrigez le nom.`, colonne);
   };
   for (const e of expressions) {
+    if (e.noeud.neutralise) continue;
     const { jetons, probleme } = decouper(e.texte);
     if (probleme) {
       refuser('survey', e.ligne, `Ligne ${e.ligne}, colonne ${e.colonne} : ${probleme}.`, e.colonne);
@@ -655,26 +912,27 @@ export function lireXlsForm(octets: Buffer): ResultatXlsForm {
           refuser('survey', e.ligne,
             `Ligne ${e.ligne}, colonne ${e.colonne} : la fonction ${j.v} n’est pas lue. Fonctions lues : ${FONCTIONS_LUES.join(', ')}.`, e.colonne);
         } else if (j.v === 'pulldata') {
-          // pulldata('siipi_engins', 'colonne rendue', 'colonne cherchée', valeur)
+          // pulldata('engins', 'colonne rendue', 'colonne cherchée', valeur) : un fichier de la
+          // table des correspondances, sur ses colonnes.
           const args = jetons.slice(i + 2, i + 7);
           const fichier = args[0]?.t === 'chaine' ? args[0].v : null;
-          if (!fichier || !/^siipi_/.test(fichier) || fichier === LISTE_NON_SERVIE || !LISTES_SIIPI[fichier]) {
+          const correspondance = fichier && Object.hasOwn(CORRESPONDANCES_FICHIERS, fichier) ? CORRESPONDANCES_FICHIERS[fichier] : null;
+          if (!fichier || !correspondance) {
             refuser('survey', e.ligne,
-              fichier === LISTE_NON_SERVIE
-                ? `Ligne ${e.ligne} : la liste ${LISTE_NON_SERVIE} n’est pas servie (point ouvert 2). Retirez cet appel à pulldata.`
-                : fichier && /^siipi_/.test(fichier)
-                  ? `Ligne ${e.ligne} : la liste ${fichier} n’existe pas dans SIIPI. Listes fournies : ${NOMS_LISTES_SIIPI}.`
-                  : `Ligne ${e.ligne} : pulldata ne lit que les listes fournies par SIIPI. Remplacez ${fichier ?? 'le fichier'} par une liste dont le nom commence par siipi_.`,
+              fichier && /^siipi_/.test(fichier)
+                ? `Ligne ${e.ligne} : la liste ${fichier} n’existe pas dans SIIPI. Listes fournies : ${NOMS_LISTES_SIIPI}.`
+                : `Ligne ${e.ligne} : pulldata ne lit que les fichiers servis par SIIPI ; ${fichier ?? 'ce fichier'} ne correspond à aucune liste SIIPI. Fichiers servis : ${NOMS_FICHIERS}.`,
               e.colonne);
           } else {
+            const colonnesServies = Object.keys(correspondance.colonnes);
             for (const k of [2, 4]) {
               const col = args[k]?.t === 'chaine' ? args[k].v : null;
-              if (col !== null && !LISTES_SIIPI[fichier].includes(col)) {
+              if (col !== null && !colonnesServies.includes(col)) {
                 refuser('survey', e.ligne,
-                  `Ligne ${e.ligne} : la liste ${fichier} n’a pas de colonne ${col}. Colonnes servies : ${LISTES_SIIPI[fichier].join(', ')}.`, e.colonne);
+                  `Ligne ${e.ligne} : ${fichier.startsWith('siipi_') ? `la liste ${fichier}` : `le fichier ${fichier}`} n’a pas de colonne ${col}. Colonnes servies : ${colonnesServies.join(', ')}.`, e.colonne);
               }
             }
-            siipiEmployees.set(fichier, siipiEmployees.get(fichier) ?? []);
+            pulldataEmployes.set(fichier, [...new Set([...(pulldataEmployes.get(fichier) ?? []), e.noeud.nom])]);
           }
         }
         continue;
@@ -686,15 +944,39 @@ export function lireXlsForm(octets: Buffer): ResultatXlsForm {
     }
     if (profondeur !== 0) refuser('survey', e.ligne, `Ligne ${e.ligne}, colonne ${e.colonne} : les parenthèses ne sont pas équilibrées.`, e.colonne);
   }
-  for (const l of libellesARenvois) for (const v of renvoisDe(l.texte)) verifierRenvoi(l.ligne, l.colonne, v);
+  for (const l of libellesARenvois) if (!l.noeud.neutralise) for (const v of renvoisDe(l.texte)) verifierRenvoi(l.ligne, l.colonne, v);
 
-  // --- Les réglages de la trace (cadrage § 4.3, option B)
+  // --- La répétition des points
+  // Le formulaire de la FNCT nomme sa répétition des points group_yr3lt49, pas point.
+  // Une répétition qui contient une position (geopoint), hors de troncon, est lue
+  // comme la répétition des points relevés : la première, dite.
+  if (!reserves.point) {
+    const contientPosition = (q: Noeud): boolean => (q.enfants ?? []).some((e) => !e.neutralise && (e.type === 'geopoint' || (e.type === 'groupe' && contientPosition(e))));
+    const chercher = (liste: Noeud[]): Noeud | null => {
+      for (const q of liste) {
+        if (q.neutralise || q.role === 'troncon') continue;
+        if (q.type === 'repetition' && contientPosition(q)) return q;
+        const trouve = q.type === 'groupe' ? chercher(q.enfants ?? []) : null;
+        if (trouve) return trouve;
+      }
+      return null;
+    };
+    const repetition = chercher(racine);
+    if (repetition) {
+      repetition.role = 'point';
+      reserves.point = repetition;
+      signaler('survey', repetition.ligne,
+        `Ligne ${repetition.ligne} : la répétition ${repetition.nom} contient une position (geopoint) : elle est lue comme la répétition des points relevés (convention point).`, 'name');
+    }
+  }
+
+  // --- Les réglages de la trace (cadrage § 4.3, option B ; ou le réglage écrit par Kobo dans default)
   const nombreDe = (q: Noeud | null) => {
     const brut = (q?.calcul ?? '').trim().replace(/^'(.*)'$/, '$1').replace(/^"(.*)"$/, '$1').trim();
     return brut === '' ? null : Number(brut);
   };
   let trace: Definition['trace'] = null;
-  const intervalle = nombreDe(reglagesTrace.intervalle);
+  let intervalle = nombreDe(reglagesTrace.intervalle);
   const distance = nombreDe(reglagesTrace.distance);
   if (reglagesTrace.intervalle && (intervalle === null || !Number.isInteger(intervalle) || intervalle < 1 || intervalle > 60)) {
     refuser('survey', reglagesTrace.intervalle.ligne,
@@ -704,14 +986,32 @@ export function lireXlsForm(octets: Buffer): ResultatXlsForm {
     refuser('survey', reglagesTrace.distance.ligne,
       `Ligne ${reglagesTrace.distance.ligne} : trajet_distance_m vaut un nombre de mètres, de 5 à 100, ou reste vide ('').`, 'calculation');
   }
+  let origine: 'formulaire' | 'defaut' = reglagesTrace.intervalle && intervalle !== null ? 'formulaire' : 'defaut';
+  if (reglageKobo) {
+    const lu = /\binterval\s*=\s*(\d+(?:\.\d+)?)/i.exec(reglageKobo.texte);
+    const secondes = lu ? Number(lu[1]) : null;
+    if (reglagesTrace.intervalle) {
+      signaler('survey', reglageKobo.ligne,
+        `Ligne ${reglageKobo.ligne} : le réglage du trajet écrit dans default (« ${reglageKobo.texte} ») est lu, mais trajet_intervalle_s l’emporte.`, 'default');
+    } else if (secondes !== null && Number.isInteger(secondes) && secondes >= 1 && secondes <= 60) {
+      intervalle = secondes;
+      origine = 'formulaire';
+      signaler('survey', reglageKobo.ligne,
+        `Ligne ${reglageKobo.ligne} : le réglage du trajet écrit par Kobo dans default (« ${reglageKobo.texte} ») est lu comme un réglage, pas comme une valeur par défaut : un point toutes les ${secondes} secondes.`, 'default');
+    } else {
+      signaler('survey', reglageKobo.ligne,
+        `Ligne ${reglageKobo.ligne} : le réglage du trajet écrit dans default (« ${reglageKobo.texte} ») ne donne pas d’intervalle de 1 à 60 secondes : la trace prendra un point toutes les 5 secondes.`, 'default');
+    }
+  }
   if (reserves.trajet) {
     trace = {
       question: 'trajet',
       intervalle_s: intervalle !== null && Number.isInteger(intervalle) ? intervalle : 5,
       distance_m: distance !== null && Number.isFinite(distance) ? distance : null,
-      intervalle_origine: reglagesTrace.intervalle && intervalle !== null ? 'formulaire' : 'defaut',
+      intervalle_origine: origine,
+      reglage_kobo: reglageKobo?.texte ?? null,
     };
-    if (!reglagesTrace.intervalle) signaler('survey', reserves.trajet.ligne, 'Le trajet n’a pas de réglage trajet_intervalle_s : la trace prendra un point toutes les 5 secondes.');
+    if (!reglagesTrace.intervalle && !reglageKobo) signaler('survey', reserves.trajet.ligne, 'Le trajet n’a pas de réglage trajet_intervalle_s : la trace prendra un point toutes les 5 secondes.');
   } else if (reglagesTrace.intervalle || reglagesTrace.distance) {
     signaler('survey', (reglagesTrace.intervalle ?? reglagesTrace.distance)!.ligne, 'Réglages de la trace sans question trajet : ils sont sans effet.');
   }
@@ -723,7 +1023,7 @@ export function lireXlsForm(octets: Buffer): ResultatXlsForm {
     // Les questions visibles sans traduction arabe, dites une fois chacune.
     const parcourir = (liste: Noeud[]) => {
       for (const q of liste) {
-        if (q.libelle?.fr && !q.libelle.ar && !TYPES_SANS_LIBELLE.has(q.type)) {
+        if (!q.neutralise && q.libelle?.fr && !q.libelle.ar && !TYPES_SANS_LIBELLE.has(q.type)) {
           signaler('survey', q.ligne, `Ligne ${q.ligne} : la question ${q.nom} n’a pas de libellé arabe : elle s’affichera en français.`, 'label');
         }
         if (q.enfants) parcourir(q.enfants);
@@ -734,8 +1034,27 @@ export function lireXlsForm(octets: Buffer): ResultatXlsForm {
 
   if (erreurs.length > 0) return echec();
 
+  // --- Les fichiers et les listes SIIPI réellement employés (par des éléments non neutralisés)
+  const fichiers = new Map<string, FichierExterne>();
+  const fichierDe = (base: string, nomEcrit: string) => {
+    const c = CORRESPONDANCES_FICHIERS[base];
+    if (!fichiers.has(base)) fichiers.set(base, { fichier: nomEcrit, liste_siipi: c.liste, colonnes: { ...c.colonnes }, questions: [] });
+    return fichiers.get(base)!;
+  };
+  for (const q of tousLesNoeuds) {
+    if (q.neutralise || q.type !== 'select_one_from_file' || !q.fichier || !q.liste_siipi) continue;
+    fichierDe(q.fichier.replace(/\.csv$/i, ''), q.fichier).questions.push(q.nom);
+  }
+  for (const [base, questions] of pulldataEmployes) {
+    const f = fichierDe(base, `${base}.csv`);
+    for (const q of questions) if (!f.questions.includes(q)) f.questions.push(q);
+  }
+  const listesSiipi = new Map<string, string[]>();
+  for (const f of fichiers.values()) listesSiipi.set(f.liste_siipi, [...new Set([...(listesSiipi.get(f.liste_siipi) ?? []), ...f.questions])]);
+
   const compter = (liste: Noeud[], t: Noeud['type'] | 'question'): number =>
-    liste.reduce((s, q) => s + (t === 'question' ? (q.enfants ? 0 : 1) : q.type === t ? 1 : 0) + (q.enfants ? compter(q.enfants, t) : 0), 0);
+    liste.reduce((s, q) => s + (q.neutralise ? 0 : (t === 'question' ? (q.enfants ? 0 : 1) : q.type === t ? 1 : 0) + (q.enfants ? compter(q.enfants, t) : 0)), 0);
+  const neutralises = tousLesNoeuds.filter((q) => q.neutralise).map((q) => ({ nom: q.nom, ligne: q.ligne, type: q.type, ...q.neutralise! }));
   const langues = (['fr', 'ar'] as const).filter((l) => languesVues.has(l));
   const listesRetenues = Object.fromEntries(Object.entries(listes).filter(([l]) => listesEmployees.has(l)));
   const definition: Definition = {
@@ -743,10 +1062,12 @@ export function lireXlsForm(octets: Buffer): ResultatXlsForm {
     formulaire: { id: formId, titre, version: versionXls, langue_defaut: langueDefaut, langues: [...langues] },
     questions: racine,
     listes: listesRetenues,
-    listes_siipi: [...siipiEmployees.entries()].map(([nom, questions]) => ({ nom, colonnes: [...LISTES_SIIPI[nom]], questions })),
+    listes_siipi: [...listesSiipi.entries()].map(([nom, questions]) => ({ nom, colonnes: [...LISTES_SIIPI[nom]], questions })),
+    fichiers: [...fichiers.values()],
     trace,
-    troncon: reserves.troncon ? 'troncon' : null,
-    point: reserves.point ? 'point' : null,
+    troncon: reserves.troncon ? reserves.troncon.nom : null,
+    point: reserves.point ? reserves.point.nom : null,
+    neutralises,
   };
   return {
     valide: true,
@@ -758,6 +1079,7 @@ export function lireXlsForm(octets: Buffer): ResultatXlsForm {
       groupes: compter(racine, 'groupe'),
       repetitions: compter(racine, 'repetition'),
       listes: Object.keys(listesRetenues).length + definition.listes_siipi.length,
+      neutralises: neutralises.length,
       langues: [...langues],
     },
   };

@@ -166,7 +166,7 @@ Tenu à jour par Claude Code à la fin de chaque sous-jalon (étape 6 de la mét
 | Sous-jalon | État | Branche | Date de fusion |
 |---|---|---|---|
 | F0 — Cadrage | Rédigé, à valider par la FNCT (`jalon_f/F0_CADRAGE.md`) | `jalon-f/f0` | |
-| F1 — Formulaires dans SIIPI | Développé (v0.15.97), non fusionné — GitHub inaccessible | `jalon-f/developpement` | |
+| F1 — Formulaires dans SIIPI | Développé (v0.15.97), non fusionné — GitHub inaccessible. Deux points restent ouverts, construits dans la variante du cadrage F0 et à trancher par Nacer et Karim Larguech : qui affecte un formulaire conçu par une commune (F1.1 contre F1.5 ; construit : il reste dans sa commune, la base refuse son affectation) ; les réglages de la trace en deux `calculate` réservés plutôt que dans `parameters` (cadrage § 4.3) | `jalon-f/developpement` | |
 | F1b — Éditeur simple | À faire | | |
 | F2 — API terrain et zone de dépôt | À faire | | |
 | F3 — Socle mobile | À faire | | |
@@ -234,7 +234,7 @@ F1 permet de téléverser un XLSForm dans SIIPI, de le contrôler et de le mettr
 
 | Formulaire type                   | Objet                           | État                                  |
 |-----------------------------------|---------------------------------|---------------------------------------|
-| Collecte des données primaires    | Le formulaire actuel            | Premier formulaire type, établi en F0 |
+| Collecte des données primaires    | Le formulaire actuel            | Premier formulaire type : le formulaire de la FNCT, adopté tel quel le 16/11/2026 (`jalon_f/formulaire_reference/`) |
 | Collecte des circuits de commerce | Relevé des circuits de commerce | À établir                             |
 | Formulaire citoyen                | À définir                       | Plus tard                             |
 

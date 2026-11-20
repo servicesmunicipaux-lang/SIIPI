@@ -29,9 +29,9 @@ import type { PoolClient } from 'pg';
 import { query, queryOne, withTransaction } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
-import { communeDemandee } from '../perimetre.js';
+import { communeDemandee, communeRequise } from '../perimetre.js';
 import { cheminAbsolu, empreinte, ecrire, lire } from '../services/fichiers.js';
-import { lireXlsForm, type ResultatXlsForm } from '../services/xlsform.js';
+import { lireXlsForm, type OptionsLecture, type ResultatXlsForm } from '../services/xlsform.js';
 
 export const formulairesTerrainRouter = Router();
 
@@ -47,6 +47,16 @@ export const fichierFormulaireSchema = z
       .min(1, 'Le fichier est vide.')
       .max(11_200_000, 'Fichier trop volumineux (8 Mo au plus).')
       .regex(/^[A-Za-z0-9+/=\s]+$/, 'Contenu attendu en base64.'),
+    // De rechange, quand la feuille settings n'a ni form_id ni form_title (le formulaire de
+    // la FNCT n'en porte pas) : sinon tirés du nom du fichier. Au téléversement d'un formulaire
+    // nouveau, un code donné l'emporte sur form_id, et l'écart est dit.
+    code: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z_][A-Za-z0-9_.-]{0,99}$/, 'Code : lettres, chiffres, _ . -, sans espace (100 caractères au plus).')
+      .optional(),
+    titreFr: z.string().trim().min(1).max(200).refine(sansOctetNul, OCTET_NUL).optional(),
+    titreAr: z.string().trim().min(1).max(200).refine(sansOctetNul, OCTET_NUL).optional(),
   })
   .strict();
 
@@ -110,13 +120,17 @@ function exigerEcriture(req: Request, communeDuFormulaire: string | null) {
 // ---------------------------------------------------------------------------
 type FichierLu = { octets: Buffer; sha256: string; chemin: string; resultat: ResultatXlsForm };
 
-function lireFichier(contenu: string): FichierLu {
+function lireFichier(contenu: string, options: OptionsLecture = {}): FichierLu {
   const octets = Buffer.from(contenu, 'base64');
   if (octets.length === 0) throw new ApiError(400, 'Le fichier est vide.');
   if (octets.length > TAILLE_MAX) throw new ApiError(413, 'Fichier trop volumineux : un formulaire pèse 8 Mo au plus.');
   const sha256 = empreinte(octets);
-  return { octets, sha256, chemin: `_formulaires_terrain/${sha256.slice(0, 2)}/${sha256}.xlsx`, resultat: lireXlsForm(octets) };
+  return { octets, sha256, chemin: `_formulaires_terrain/${sha256.slice(0, 2)}/${sha256}.xlsx`, resultat: lireXlsForm(octets, options) };
 }
+
+const optionsDe = (d: z.infer<typeof fichierFormulaireSchema>): OptionsLecture => ({
+  nomFichier: d.nomFichier, code: d.code, titre: { fr: d.titreFr ?? null, ar: d.titreAr ?? null },
+});
 
 /** Le refus d'un fichier hors du sous-ensemble : 422, avec chaque erreur et chaque avis. */
 function refuserFichier(res: import('express').Response, r: ResultatXlsForm) {
@@ -177,7 +191,7 @@ function traduireErreur(err: unknown): never {
   if (err instanceof ApiError) throw err;
   const e = err as { code?: string; constraint?: string; message?: string };
   const m = e.message ?? '';
-  for (const prefixe of ['VERSION_FIGEE: ', 'AFFECTATION_REFUSEE: ', 'AFFECTATION_FIGEE: ', 'MOTIF_REQUIS: ']) {
+  for (const prefixe of ['VERSION_FIGEE: ', 'AFFECTATION_REFUSEE: ', 'AFFECTATION_FIGEE: ', 'TYPE_REFUSE: ', 'MOTIF_REQUIS: ']) {
     if (m.startsWith(prefixe)) {
       const texte = m.slice(prefixe.length);
       throw new ApiError(prefixe === 'MOTIF_REQUIS: ' ? 400 : 409, texte.charAt(0).toUpperCase() + texte.slice(1));
@@ -205,17 +219,34 @@ const LISTE_SQL = `
          (SELECT jsonb_build_object('id', v.id, 'numero', v.numero, 'publie_le', v.publie_le)
             FROM formulaires_terrain_versions v WHERE v.formulaire_id = f.id AND v.etat = 'publie') AS version_publiee,
          (SELECT EXISTS (SELECT 1 FROM formulaires_terrain_affectations a WHERE a.formulaire_id = f.id AND a.retire_le IS NULL AND a.commune_id IS NULL)) AS affecte_a_toutes,
-         (SELECT count(*)::int FROM formulaires_terrain_affectations a WHERE a.formulaire_id = f.id AND a.retire_le IS NULL AND a.commune_id IS NOT NULL) AS communes_affectees
+         (SELECT count(*)::int FROM formulaires_terrain_affectations a WHERE a.formulaire_id = f.id AND a.retire_le IS NULL AND a.commune_id IS NOT NULL) AS communes_affectees,
+         -- Affecté sans version publiée : le téléphone ne recevrait rien. L'écran le dit,
+         -- au lieu de montrer « affecté à toutes » comme si le formulaire était en service.
+         (EXISTS (SELECT 1 FROM formulaires_terrain_affectations a WHERE a.formulaire_id = f.id AND a.retire_le IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM formulaires_terrain_versions v WHERE v.formulaire_id = f.id AND v.etat = 'publie')) AS affecte_sans_version
     FROM formulaires_terrain f
     LEFT JOIN communes c ON c.id = f.commune_id
     LEFT JOIN formulaires_terrain_versions src_v ON src_v.id = f.copie_de_version_id
     LEFT JOIN formulaires_terrain src ON src.id = src_v.formulaire_id`;
+
+/**
+ * Une commune hors du périmètre de l'appelant est introuvable (CLAUDE.md § 5),
+ * même quand la liste ne montrerait que des formulaires nationaux : sinon elle
+ * révélerait ceux affectés à une autre commune. La FNCT lit toutes les communes.
+ */
+async function exigerCommuneLisible(req: Request, communeId: string) {
+  if (/[\u0000-\u001f]/.test(communeId)) throw new ApiError(404, 'Commune introuvable.');
+  if (estFnct(req)) return;
+  const ok = await queryOne<{ ok: boolean }>('SELECT $1 = ANY(app.mes_communes()) AS ok', [communeId]);
+  if (!ok?.ok) throw new ApiError(404, 'Commune introuvable.');
+}
 
 formulairesTerrainRouter.get(
   '/',
   ...roles,
   asyncHandler(async (req, res) => {
     const communeId = communeDemandee(req);
+    if (communeId) await exigerCommuneLisible(req, communeId);
     if (!communeId) {
       // La FNCT sans commune : la bibliothèque nationale.
       return res.json(await query(`${LISTE_SQL} WHERE f.commune_id IS NULL ORDER BY f.est_type DESC, f.titre_fr, f.code`));
@@ -239,8 +270,8 @@ formulairesTerrainRouter.get(
   '/en-service',
   ...roles,
   asyncHandler(async (req, res) => {
-    const communeId = communeDemandee(req);
-    if (!communeId) throw new ApiError(400, 'Commune requise (paramètre communeId).');
+    const communeId = communeRequise(req);
+    await exigerCommuneLisible(req, communeId);
     res.json(await query('SELECT * FROM app.formulaires_terrain_en_service($1)', [communeId]));
   })
 );
@@ -250,7 +281,7 @@ formulairesTerrainRouter.post(
   ...roles,
   asyncHandler(async (req, res) => {
     const d = fichierFormulaireSchema.parse(req.body);
-    const f = lireFichier(d.contenu);
+    const f = lireFichier(d.contenu, optionsDe(d));
     res.json({
       fichier: d.nomFichier,
       valide: f.resultat.valide,
@@ -277,31 +308,40 @@ formulairesTerrainRouter.post(
         throw new ApiError(403, 'La FNCT téléverse des formulaires nationaux, qu’elle affecte ensuite ; une commune téléverse les siens. Retirez communeId.');
       }
     } else {
-      communeId = communeDemandee(req);
-      if (!communeId) throw new ApiError(400, 'Commune requise (paramètre communeId).');
+      communeId = communeRequise(req);
       const ok = await queryOne<{ ok: boolean }>('SELECT app.peut_emettre_document($1) AS ok', [communeId]);
       if (!ok?.ok) throw new ApiError(404, 'Commune introuvable.');
     }
-    const f = lireFichier(d.contenu);
+    const f = lireFichier(d.contenu, optionsDe(d));
     if (!f.resultat.valide || !f.resultat.definition) return refuserFichier(res, f.resultat);
-    const def = f.resultat.definition;
+    const lue = f.resultat.definition;
+    const avis = [...f.resultat.avis];
+    // Un code donné l'emporte sur form_id : la définition porte le code du formulaire (le
+    // téléphone range un formulaire par cet identifiant), et l'écart avec le fichier est dit.
+    const def = d.code && d.code !== lue.formulaire.id ? { ...lue, formulaire: { ...lue.formulaire, id: d.code } } : lue;
+    if (def !== lue) {
+      avis.push({
+        feuille: 'settings', ligne: null, colonne: 'form_id',
+        message: `Le form_id du fichier (${lue.formulaire.id}) n’est pas le code donné (${d.code}) : la définition porte le code donné.`,
+      });
+    }
     await conserver(f);
     try {
       const sortie = await withTransaction(async (client) => {
         const form = await client.query<{ id: string }>(
           `INSERT INTO formulaires_terrain (commune_id, code, titre_fr, titre_ar, cree_par)
            VALUES ($1, $2, $3, $4, app.current_user_id()) RETURNING id`,
-          [communeId, def.formulaire.id, def.formulaire.titre.fr, def.formulaire.titre.ar]
+          [communeId, def.formulaire.id, d.titreFr ?? def.formulaire.titre.fr, d.titreAr ?? def.formulaire.titre.ar]
         );
         const version = await inscrireVersion(
           client, form.rows[0].id,
           { nom: d.nomFichier, chemin: f.chemin, sha256: f.sha256, taille: f.octets.length },
-          { definition: def, avis: f.resultat.avis, version: def.formulaire.version },
+          { definition: def, avis, version: def.formulaire.version },
           'televersement', null
         );
         return { formulaireId: form.rows[0].id, version };
       });
-      res.status(201).json({ ...sortie, avis: f.resultat.avis, resume: f.resultat.resume });
+      res.status(201).json({ ...sortie, avis, resume: f.resultat.resume });
     } catch (err) {
       traduireErreur(err);
     }
@@ -389,7 +429,7 @@ formulairesTerrainRouter.post(
 // Un formulaire
 // ---------------------------------------------------------------------------
 async function formulaireLisible(id: string) {
-  const f = await queryOne<{ id: string; commune_id: string | null; est_type: boolean; code: string; titre_fr: string; titre_ar: string | null }>(
+  const f = await queryOne<{ id: string; commune_id: string | null; est_type: boolean; code: string; titre_fr: string; titre_ar: string | null; version_publiee: unknown }>(
     `${LISTE_SQL} WHERE f.id = $1`,
     [id]
   );
@@ -423,6 +463,11 @@ formulairesTerrainRouter.put(
     if (d.estType !== undefined && f.commune_id !== null) {
       throw new ApiError(409, 'Un formulaire type est national. La FNCT copie d’abord ce formulaire en formulaire national, puis le marque « type ».');
     }
+    // Un type sans version publiée : chaque commune le verrait sans pouvoir ni le lire
+    // ni le copier. La base le refuse aussi (migration 106).
+    if (d.estType === true && !f.est_type && !f.version_publiee) {
+      throw new ApiError(409, 'Publiez une version de ce formulaire avant d’en faire un formulaire type.');
+    }
     try {
       await withTransaction((client) =>
         client.query(
@@ -449,7 +494,8 @@ formulairesTerrainRouter.post(
     const d = fichierFormulaireSchema.parse(req.body);
     const form = await formulaireLisible(idDe(req));
     exigerEcriture(req, form.commune_id);
-    const f = lireFichier(d.contenu);
+    // Sans form_id, la version prend le code du formulaire, pas le nom du fichier.
+    const f = lireFichier(d.contenu, { nomFichier: d.nomFichier, code: form.code, titre: { fr: form.titre_fr, ar: form.titre_ar } });
     if (!f.resultat.valide || !f.resultat.definition) return refuserFichier(res, f.resultat);
     const def = f.resultat.definition;
     const avis = [...f.resultat.avis];
@@ -539,16 +585,17 @@ formulairesTerrainRouter.post(
         throw new ApiError(403, 'La FNCT copie un formulaire en formulaire national ; une commune copie un formulaire type dans la sienne. Retirez communeId.');
       }
     } else {
+      // La commune d'abord : hors du périmètre (ou illisible), elle est introuvable,
+      // quel que soit le formulaire désigné.
+      communeId = communeRequise(req);
+      const ok = await queryOne<{ ok: boolean }>('SELECT app.peut_emettre_document($1) AS ok', [communeId]);
+      if (!ok?.ok) throw new ApiError(404, 'Commune introuvable.');
       if (!(source.commune_id === null && source.est_type)) {
         throw new ApiError(403, 'Une commune copie un formulaire type de la bibliothèque nationale ; ce formulaire n’en est pas un.');
       }
-      communeId = communeDemandee(req);
-      if (!communeId) throw new ApiError(400, 'Commune requise (paramètre communeId).');
-      const ok = await queryOne<{ ok: boolean }>('SELECT app.peut_emettre_document($1) AS ok', [communeId]);
-      if (!ok?.ok) throw new ApiError(404, 'Commune introuvable.');
     }
     // La version copiée : celle demandée, sinon la publiée ; jamais un brouillon qu'on ne verrait pas.
-    const v = await queryOne<{ id: string; definition: { formulaire: { titre: { fr: string; ar: string | null } } }; avis: unknown; version_xlsform: string | null;
+    const v = await queryOne<{ id: string; definition: { formulaire: { id: string; titre: { fr: string; ar: string | null } } }; avis: unknown; version_xlsform: string | null;
                                 fichier_nom: string; fichier_chemin: string; fichier_sha256: string; fichier_taille: number; etat: string }>(
       `SELECT v.id, v.definition, v.avis, v.version_xlsform, v.fichier_nom, v.fichier_chemin, v.fichier_sha256, v.fichier_taille, v.etat
          FROM formulaires_terrain_versions v
@@ -558,17 +605,28 @@ formulairesTerrainRouter.post(
     if (!v) {
       throw new ApiError(d.versionId ? 404 : 409, d.versionId ? 'Version introuvable.' : 'Ce formulaire n’a aucune version publiée : désignez la version à copier (versionId).');
     }
+    // Le téléphone range un formulaire par l'identifiant de sa définition : celle de la
+    // copie porte le code de la copie, et l'écart avec le fichier d'origine est dit.
+    const code = d.code ?? source.code;
+    const definition = { ...v.definition, formulaire: { ...v.definition.formulaire, id: code } };
+    const avis = Array.isArray(v.avis) ? [...v.avis] : [];
+    if (v.definition.formulaire.id !== code) {
+      avis.push({
+        feuille: 'settings', ligne: null, colonne: 'form_id',
+        message: `Le form_id du fichier (${v.definition.formulaire.id}) n’est pas le code de la copie (${code}) : la définition porte le code de la copie. Corrigez form_id avant de téléverser une nouvelle version.`,
+      });
+    }
     try {
       const sortie = await withTransaction(async (client) => {
         const form = await client.query<{ id: string }>(
           `INSERT INTO formulaires_terrain (commune_id, code, titre_fr, titre_ar, copie_de_version_id, cree_par)
            VALUES ($1, $2, $3, $4, $5, app.current_user_id()) RETURNING id`,
-          [communeId, d.code ?? source.code, d.titreFr ?? source.titre_fr, source.titre_ar, v.id]
+          [communeId, code, d.titreFr ?? source.titre_fr, source.titre_ar, v.id]
         );
         const version = await inscrireVersion(
           client, form.rows[0].id,
           { nom: v.fichier_nom, chemin: v.fichier_chemin, sha256: v.fichier_sha256, taille: v.fichier_taille },
-          { definition: v.definition, avis: v.avis, version: v.version_xlsform },
+          { definition, avis, version: v.version_xlsform },
           'copie', v.id
         );
         return { formulaireId: form.rows[0].id, version };
