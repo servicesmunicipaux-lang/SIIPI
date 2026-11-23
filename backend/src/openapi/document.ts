@@ -134,6 +134,8 @@ import {
 import {
   affectationSchema,
   copieFormulaireSchema,
+  editeurSchema,
+  editeurVersionSchema,
   fichierFormulaireSchema,
   modificationFormulaireSchema,
   retraitVersionSchema,
@@ -9978,7 +9980,7 @@ const VersionFormulaire = registry.register(
     commune_id: z.string().nullable(),
     numero: z.number().int().openapi({ description: 'Numéro de SIIPI : 1, 2, 3… dans le formulaire.' }),
     etat: EtatVersion,
-    origine: z.enum(['televersement', 'copie']),
+    origine: z.enum(['televersement', 'copie', 'editeur']).openapi({ description: 'editeur : conçue dans l’éditeur de SIIPI (F1b) ; le fichier est le XLSForm que l’API en a écrit.' }),
     version_xlsform: z.string().nullable().openapi({ description: 'La valeur « version » de la feuille settings, telle quelle.' }),
     fichier_nom: z.string(),
     fichier_sha256: z.string(),
@@ -10202,6 +10204,83 @@ registry.registerPath({
   security: SECURISE,
   request: { params: pFormulaire, query: qCommuneFormulaire, body: { content: { 'application/json': { schema: copieFormulaireSchema } } } },
   responses: { ...REPONSES_COMMUNES, 201: json(VersionCreee, 'Copie enregistrée.'), ...REFUS_GESTE_FORMULAIRE },
+});
+
+// --- F1b : l'éditeur simple (migration 109) ----------------------------------
+const ConstatEdition = ConstatFormulaire.extend({
+  element: z.string().nullable().openapi({
+    description: 'L’élément visé dans l’éditeur : le nom de la question, ou « liste › choix ». La ligne est celle du classeur que l’API a écrit.',
+  }),
+});
+const ControleEdition = z.object({
+  valide: z.boolean(),
+  erreurs: z.array(ConstatEdition),
+  avis: z.array(ConstatEdition),
+  resume: ResumeFormulaire,
+  definition: DefinitionFormulaire.nullable().openapi({ description: 'La définition telle que le contrôle de F1 la produit — celle qui sera gardée.' }),
+});
+const RefusEdition = z.object({ error: z.string(), erreurs: z.array(ConstatEdition), avis: z.array(ConstatEdition) });
+const REFUS_EDITION = {
+  422: json(RefusEdition, 'Définition hors du sous-ensemble : le même contrôle que le téléversement, chaque erreur avec l’élément qu’elle vise. Rien n’est enregistré.'),
+  503: json(Erreur, 'Le volume de stockage n’a pas pu recevoir le classeur : rien n’est enregistré.'),
+};
+const MEME_CONTROLE =
+  'La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, ' +
+  'et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer.';
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/editeur/controle', tags: [TAG_FORMULAIRES],
+  summary: 'Contrôler une définition éditée, sans rien enregistrer (F1b)',
+  description: MEME_CONTROLE,
+  security: SECURISE,
+  request: { body: { content: { 'application/json': { schema: editeurSchema } } } },
+  responses: { 200: json(ControleEdition, 'Résultat du contrôle.'), ...REPONSES_COMMUNES },
+});
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/editeur', tags: [TAG_FORMULAIRES],
+  summary: 'Créer un formulaire dans l’éditeur (version 1, brouillon) (F1b)',
+  description:
+    `${MEME_CONTROLE} La FNCT : un formulaire national (sans communeId) ; le directeur : un formulaire de sa commune. Le code est definition.formulaire.id. ` +
+    'depuisVersionId (F1b.8) : la version du formulaire type dont il est parti — pour une commune, la version publiée d’un formulaire type.',
+  security: SECURISE,
+  request: { query: qCommuneFormulaire, body: { content: { 'application/json': { schema: editeurSchema } } } },
+  responses: {
+    ...REPONSES_COMMUNES,
+    201: json(VersionCreee, 'Formulaire et version 1 enregistrés, en brouillon (origine editeur).'),
+    409: json(Erreur, 'Un formulaire de ce code existe déjà dans ce périmètre.'),
+    ...REFUS_EDITION,
+  },
+});
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/{id}/editeur', tags: [TAG_FORMULAIRES],
+  summary: 'Enregistrer une nouvelle version conçue dans l’éditeur (F1b)',
+  description: `${MEME_CONTROLE} Numérotée à la suite, en brouillon ; elle porte le code du formulaire.`,
+  security: SECURISE,
+  request: { params: pFormulaire, body: { content: { 'application/json': { schema: editeurVersionSchema } } } },
+  responses: { ...REPONSES_COMMUNES, 201: json(VersionCreee, 'Version enregistrée, en brouillon (origine editeur).'), ...REFUS_EDITION },
+});
+registry.registerPath({
+  method: 'put', path: '/formulaires-terrain/versions/{id}/definition', tags: [TAG_FORMULAIRES],
+  summary: 'Réenregistrer un brouillon de l’éditeur (F1b)',
+  description:
+    `${MEME_CONTROLE} Un brouillon d’origine editeur seulement : sa définition et son classeur changent ensemble (migration 109). ` +
+    'Une version publiée, retirée, téléversée ou copiée ne se réécrit pas (409) : on enregistre une nouvelle version.',
+  security: SECURISE,
+  request: { params: pFormulaire, body: { content: { 'application/json': { schema: editeurVersionSchema } } } },
+  responses: { 200: json(VersionCreee, 'Brouillon réenregistré.'), ...REPONSES_COMMUNES, ...REFUS_GESTE_FORMULAIRE, ...REFUS_EDITION },
+});
+registry.registerPath({
+  method: 'get', path: '/formulaires-terrain/versions/{id}/export', tags: [TAG_FORMULAIRES],
+  summary: 'Exporter une version en XLSForm, pour Kobo (F1b.7)',
+  description:
+    'Une archive zip : le classeur XLSForm écrit d’après la définition gardée, un CSV par fichier joint que le formulaire nomme (ses colonnes, sans ligne : ' +
+    'SIIPI en sert le contenu au téléphone), et un LISEZMOI. Pour une version de l’éditeur, le classeur est son fichier d’origine, à l’octet près. ' +
+    'Les fichiers neutralisés (personnel.csv) ne sont jamais joints.',
+  security: SECURISE,
+  request: { params: pFormulaire },
+  responses: {
+    200: { description: 'L’archive.', content: { 'application/zip': { schema: z.string().openapi({ format: 'binary' }) } } },
+    ...REPONSES_COMMUNES,
+  },
 });
 
 // ---------------------------------------------------------------------------

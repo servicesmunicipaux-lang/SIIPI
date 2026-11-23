@@ -13,6 +13,16 @@
 //   POST /formulaires-terrain/{id}/versions                une nouvelle version (téléversement)
 //   PUT  /formulaires-terrain/{id}/affectation             toutes les communes ou une liste (FNCT, national, publié)
 //   POST /formulaires-terrain/{id}/copie?communeId=…      la copie d'un formulaire type (commune) ou de tout formulaire (FNCT, en national)
+//   POST /formulaires-terrain/editeur/controle             F1b : le contrôle d'une définition éditée, sans rien enregistrer
+//   POST /formulaires-terrain/editeur?communeId=…          F1b : un formulaire nouveau conçu dans l'éditeur, sa version 1 en brouillon
+//   GET  /formulaires-terrain/versions/{id}/export         F1b : l'export XLSForm (zip : le classeur et ses fichiers joints), pour Kobo
+//   PUT  /formulaires-terrain/versions/{id}/definition     F1b : réenregistrer un brouillon de l'éditeur
+//   POST /formulaires-terrain/{id}/editeur                 F1b : une nouvelle version conçue dans l'éditeur
+//
+// L'ÉDITEUR (F1b) N'A PAS DE CONTRÔLE À LUI : la définition qu'il envoie est écrite
+// en XLSForm (services/xlsformEcriture.ts) puis relue par le contrôle de F1 ; la
+// définition gardée est celle que ce contrôle produit, et le classeur écrit est le
+// fichier d'origine de la version.
 //
 // LES LITTÉRAUX AVANT « /:id » (CLAUDE.md § 5).
 //
@@ -31,7 +41,8 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeDemandee, communeRequise } from '../perimetre.js';
 import { cheminAbsolu, empreinte, ecrire, lire } from '../services/fichiers.js';
-import { lireXlsForm, type OptionsLecture, type ResultatXlsForm } from '../services/xlsform.js';
+import { lireXlsForm, type Definition, type OptionsLecture, type ResultatXlsForm } from '../services/xlsform.js';
+import { archiveExport, controlerDefinition, type DefinitionSaisie, type NoeudSaisi, type ResultatEdition } from '../services/xlsformEcriture.js';
 
 export const formulairesTerrainRouter = Router();
 
@@ -96,8 +107,119 @@ export const copieFormulaireSchema = z
   })
   .strict();
 
+// ---------------------------------------------------------------------------
+// F1b — la définition telle que l'éditeur l'envoie
+// ---------------------------------------------------------------------------
+// Le schéma ne tient que la FORME (des textes bornés, des noms sans espace là où
+// un nom entre dans une ligne de type XLSForm) : le fond — types lus, noms
+// réservés, listes, expressions — est jugé par le contrôle de F1, avec ses
+// messages, sur le classeur écrit. Un type hors du sous-ensemble passe donc ce
+// schéma et est refusé par le contrôle, exactement comme dans un fichier.
+const texteEdite = (max: number) => z.string().max(max).refine(sansOctetNul, OCTET_NUL);
+export const libelleEditeSchema = z.object({ fr: texteEdite(2000).nullable(), ar: texteEdite(2000).nullable() }).strict();
+const NOM_EDITE = /^[A-Za-z_][A-Za-z0-9_.-]{0,99}$/;
+export const noeudEditeSchema = z
+  .object({
+    type: z.string().regex(/^[a-z][a-z_-]{0,39}$/, 'Type : un mot du sous-ensemble (text, integer, select_one…, groupe, repetition).'),
+    nom: z.string().min(1, 'Chaque question porte un nom.').max(100).refine(sansOctetNul, OCTET_NUL),
+    libelle: libelleEditeSchema.nullable().optional(),
+    indice: libelleEditeSchema.nullable().optional(),
+    requis: z.boolean().optional(),
+    message_requis: libelleEditeSchema.nullable().optional(),
+    relevant: texteEdite(2000).nullable().optional(),
+    contrainte: texteEdite(2000).nullable().optional(),
+    message_contrainte: libelleEditeSchema.nullable().optional(),
+    calcul: texteEdite(2000).nullable().optional(),
+    filtre_choix: texteEdite(2000).nullable().optional(),
+    defaut: texteEdite(2000).nullable().optional(),
+    parametres: z.record(z.string().regex(/^[A-Za-z_-]{1,40}$/), z.string().regex(/^[^\s=]{1,40}$/)).optional(),
+    liste: z.string().regex(NOM_EDITE, 'Liste : un nom sans espace.').nullable().optional(),
+    liste_siipi: z.string().regex(/^siipi_[a-z_]{1,40}$/).nullable().optional(),
+    fichier: z.string().regex(/^[A-Za-z0-9_.-]{1,100}$/, 'Fichier : un nom sans espace (siipi_engins.csv).').nullable().optional(),
+    // Les enfants d'un groupe ou d'une répétition : relus nœud par nœud (lireNoeudsEdites),
+    // le contrat ne décrivant pas un schéma récursif.
+    enfants: z.array(z.unknown()).max(2000).optional(),
+  });
+export const definitionEditeeSchema = z
+  .object({
+    formulaire: z.object({
+      id: z.string().trim().regex(NOM_EDITE, 'Code : lettres, chiffres, _ . -, sans espace (100 caractères au plus).'),
+      titre: libelleEditeSchema,
+      version: texteEdite(50).nullable().optional(),
+      langue_defaut: z.enum(['fr', 'ar']).optional(),
+    }),
+    questions: z.array(z.unknown()).max(2000),
+    listes: z
+      .record(
+        z.string().regex(NOM_EDITE, 'Liste : un nom sans espace.'),
+        z.array(z.object({ nom: z.string().min(1).max(100).refine(sansOctetNul, OCTET_NUL), libelle: libelleEditeSchema, colonnes: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,39}$/), texteEdite(200)).optional() })).max(2000)
+      )
+      .optional(),
+    trace: z.object({ reglage_kobo: texteEdite(200).nullable().optional() }).nullable().optional(),
+  });
+export const editeurSchema = z
+  .object({
+    definition: definitionEditeeSchema,
+    // F1b.8 : la version d'un formulaire type dont le formulaire nouveau est parti.
+    depuisVersionId: z.string().uuid().optional(),
+  })
+  .strict();
+export const editeurVersionSchema = z.object({ definition: definitionEditeeSchema }).strict();
+
+const MAX_NOEUDS = 2000;
+/** Les nœuds envoyés, relus un à un : un refus nomme la question fautive. */
+function lireNoeudsEdites(brut: unknown[], compteur = { n: 0 }, profondeur = 0): NoeudSaisi[] {
+  if (profondeur > 10) throw new ApiError(400, 'Définition refusée : plus de dix niveaux de groupes imbriqués.');
+  return brut.map((b, i) => {
+    if (++compteur.n > MAX_NOEUDS) throw new ApiError(400, `Définition refusée : ${MAX_NOEUDS} questions au plus.`);
+    const r = noeudEditeSchema.safeParse(b);
+    if (!r.success) {
+      const nom = typeof (b as { nom?: unknown })?.nom === 'string' ? (b as { nom: string }).nom : `n° ${i + 1}`;
+      const p = r.error.issues[0];
+      throw new ApiError(400, `Question ${nom} : ${p.path.join('.') || 'nœud'} — ${p.message}`);
+    }
+    const { enfants, ...reste } = r.data;
+    return { ...reste, ...(enfants ? { enfants: lireNoeudsEdites(enfants, compteur, profondeur + 1) } : {}) } as NoeudSaisi;
+  });
+}
+
+/** La version XLSForm d'une définition éditée qui n'en porte pas : l'instant de Tunis (AAAAMMJJhhmm). */
+function versionDuJour(): string {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Tunis', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date())
+      .map((x) => [x.type, x.value])
+  );
+  return `${p.year}${p.month}${p.day}${p.hour}${p.minute}`;
+}
+
+/** La définition envoyée, mise en forme ; `code` impose l'identifiant (une version d'un formulaire existant). */
+function saisieDe(d: z.infer<typeof definitionEditeeSchema>, code?: string): DefinitionSaisie {
+  return {
+    formulaire: {
+      id: code ?? d.formulaire.id,
+      titre: { fr: d.formulaire.titre.fr?.trim() || null, ar: d.formulaire.titre.ar?.trim() || null },
+      version: d.formulaire.version?.trim() || versionDuJour(),
+      langue_defaut: d.formulaire.langue_defaut ?? 'fr',
+    },
+    questions: lireNoeudsEdites(d.questions),
+    listes: d.listes ?? {},
+    trace: d.trace ?? null,
+  };
+}
+
+/** Le refus d'une définition éditée : 422, chaque erreur avec l'élément qu'elle vise. */
+function refuserEdition(res: import('express').Response, r: ResultatEdition) {
+  const premiere = r.erreurs[0];
+  res.status(422).json({
+    error: `Formulaire refusé (${r.erreurs.length} erreur${r.erreurs.length > 1 ? 's' : ''}) : ${premiere.element ? `${premiere.element} — ` : ''}${premiere.message}`,
+    erreurs: r.erreurs,
+    avis: r.avis,
+  });
+}
+
 const uuid = z.string().uuid();
-const idDe = (req: Request, nom = 'id') => {
+const idDe =(req: Request, nom = 'id') => {
   const r = uuid.safeParse(req.params[nom]);
   if (!r.success) throw new ApiError(404, 'Formulaire introuvable.');
   return r.data;
@@ -147,7 +269,7 @@ function refuserFichier(res: import('express').Response, r: ResultatXlsForm) {
  * le même fichier téléversé deux fois (ou copié) n'occupe qu'une place, et une
  * écriture qui échoue en cours de route se refait à l'identique.
  */
-async function conserver(f: FichierLu) {
+async function conserver(f: Pick<FichierLu, 'chemin' | 'octets'>) {
   try {
     await ecrire(f.chemin, f.octets);
   } catch {
@@ -158,6 +280,12 @@ async function conserver(f: FichierLu) {
   }
 }
 
+/** Le classeur écrit d'après une définition éditée, rangé comme un fichier téléversé. */
+function classeurEdite(octets: Buffer) {
+  const sha256 = empreinte(octets);
+  return { octets, sha256, chemin: `_formulaires_terrain/${sha256.slice(0, 2)}/${sha256}.xlsx`, taille: octets.length };
+}
+
 const COLONNES_VERSION = `v.id, v.formulaire_id, v.commune_id, v.numero, v.etat, v.origine, v.version_xlsform, v.fichier_nom, v.fichier_sha256,
   v.fichier_taille, v.copie_de_version_id, v.avis, v.created_at, v.publie_le, v.retire_le, v.motif_retrait`;
 
@@ -166,7 +294,7 @@ async function inscrireVersion(
   formulaireId: string,
   f: { nom: string; chemin: string; sha256: string; taille: number },
   r: { definition: unknown; avis: unknown; version: string | null },
-  origine: 'televersement' | 'copie',
+  origine: 'televersement' | 'copie' | 'editeur',
   copieDe: string | null
 ) {
   // Deux téléversements du même formulaire se suivent : le second prend le numéro suivant.
@@ -294,6 +422,75 @@ formulairesTerrainRouter.post(
 );
 
 // ---------------------------------------------------------------------------
+// F1b — l'éditeur : contrôler, puis créer (littéraux avant « /:id »)
+// ---------------------------------------------------------------------------
+formulairesTerrainRouter.post(
+  '/editeur/controle',
+  ...roles,
+  asyncHandler(async (req, res) => {
+    const d = editeurSchema.parse(req.body);
+    const r = controlerDefinition(saisieDe(d.definition));
+    res.json({ valide: r.valide, erreurs: r.erreurs, avis: r.avis, resume: r.resume, definition: r.definition });
+  })
+);
+
+formulairesTerrainRouter.post(
+  '/editeur',
+  ...roles,
+  asyncHandler(async (req, res) => {
+    const d = editeurSchema.parse(req.body);
+    // La FNCT conçoit des formulaires nationaux ; une commune, les siens (comme au téléversement).
+    let communeId: string | null = null;
+    if (estFnct(req)) {
+      if (typeof req.query.communeId === 'string' && req.query.communeId !== '') {
+        throw new ApiError(403, 'La FNCT conçoit des formulaires nationaux, qu’elle affecte ensuite ; une commune conçoit les siens. Retirez communeId.');
+      }
+    } else {
+      communeId = communeRequise(req);
+      const ok = await queryOne<{ ok: boolean }>('SELECT app.peut_emettre_document($1) AS ok', [communeId]);
+      if (!ok?.ok) throw new ApiError(404, 'Commune introuvable.');
+    }
+    // F1b.8 : parti d'un formulaire type. Les règles sont celles de la copie : une commune
+    // part d'une version publiée d'un formulaire type ; la FNCT, de toute version qu'elle lit.
+    if (d.depuisVersionId) {
+      const src = await queryOne<{ etat: string; commune_id: string | null; est_type: boolean }>(
+        `SELECT v.etat, f.commune_id, f.est_type FROM formulaires_terrain_versions v JOIN formulaires_terrain f ON f.id = v.formulaire_id WHERE v.id = $1`,
+        [d.depuisVersionId]
+      );
+      if (!src) throw new ApiError(404, 'Version de départ introuvable.');
+      if (!estFnct(req) && !(src.commune_id === null && src.est_type && src.etat === 'publie')) {
+        throw new ApiError(403, 'Une commune part de la version publiée d’un formulaire type de la bibliothèque nationale ; celle-ci n’en est pas une.');
+      }
+    }
+    const saisie = saisieDe(d.definition);
+    const r = controlerDefinition(saisie);
+    if (!r.valide || !r.definition) return refuserEdition(res, r);
+    const def = r.definition;
+    const c = classeurEdite(r.octets);
+    await conserver(c);
+    try {
+      const sortie = await withTransaction(async (client) => {
+        const form = await client.query<{ id: string }>(
+          `INSERT INTO formulaires_terrain (commune_id, code, titre_fr, titre_ar, copie_de_version_id, cree_par)
+           VALUES ($1, $2, $3, $4, $5, app.current_user_id()) RETURNING id`,
+          [communeId, def.formulaire.id, def.formulaire.titre.fr, def.formulaire.titre.ar, d.depuisVersionId ?? null]
+        );
+        const version = await inscrireVersion(
+          client, form.rows[0].id,
+          { nom: `${def.formulaire.id}.xlsx`, chemin: c.chemin, sha256: c.sha256, taille: c.taille },
+          { definition: def, avis: r.avis, version: def.formulaire.version },
+          'editeur', null
+        );
+        return { formulaireId: form.rows[0].id, version };
+      });
+      res.status(201).json({ ...sortie, avis: r.avis, resume: r.resume });
+    } catch (err) {
+      traduireErreur(err);
+    }
+  })
+);
+
+// ---------------------------------------------------------------------------
 // Un formulaire nouveau
 // ---------------------------------------------------------------------------
 formulairesTerrainRouter.post(
@@ -352,7 +549,10 @@ formulairesTerrainRouter.post(
 // Les versions — littéraux avant « /:id »
 // ---------------------------------------------------------------------------
 async function versionLisible(id: string) {
-  const v = await queryOne<{ id: string; formulaire_id: string; commune_id: string | null; etat: string; fichier_chemin: string; fichier_nom: string; definition: unknown }>(
+  const v = await queryOne<{
+    id: string; formulaire_id: string; commune_id: string | null; etat: string; origine: string; numero: number; code: string;
+    fichier_chemin: string; fichier_nom: string; definition: unknown;
+  }>(
     `SELECT ${COLONNES_VERSION}, v.fichier_chemin, v.definition, f.code, f.titre_fr, f.titre_ar
        FROM formulaires_terrain_versions v JOIN formulaires_terrain f ON f.id = v.formulaire_id
       WHERE v.id = $1`,
@@ -391,6 +591,66 @@ formulairesTerrainRouter.get(
     res.setHeader('Content-Disposition', `attachment; filename="${nom.replace(/"/g, '')}"; filename*=UTF-8''${encodeURIComponent(v.fichier_nom)}`);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.send(octets);
+  })
+);
+
+// F1b.7 : l'export XLSForm, écrit d'après la définition gardée (pour toute version,
+// quelle que soit son origine), avec les fichiers joints que Kobo demande. Pour une
+// version de l'éditeur, le classeur est son fichier d'origine, à l'octet près.
+formulairesTerrainRouter.get(
+  '/versions/:id/export',
+  ...roles,
+  asyncHandler(async (req, res) => {
+    const v = await versionLisible(idDe(req));
+    const { octets } = archiveExport(v.definition as Definition);
+    const nom = `${v.code}_v${v.numero}_xlsform.zip`;
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${nom.replace(/[^A-Za-z0-9._-]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(nom)}`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(octets);
+  })
+);
+
+// F1b : réenregistrer un brouillon de l'éditeur. Sa définition ET son classeur changent
+// ensemble (migration 109) ; un brouillon téléversé ou copié garde son fichier, et
+// l'éditeur en fait une version nouvelle.
+formulairesTerrainRouter.put(
+  '/versions/:id/definition',
+  ...roles,
+  asyncHandler(async (req, res) => {
+    const d = editeurVersionSchema.parse(req.body);
+    const v = await versionLisible(idDe(req));
+    exigerEcriture(req, v.commune_id);
+    if (v.etat !== 'brouillon') {
+      throw new ApiError(409, `La version ${v.numero} est ${v.etat === 'publie' ? 'publiée' : 'retirée'} : elle ne se modifie plus. Enregistrez une nouvelle version.`);
+    }
+    if (v.origine !== 'editeur') {
+      throw new ApiError(409, `La version ${v.numero} vient ${v.origine === 'copie' ? 'd’une copie' : 'd’un téléversement'} : son fichier ne se réécrit pas. Enregistrez une nouvelle version.`);
+    }
+    // L'identifiant reste celui du formulaire : le téléphone range un formulaire par lui.
+    const r = controlerDefinition(saisieDe(d.definition, v.code));
+    if (!r.valide || !r.definition) return refuserEdition(res, r);
+    const c = classeurEdite(r.octets);
+    await conserver(c);
+    try {
+      const sortie = await withTransaction(async (client) => {
+        await client.query(`SELECT pg_advisory_xact_lock(hashtext('formulaire_terrain:' || $1))`, [v.formulaire_id]);
+        const maj = await client.query<{ id: string; numero: number; etat: string }>(
+          `UPDATE formulaires_terrain_versions
+              SET definition = $2, avis = $3, version_xlsform = $4, fichier_nom = $5, fichier_chemin = $6, fichier_sha256 = $7, fichier_taille = $8
+            WHERE id = $1 AND etat = 'brouillon'
+            RETURNING id, numero, etat`,
+          [v.id, JSON.stringify(r.definition), JSON.stringify(r.avis), r.definition!.formulaire.version, `${v.code}.xlsx`, c.chemin, c.sha256, c.taille]
+        );
+        // Publiée ou retirée entre la lecture et l'écriture : rien n'est changé, et c'est dit.
+        if (maj.rowCount === 0) throw new ApiError(409, `La version ${v.numero} n’est plus un brouillon : enregistrez une nouvelle version.`);
+        await client.query('UPDATE formulaires_terrain SET updated_at = now() WHERE id = $1', [v.formulaire_id]);
+        return maj.rows[0];
+      });
+      res.json({ formulaireId: v.formulaire_id, version: sortie, avis: r.avis, resume: r.resume });
+    } catch (err) {
+      traduireErreur(err);
+    }
   })
 );
 
@@ -516,6 +776,42 @@ formulairesTerrainRouter.post(
         )
       );
       res.status(201).json({ formulaireId: form.id, version, avis, resume: f.resultat.resume });
+    } catch (err) {
+      traduireErreur(err);
+    }
+  })
+);
+
+// F1b : une nouvelle version conçue dans l'éditeur (depuis une version téléversée,
+// copiée, ou publiée : elles ne se réécrivent pas).
+formulairesTerrainRouter.post(
+  '/:id/editeur',
+  ...roles,
+  asyncHandler(async (req, res) => {
+    const d = editeurVersionSchema.parse(req.body);
+    const form = await formulaireLisible(idDe(req));
+    exigerEcriture(req, form.commune_id);
+    const avisCode =
+      d.definition.formulaire.id !== form.code
+        ? [{ feuille: 'settings' as const, ligne: null, colonne: 'form_id', element: null,
+             message: `Le code envoyé (${d.definition.formulaire.id}) n’est pas celui du formulaire (${form.code}) : la version porte le code du formulaire.` }]
+        : [];
+    const r = controlerDefinition(saisieDe(d.definition, form.code));
+    if (!r.valide || !r.definition) return refuserEdition(res, r);
+    const def = r.definition;
+    const avis = [...r.avis, ...avisCode];
+    const c = classeurEdite(r.octets);
+    await conserver(c);
+    try {
+      const version = await withTransaction((client) =>
+        inscrireVersion(
+          client, form.id,
+          { nom: `${form.code}.xlsx`, chemin: c.chemin, sha256: c.sha256, taille: c.taille },
+          { definition: def, avis, version: def.formulaire.version },
+          'editeur', null
+        )
+      );
+      res.status(201).json({ formulaireId: form.id, version, avis, resume: r.resume });
     } catch (err) {
       traduireErreur(err);
     }

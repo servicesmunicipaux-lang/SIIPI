@@ -287,6 +287,16 @@ export type VersionFormulaireCreee = ReponseCreee<'/formulaires-terrain', 'post'
 export function telechargerFormulaireOrigine(versionId: string): Promise<void> {
   return telecharger(`/formulaires-terrain/versions/${encodeURIComponent(versionId)}/fichier`, 'formulaire.xlsx');
 }
+// --- Jalon F, F1b : l'éditeur simple ---
+export type ControleEditionFormulaire = Reponse<'/formulaires-terrain/editeur/controle', 'post'>;
+export type ConstatEditionFormulaire = ControleEditionFormulaire['erreurs'][number];
+export type SaisieEditeurFormulaire = Corps<'/formulaires-terrain/editeur', 'post'>;
+export type DefinitionEditee = SaisieEditeurFormulaire['definition'];
+
+/** L'export XLSForm d'une version (zip : le classeur et ses fichiers joints), pour Kobo (F1b.7). */
+export function telechargerExportFormulaire(versionId: string): Promise<void> {
+  return telecharger(`/formulaires-terrain/versions/${encodeURIComponent(versionId)}/export`, 'formulaire_xlsform.zip');
+}
 
 // --- Jalon G, lot G1 : les listes des assimilés, les grilles tarifaires ---
 export type ListesAssimiles = Reponse<'/listes-assimiles', 'get'>;
@@ -1448,6 +1458,21 @@ export const api = {
       `/formulaires-terrain/${encodeURIComponent(id)}/copie${communeId ? `?communeId=${encodeURIComponent(communeId)}` : ''}`,
       { method: 'POST', body: JSON.stringify(saisie) }
     ),
+  // --- F1b : l'éditeur (la définition est relue par le contrôle de F1, côté serveur) ---
+  controlerDefinitionFormulaire: (definition: DefinitionEditee) =>
+    requete<ControleEditionFormulaire>('/formulaires-terrain/editeur/controle', { method: 'POST', body: JSON.stringify({ definition }) }),
+  creerFormulaireEditeur: (communeId: string | null, saisie: SaisieEditeurFormulaire) =>
+    requete<VersionFormulaireCreee>(`/formulaires-terrain/editeur${communeId ? `?communeId=${encodeURIComponent(communeId)}` : ''}`, {
+      method: 'POST',
+      body: JSON.stringify(saisie),
+    }),
+  versionEditeurFormulaire: (id: string, definition: DefinitionEditee) =>
+    requete<VersionFormulaireCreee>(`/formulaires-terrain/${encodeURIComponent(id)}/editeur`, { method: 'POST', body: JSON.stringify({ definition }) }),
+  reenregistrerBrouillonEditeur: (versionId: string, definition: DefinitionEditee) =>
+    requete<VersionFormulaireCreee>(`/formulaires-terrain/versions/${encodeURIComponent(versionId)}/definition`, {
+      method: 'PUT',
+      body: JSON.stringify({ definition }),
+    }),
 
   // --- Jalon G, lot G1 : les grilles tarifaires (écriture : le directeur) ---------
   grillesTarifaires: (communeId: string) =>

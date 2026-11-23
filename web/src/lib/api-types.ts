@@ -35234,6 +35234,790 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/formulaires-terrain/editeur/controle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Contrôler une définition éditée, sans rien enregistrer (F1b)
+         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        definition: {
+                            formulaire: {
+                                id: string;
+                                titre: {
+                                    fr: string | null;
+                                    ar: string | null;
+                                };
+                                version?: string | null;
+                                /** @enum {string} */
+                                langue_defaut?: "fr" | "ar";
+                            };
+                            questions: unknown[];
+                            listes?: {
+                                [key: string]: {
+                                    nom: string;
+                                    libelle: {
+                                        fr: string | null;
+                                        ar: string | null;
+                                    };
+                                    colonnes?: {
+                                        [key: string]: string;
+                                    };
+                                }[];
+                            };
+                            trace?: {
+                                reglage_kobo?: string | null;
+                            } | null;
+                        };
+                        /** Format: uuid */
+                        depuisVersionId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Résultat du contrôle. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            valide: boolean;
+                            erreurs: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                                /** @description L’élément visé dans l’éditeur : le nom de la question, ou « liste › choix ». La ligne est celle du classeur que l’API a écrit. */
+                                element: string | null;
+                            }[];
+                            avis: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                                /** @description L’élément visé dans l’éditeur : le nom de la question, ou « liste › choix ». La ligne est celle du classeur que l’API a écrit. */
+                                element: string | null;
+                            }[];
+                            resume: {
+                                questions: number;
+                                groupes: number;
+                                repetitions: number;
+                                listes: number;
+                                /** @description Éléments neutralisés : gardés dans la définition, marqués, jamais affichés, collectés ni envoyés (ce qui désigne une personne, DECISIONS_2026-11-12 § 3). */
+                                neutralises: number;
+                                langues: ("fr" | "ar")[];
+                            } | null;
+                            /** @description La définition telle que le contrôle de F1 la produit — celle qui sera gardée. */
+                            definition: {
+                                [key: string]: unknown;
+                            } | null;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/editeur": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Créer un formulaire dans l’éditeur (version 1, brouillon) (F1b)
+         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. La FNCT : un formulaire national (sans communeId) ; le directeur : un formulaire de sa commune. Le code est definition.formulaire.id. depuisVersionId (F1b.8) : la version du formulaire type dont il est parti — pour une commune, la version publiée d’un formulaire type.
+         */
+        post: {
+            parameters: {
+                query?: {
+                    communeId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        definition: {
+                            formulaire: {
+                                id: string;
+                                titre: {
+                                    fr: string | null;
+                                    ar: string | null;
+                                };
+                                version?: string | null;
+                                /** @enum {string} */
+                                langue_defaut?: "fr" | "ar";
+                            };
+                            questions: unknown[];
+                            listes?: {
+                                [key: string]: {
+                                    nom: string;
+                                    libelle: {
+                                        fr: string | null;
+                                        ar: string | null;
+                                    };
+                                    colonnes?: {
+                                        [key: string]: string;
+                                    };
+                                }[];
+                            };
+                            trace?: {
+                                reglage_kobo?: string | null;
+                            } | null;
+                        };
+                        /** Format: uuid */
+                        depuisVersionId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Formulaire et version 1 enregistrés, en brouillon (origine editeur). */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            formulaireId: string;
+                            version: {
+                                /** Format: uuid */
+                                id: string;
+                                numero: number;
+                                /** @enum {string} */
+                                etat: "brouillon" | "publie" | "retire";
+                            };
+                            avis?: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                            resume?: {
+                                questions: number;
+                                groupes: number;
+                                repetitions: number;
+                                listes: number;
+                                /** @description Éléments neutralisés : gardés dans la définition, marqués, jamais affichés, collectés ni envoyés (ce qui désigne une personne, DECISIONS_2026-11-12 § 3). */
+                                neutralises: number;
+                                langues: ("fr" | "ar")[];
+                            } | null;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Un formulaire de ce code existe déjà dans ce périmètre. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Définition hors du sous-ensemble : le même contrôle que le téléversement, chaque erreur avec l’élément qu’elle vise. Rien n’est enregistré. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            erreurs: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                                /** @description L’élément visé dans l’éditeur : le nom de la question, ou « liste › choix ». La ligne est celle du classeur que l’API a écrit. */
+                                element: string | null;
+                            }[];
+                            avis: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                                /** @description L’élément visé dans l’éditeur : le nom de la question, ou « liste › choix ». La ligne est celle du classeur que l’API a écrit. */
+                                element: string | null;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Le volume de stockage n’a pas pu recevoir le classeur : rien n’est enregistré. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/{id}/editeur": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enregistrer une nouvelle version conçue dans l’éditeur (F1b)
+         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. Numérotée à la suite, en brouillon ; elle porte le code du formulaire.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        definition: {
+                            formulaire: {
+                                id: string;
+                                titre: {
+                                    fr: string | null;
+                                    ar: string | null;
+                                };
+                                version?: string | null;
+                                /** @enum {string} */
+                                langue_defaut?: "fr" | "ar";
+                            };
+                            questions: unknown[];
+                            listes?: {
+                                [key: string]: {
+                                    nom: string;
+                                    libelle: {
+                                        fr: string | null;
+                                        ar: string | null;
+                                    };
+                                    colonnes?: {
+                                        [key: string]: string;
+                                    };
+                                }[];
+                            };
+                            trace?: {
+                                reglage_kobo?: string | null;
+                            } | null;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Version enregistrée, en brouillon (origine editeur). */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            formulaireId: string;
+                            version: {
+                                /** Format: uuid */
+                                id: string;
+                                numero: number;
+                                /** @enum {string} */
+                                etat: "brouillon" | "publie" | "retire";
+                            };
+                            avis?: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                            resume?: {
+                                questions: number;
+                                groupes: number;
+                                repetitions: number;
+                                listes: number;
+                                /** @description Éléments neutralisés : gardés dans la définition, marqués, jamais affichés, collectés ni envoyés (ce qui désigne une personne, DECISIONS_2026-11-12 § 3). */
+                                neutralises: number;
+                                langues: ("fr" | "ar")[];
+                            } | null;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Définition hors du sous-ensemble : le même contrôle que le téléversement, chaque erreur avec l’élément qu’elle vise. Rien n’est enregistré. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            erreurs: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                                /** @description L’élément visé dans l’éditeur : le nom de la question, ou « liste › choix ». La ligne est celle du classeur que l’API a écrit. */
+                                element: string | null;
+                            }[];
+                            avis: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                                /** @description L’élément visé dans l’éditeur : le nom de la question, ou « liste › choix ». La ligne est celle du classeur que l’API a écrit. */
+                                element: string | null;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Le volume de stockage n’a pas pu recevoir le classeur : rien n’est enregistré. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/versions/{id}/definition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Réenregistrer un brouillon de l’éditeur (F1b)
+         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. Un brouillon d’origine editeur seulement : sa définition et son classeur changent ensemble (migration 109). Une version publiée, retirée, téléversée ou copiée ne se réécrit pas (409) : on enregistre une nouvelle version.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        definition: {
+                            formulaire: {
+                                id: string;
+                                titre: {
+                                    fr: string | null;
+                                    ar: string | null;
+                                };
+                                version?: string | null;
+                                /** @enum {string} */
+                                langue_defaut?: "fr" | "ar";
+                            };
+                            questions: unknown[];
+                            listes?: {
+                                [key: string]: {
+                                    nom: string;
+                                    libelle: {
+                                        fr: string | null;
+                                        ar: string | null;
+                                    };
+                                    colonnes?: {
+                                        [key: string]: string;
+                                    };
+                                }[];
+                            };
+                            trace?: {
+                                reglage_kobo?: string | null;
+                            } | null;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Brouillon réenregistré. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            formulaireId: string;
+                            version: {
+                                /** Format: uuid */
+                                id: string;
+                                numero: number;
+                                /** @enum {string} */
+                                etat: "brouillon" | "publie" | "retire";
+                            };
+                            avis?: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                            resume?: {
+                                questions: number;
+                                groupes: number;
+                                repetitions: number;
+                                listes: number;
+                                /** @description Éléments neutralisés : gardés dans la définition, marqués, jamais affichés, collectés ni envoyés (ce qui désigne une personne, DECISIONS_2026-11-12 § 3). */
+                                neutralises: number;
+                                langues: ("fr" | "ar")[];
+                            } | null;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Le geste n’est pas permis dans cet état (dit en mots). */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Définition hors du sous-ensemble : le même contrôle que le téléversement, chaque erreur avec l’élément qu’elle vise. Rien n’est enregistré. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            erreurs: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                                /** @description L’élément visé dans l’éditeur : le nom de la question, ou « liste › choix ». La ligne est celle du classeur que l’API a écrit. */
+                                element: string | null;
+                            }[];
+                            avis: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                                /** @description L’élément visé dans l’éditeur : le nom de la question, ou « liste › choix ». La ligne est celle du classeur que l’API a écrit. */
+                                element: string | null;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Le volume de stockage n’a pas pu recevoir le classeur : rien n’est enregistré. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/versions/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Exporter une version en XLSForm, pour Kobo (F1b.7)
+         * @description Une archive zip : le classeur XLSForm écrit d’après la définition gardée, un CSV par fichier joint que le formulaire nomme (ses colonnes, sans ligne : SIIPI en sert le contenu au téléphone), et un LISEZMOI. Pour une version de l’éditeur, le classeur est son fichier d’origine, à l’octet près. Les fichiers neutralisés (personnel.csv) ne sont jamais joints.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description L’archive. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/zip": string;
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/terrain/contexte": {
         parameters: {
             query?: never;
@@ -39274,8 +40058,11 @@ export interface components {
             numero: number;
             /** @enum {string} */
             etat: "brouillon" | "publie" | "retire";
-            /** @enum {string} */
-            origine: "televersement" | "copie";
+            /**
+             * @description editeur : conçue dans l’éditeur de SIIPI (F1b) ; le fichier est le XLSForm que l’API en a écrit.
+             * @enum {string}
+             */
+            origine: "televersement" | "copie" | "editeur";
             /** @description La valeur « version » de la feuille settings, telle quelle. */
             version_xlsform: string | null;
             fichier_nom: string;

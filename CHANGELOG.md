@@ -5,6 +5,84 @@ un lot de fonctionnalités groupées par dépendance réelle, pas par rubrique d
 cahier des charges. Chaque entrée renvoie aux identifiants du cahier des
 charges (`B5.5.2`, `C3.1`, …) tels que suivis dans la feuille de route.
 
+## [0.15.99] — 2026-11-23 — Jalon F, F1b : l'éditeur simple de formulaires dans SIIPI
+
+Le sous-jalon F1b du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md`, F1b.1 à F1b.8) : concevoir dans le portail
+les formulaires courants, sans passer par Kobo. **L'éditeur n'a ni format ni contrôle à lui** : l'arbre de questions
+qu'il construit est écrit en XLSForm par l'API, puis relu par le contrôle du téléversement de F1 (`lireXlsForm`). La
+définition gardée est donc exactement celle d'un fichier téléversé (`DEFINITION_FORMULAIRE.md`), dans le même cycle
+de versions, de publication, d'affectation et d'aperçu ; une définition éditée qui sort du sous-ensemble du cadrage
+est refusée avec les messages de F1. Les lignes rouges de `DECISIONS_2026-11-12.md` § 3 tiennent : la liste
+`siipi_personnel` n'est jamais proposée, et ce qui désigne une personne reste neutralisé.
+
+### Ajouté
+- **L'écriture XLSForm** (`backend/src/services/xlsformEcriture.ts`, fonction pure) : une définition → les feuilles
+  `survey`, `choices`, `settings` (libellés `label::Français (fr)` et `label::العربية (ar)`, une colonne de langue posée
+  seulement si un texte l'emploie). Les éléments neutralisés sont réécrits tels quels (la relecture les neutralise de
+  nouveau) ; le réglage du trajet écrit par Kobo dans `default` est rendu à sa place. **La même définition donne
+  toujours les mêmes octets** (date fixe des entrées du classeur) : l'export d'une version de l'éditeur est son fichier
+  d'origine, à l'octet près. Le formulaire de la FNCT passé par l'éditeur redonne sa définition à l'identique (hors
+  numéros de ligne). `services/export.ts` gagne `classeurTexte` (un classeur de plusieurs feuilles), et son `zip`
+  accepte des octets et une date fixe.
+- **La migration 109** (`109_formulaires_editeur.sql`) : une troisième origine de version, `editeur` ; **un brouillon de
+  l'éditeur se réenregistre** — sa définition et son classeur changent ensemble (le classeur précédent reste sur le
+  volume) — tandis qu'un brouillon téléversé ou copié garde son fichier, et qu'une version publiée ou retirée ne change
+  plus (déclencheur `app.formulaire_terrain_version_figee`, repris).
+- **Cinq routes** (au contrat OpenAPI) : `POST /formulaires-terrain/editeur/controle` (contrôler sans rien
+  enregistrer ; chaque constat porte l'`element` qu'il vise, nom de la question ou « liste › choix »),
+  `POST /formulaires-terrain/editeur` (un formulaire nouveau, version 1 en brouillon ; `depuisVersionId` : parti d'un
+  formulaire type, F1b.8 — pour une commune, la version publiée d'un type, comme la copie de F1),
+  `POST /formulaires-terrain/{id}/editeur` (une nouvelle version), `PUT /formulaires-terrain/versions/{id}/definition`
+  (réenregistrer un brouillon de l'éditeur), `GET /formulaires-terrain/versions/{id}/export` (F1b.7 : une archive zip,
+  le XLSForm et un CSV par fichier joint que le formulaire nomme — ses colonnes, sans ligne, `personnel.csv` jamais —,
+  et un LISEZMOI bilingue). La version XLSForm d'une définition éditée qui n'en porte pas est l'instant de Tunis
+  (`AAAAMMJJhhmm`).
+- **L'éditeur** (`web/src/composants/terrain/EditeurFormulaire.tsx`, ouvert depuis l'écran *Formulaires de terrain*) :
+  ajouter, ordonner, dupliquer, supprimer des questions, libellés et aides en français et en arabe (F1b.1) ; texte,
+  nombre entier et décimal, date, date et heure, choix unique, choix multiple, photo, son, position, note (F1b.2) ;
+  **blocs de SIIPI** posés prêts à l'emploi — trajet (la trace et ses deux réglages), tronçon, point, listes des
+  engins, des circuits et des points connus (F1b.3) ; obligatoire et « afficher si » choisis par des menus, une
+  condition écrite dans Kobo gardée telle quelle et montrée (F1b.4) ; groupes et groupes répétés (F1b.5) ; un élément
+  neutralisé reste à sa place, verrouillé, avec son motif. L'écran *Formulaires de terrain* gagne « Ouvrir
+  l'éditeur », « Partir de ce formulaire (éditeur) » (un formulaire type pour une commune ; tout formulaire publié pour
+  la FNCT), « Modifier dans l'éditeur » ou « Nouvelle version dans l'éditeur », et « Exporter (XLSForm) » sur chaque
+  version. Clés `editeurFormulaire.*` en français et en arabe.
+- **La campagne `editeur-formulaires`** (61 contrôles), inscrite dans `npm test`.
+
+### Ce que la campagne `editeur-formulaires` éprouve
+Elle commence par les refus : sans jeton, un prestataire, un citoyen ; une définition mal formée (des questions qui ne
+sont pas une liste ; un nom de liste qui glisserait `or_other` dans la ligne de type) ; huit définitions hors du
+sous-ensemble refusées **par le contrôle de F1, la question nommée** (type non lu, vidéo, seconde trace, liste SIIPI
+inconnue, fonction non lue, renvoi vers une question absente, nom réservé, répétition dans une répétition), et rien
+d'inscrit ; une commune chez une autre ; la FNCT dans une commune. Puis ce qui désigne une personne
+(`siipi_personnel.csv`, « Nom et prénom », `username`) : **neutralisé, jamais servi**. Puis le **critère de sortie** :
+un relevé de circuit bilingue — trajet à 10 s, tronçon (choix, condition, choix multiple), répétition des points
+(position, type, point connu, nombre, volume, photo, son), listes d'engins, de circuits et de points — contrôlé, créé
+dans une commune de test, réenregistré en brouillon (nouveau classeur, l'ancien gardé), publié, en service pour sa
+commune seule ; publié, il ne se réécrit plus (API, puis base). **Exporté** : l'archive porte le classeur, les trois
+CSV aux colonnes servies et le LISEZMOI, jamais de liste du personnel ; le classeur est le fichier d'origine à l'octet
+près ; **retéléversé par la route de F1**, il passe le contrôle sans erreur, devient la version 2 et redonne la
+définition de la version 1 **à l'identique** ; la commune B le téléverse comme formulaire nouveau. Une nouvelle version
+dans l'éditeur, refusée à B et à la FNCT. F1b.8 : **la commune part du formulaire type de la FNCT**, qui garde ses
+neutralisations et le réglage du trajet écrit par Kobo, et dont l'export joint `engins.csv` aux colonnes du formulaire,
+jamais `personnel.csv` ; une commune ne part ni d'un formulaire qui n'est pas un type, ni d'un brouillon national ; la
+FNCT conçoit un formulaire national, le publie, l'enregistre comme formulaire type, et la commune en part à son tour.
+Deux communes de test, des comptes temporaires, des formulaires nationaux effacés par leur identifiant, les classeurs
+retirés du volume ; aucune ligne d'une commune réelle ne bouge, le formulaire type du seed n'est que lu.
+
+### Kobo et pyxform
+« Rouvert dans Kobo » ne se joue pas dans une campagne : aucun Kobo n'est joignable depuis la pile d'essai. La campagne
+le remplace par le **retéléversement du fichier exporté par la route de F1**, accepté. En plus, hors campagne, pyxform
+4.5.0 (installé dans un environnement jetable, `xls2xform` sans ODK Validate, Java absent) a converti **sans erreur ni
+avertissement** le classeur exporté du relevé de circuit, celui de sa variante qui porte des éléments neutralisés, et le
+formulaire de la FNCT passé par l'éditeur. **La réouverture dans Kobo reste à faire par une personne.**
+
+### Non fait
+- La réouverture de l'export dans Kobo (une personne) ; la logique avancée dans l'éditeur — contraintes, calculs,
+  filtres de choix, valeurs par défaut s'y lisent sans s'y écrire (F8).
+- Les points ouverts restent ouverts : les réglages du trajet en deux `calculate` réservés (cadrage § 4.3) ; la liste
+  `siipi_personnel` réservée, jamais proposée (point ouvert 2).
+
 ## [0.15.98] — 2026-11-20 — Jalon F, F2 : l'API terrain et la zone de dépôt
 
 Le sous-jalon F2 du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md`, F2.1 à F2.7), construit sur les

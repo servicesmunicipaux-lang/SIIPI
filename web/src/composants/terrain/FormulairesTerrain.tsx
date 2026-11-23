@@ -12,6 +12,11 @@
 // n'est écrit) : ses erreurs s'affichent avec leur feuille et leur ligne, à
 // corriger dans le tableur ou dans Kobo ; l'aperçu montre le formulaire tel que
 // l'agent le verra. L'enregistrement relit le fichier côté serveur.
+//
+// L'ÉDITEUR (F1b) s'ouvre ici : un formulaire neuf, une version à reprendre, ou un
+// formulaire type dont on part. Ce qu'il enregistre suit le même cycle que le
+// téléversement — versions, publication, affectation, aperçu — et chaque version
+// s'exporte en XLSForm pour être complétée dans Kobo.
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,6 +24,7 @@ import {
   api,
   ErreurApi,
   lireFichierLocal,
+  telechargerExportFormulaire,
   telechargerFormulaireOrigine,
   type ConstatFormulaireTerrain,
   type ControleFormulaireTerrain,
@@ -28,6 +34,7 @@ import {
 import { useFormats } from '../../lib/formats';
 import { Chargement, Erreur } from '../Elements';
 import { ApercuFormulaire, type DefinitionFormulaire } from './ApercuFormulaire';
+import { EditeurFormulaire, type DepartEditeur } from './EditeurFormulaire';
 
 type Fichier = { nomFichier: string; contenu: string };
 
@@ -69,6 +76,10 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
   const [communes, setCommunes] = useState<{ id: string; name: string }[]>([]);
   const [affectation, setAffectation] = useState<{ toutes: boolean; communes: Set<string> } | null>(null);
   const [recherche, setRecherche] = useState('');
+  // Le numéro change à chaque ouverture : l'éditeur repart de son point de départ,
+  // même s'il était déjà ouvert sur un autre formulaire.
+  const [editeur, setEditeurBrut] = useState<{ depart: DepartEditeur; numero: number } | null>(null);
+  const setEditeur = (depart: DepartEditeur | null) => setEditeurBrut((e) => (depart ? { depart, numero: (e?.numero ?? 0) + 1 } : null));
   const champFichier = useRef<HTMLInputElement>(null);
 
   // La FNCT dans le portail d'une commune lit ; elle écrit dans l'observatoire.
@@ -161,6 +172,27 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
     }
   };
 
+  // L'éditeur part d'une version lue en entier (sa définition), jamais de l'aperçu.
+  const editer = async (versionId: string, mode: 'version' | 'type') => {
+    try {
+      const v = await api.versionFormulaireTerrain(versionId);
+      setEditeur(
+        mode === 'type'
+          ? { mode: 'type', versionId: v.id, definition: { ...v.definition, formulaire: { ...(v.definition as { formulaire: object }).formulaire, id: '' } } }
+          : { mode: 'version', formulaireId: v.formulaire_id, code: v.code, versionId: v.id, etat: v.etat, origine: v.origine, definition: v.definition }
+      );
+      setApercu(null);
+    } catch (err) {
+      echec(err);
+    }
+  };
+  const editeurEnregistre = async (formulaireId: string, message: string) => {
+    setEditeur(null);
+    setAnnonce(message);
+    await charger();
+    await ouvrir(formulaireId);
+  };
+
   const copier = (x: FormulaireTerrain | FormulaireTerrainDetail) => {
     const code = window.prompt(t('formulairesTerrain.copieCode'), fnct ? `${x.code}_national` : x.code);
     if (code === null) return;
@@ -190,6 +222,27 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
 
       {annonce && <p role="status" className="rounded-lg border border-siipi-300 bg-siipi-50 px-3 py-2 text-sm text-siipi-900">{annonce}</p>}
       {erreur && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900">{erreur}</p>}
+
+      {editeur && (
+        <EditeurFormulaire
+          key={editeur.numero}
+          communeId={communeId}
+          fnct={fnct}
+          depart={editeur.depart}
+          onFermer={() => setEditeur(null)}
+          onEnregistre={(id, message) => void editeurEnregistre(id, message)}
+        />
+      )}
+
+      {televersementOuvert && !editeur && (
+        <div className="rounded-xl border border-ardoise-200 bg-white p-4">
+          <h3 className="text-base font-semibold text-ardoise-900">{t('formulairesTerrain.concevoir')}</h3>
+          <p className="mt-1 text-sm text-ardoise-600">{t('formulairesTerrain.concevoirAide')}</p>
+          <button type="button" onClick={() => setEditeur({ mode: 'nouveau' })} className="mt-3 min-h-11 rounded-lg bg-siipi-600 px-4 text-sm font-semibold text-white">
+            {t('formulairesTerrain.ouvrirEditeur')}
+          </button>
+        </div>
+      )}
 
       {televersementOuvert && (
         <div className="rounded-xl border border-ardoise-200 bg-white p-4">
@@ -306,6 +359,11 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
                 {t(fnct ? 'formulairesTerrain.copierNational' : 'formulairesTerrain.copierCommune')}
               </button>
             )}
+            {ouvert.version_publiee && ((!fnct && ouvert.commune_id === null && ouvert.est_type && communeId) || (fnct && communeId === null)) && (
+              <button type="button" onClick={() => void editer(ouvert.version_publiee!.id, 'type')} className="min-h-9 rounded-lg border border-siipi-300 px-3 text-xs text-siipi-900">
+                {t('formulairesTerrain.partirDansEditeur')}
+              </button>
+            )}
             {fnct && ouvert.commune_id === null && (
               <label className="flex items-center gap-2 text-xs">
                 <input
@@ -346,6 +404,7 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
                   <td className="py-2 text-xs">
                     {v.fichier_nom}
                     {v.origine === 'copie' && <span className="ms-1 text-ardoise-500">· {t('formulairesTerrain.origineCopie')}</span>}
+                    {v.origine === 'editeur' && <span className="ms-1 text-ardoise-500">· {t('formulairesTerrain.origineEditeur')}</span>}
                   </td>
                   <td className="py-2 text-xs text-ardoise-600">
                     {f.date(v.created_at)}
@@ -356,6 +415,12 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
                     <div className="flex flex-wrap justify-end gap-1">
                       <button type="button" onClick={() => void voir(v.id)} className="min-h-9 rounded-lg border border-ardoise-300 px-2 text-xs">{t('formulairesTerrain.apercuCourt')}</button>
                       <button type="button" onClick={() => void telechargerFormulaireOrigine(v.id).catch(echec)} className="min-h-9 rounded-lg border border-ardoise-300 px-2 text-xs">{t('formulairesTerrain.telecharger')}</button>
+                      <button type="button" onClick={() => void telechargerExportFormulaire(v.id).catch(echec)} className="min-h-9 rounded-lg border border-ardoise-300 px-2 text-xs">{t('formulairesTerrain.exporterXlsform')}</button>
+                      {peutEcrire(ouvert) && (
+                        <button type="button" onClick={() => void editer(v.id, 'version')} className="min-h-9 rounded-lg border border-siipi-300 px-2 text-xs text-siipi-900">
+                          {t(v.etat === 'brouillon' && v.origine === 'editeur' ? 'formulairesTerrain.modifierEditeur' : 'formulairesTerrain.repartirEditeur')}
+                        </button>
+                      )}
                       {peutEcrire(ouvert) && v.etat === 'brouillon' && (
                         <button
                           type="button"

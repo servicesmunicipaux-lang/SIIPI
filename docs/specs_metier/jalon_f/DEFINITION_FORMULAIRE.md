@@ -1,7 +1,9 @@
 # Jalon F — la définition JSON d'un formulaire de terrain (format `siipi-formulaire/1`)
 
 **Statut :** contrat en vigueur depuis la v0.15.97 (F1). **Producteur :** `backend/src/services/xlsform.ts` (`lireXlsForm`), seul
-endroit où un XLSForm devient une définition. **Lecteurs :** l'application mobile (F3), l'éditeur de formulaires (F1b, F8), l'aperçu du portail
+endroit où un XLSForm devient une définition. **L'éditeur de SIIPI (F1b, v0.15.99) n'est pas un second producteur** : l'arbre qu'il construit
+est écrit en XLSForm (`backend/src/services/xlsformEcriture.ts`), puis relu par `lireXlsForm` ; la définition gardée est celle que ce contrôle
+produit, et le classeur écrit devient le fichier d'origine de la version (export Kobo : `GET /formulaires-terrain/versions/{id}/export`). **Lecteurs :** l'application mobile (F3), l'éditeur de formulaires (F1b, F8), l'aperçu du portail
 (`web/src/composants/terrain/ApercuFormulaire.tsx`). Toute évolution de ce format change ce document **et** le producteur dans le même commit ;
 un changement incompatible change le numéro de format (`siipi-formulaire/2`), et l'application refuse un format qu'elle ne connaît pas.
 
