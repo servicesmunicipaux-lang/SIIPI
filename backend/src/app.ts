@@ -68,6 +68,7 @@ import { etablissementsRouter } from './routes/etablissements.routes.js';
 import { importEtablissementsRouter } from './routes/importEtablissements.routes.js';
 import { conventionsRouter } from './routes/conventions.routes.js';
 import { formulairesTerrainRouter } from './routes/formulairesTerrain.routes.js';
+import { lecteurMorceaux, terrainRouter } from './routes/terrain.routes.js';
 // La couche WaPla : app.ts monte ses routes, et c'est tout ce que SIIPI en connaît.
 import { waplaRouter } from './wapla/routes.js';
 import { courrielRouter } from './routes/courriel.routes.js';
@@ -154,6 +155,13 @@ app.use(morgan(config.isProduction ? 'combined' : 'dev'));
 // re-signe pas à l'identique. 1 Mo : quelques milliers de positions.
 app.use('/gps/webhook', express.raw({ type: () => true, limit: '1mb' }));
 app.use('/fichiers', express.json({ limit: '70mb' }));
+// Les médias de terrain (jalon F, F2.3) arrivent par morceaux bruts d'au plus
+// 1 Mo (cadrage F0 § 6), avec leur Content-Range : ni base64 ni JSON, et un
+// morceau perdu se renvoie seul. La déclaration (POST /terrain/medias) reste en JSON.
+app.use(
+  '/terrain/medias',
+  lecteurMorceaux(express.raw({ type: 'application/octet-stream', limit: 1024 * 1024 }) as never)
+);
 // 12 Mo pour tout le reste : le plafond d'un fichier ordinaire est de 8 Mo
 // une fois DÉCODÉ, et l'encodage base64 l'alourdit d'un tiers — 8 Mo
 // deviennent 10,7 Mo sur le fil. Une limite calée sur les 8 Mo aurait refusé,
@@ -301,6 +309,8 @@ export const ROUTEURS: Array<[string, Router]> = [
   ['/cout-collecte', coutCollecteRouter],
   // Les formulaires de terrain (jalon F, F1) : téléversement, contrôle, versions, affectation.
   ['/formulaires-terrain', formulairesTerrainRouter],
+  // L'API terrain (jalon F, F2) : l'application de collecte, pour le seul rôle agent_terrain.
+  ['/terrain', terrainRouter],
 ];
 
 for (const [prefixe, routeur] of ROUTEURS) {

@@ -16,7 +16,9 @@ import { useAuth } from '../../lib/auth';
 import { useFormats } from '../../lib/formats';
 import { Chargement, Erreur } from '../Elements';
 
-const ROLES = ['admin_commune', 'gestionnaire_prestataire', 'citoyen'] as const;
+// « agent_terrain » (jalon F, F2.1) : un compte de l'application de terrain, que le directeur
+// crée pour sa commune ; il n'ouvre pas le portail.
+const ROLES = ['admin_commune', 'gestionnaire_prestataire', 'citoyen', 'agent_terrain'] as const;
 
 export function Comptes({ communeId }: { communeId: string }) {
   const { t } = useTranslation();

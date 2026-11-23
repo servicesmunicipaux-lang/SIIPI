@@ -20190,7 +20190,7 @@ export interface paths {
                          * @description « super_admin_fnct » est absent : une commune ne crée pas de compte national, et un déclencheur le refuse au niveau de la base.
                          * @enum {string}
                          */
-                        role: "admin_commune" | "gestionnaire_prestataire" | "citoyen";
+                        role: "admin_commune" | "gestionnaire_prestataire" | "citoyen" | "agent_terrain";
                         communeId?: string;
                         phone?: string;
                     };
@@ -20345,7 +20345,7 @@ export interface paths {
                     "application/json": {
                         fullName?: string;
                         /** @enum {string} */
-                        role?: "admin_commune" | "gestionnaire_prestataire" | "citoyen";
+                        role?: "admin_commune" | "gestionnaire_prestataire" | "citoyen" | "agent_terrain";
                         phone?: string | null;
                         isActive?: boolean;
                     };
@@ -35234,6 +35234,912 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/terrain/contexte": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * La commune de l’agent et les plafonds
+         * @description Le seul rôle agent_terrain, relu en base à chaque requête (compte actif, non retiré, toujours agent de terrain : sinon 401). Aucune réponse ne désigne une personne. Les valeurs de la commune servent aux colonnes commune:… des fichiers externes d’un formulaire (engins.csv : id_commune ← code_municipalite).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Contexte. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            commune: {
+                                id: string;
+                                code_municipalite: number | null;
+                                nom: string;
+                                nom_ar: string | null;
+                            };
+                            listes_servies: ("siipi_engins" | "siipi_circuits" | "siipi_points")[];
+                            limites: {
+                                morceau_octets: number;
+                                photo_octets: number;
+                                son_octets: number;
+                                video_octets: number;
+                                collecte_octets: number;
+                                son_secondes: number;
+                                video_secondes: number;
+                                note_caracteres: number;
+                            };
+                        };
+                    };
+                };
+                /** @description Jeton absent ou expiré, ou compte désactivé, retiré ou changé de rôle : reconnectez-vous. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Un autre rôle que agent_terrain. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/terrain/formulaires": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Les formulaires en service dans la commune de l’agent
+         * @description Le seul rôle agent_terrain, relu en base à chaque requête (compte actif, non retiré, toujours agent de terrain : sinon 401). Aucune réponse ne désigne une personne. Les versions publiées : celles de la commune, et les nationales qui lui sont affectées (ou à toutes). Une version publiée ne change jamais : son identifiant suffit à savoir s’il faut la télécharger.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Formulaires. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            formulaires: {
+                                /** Format: uuid */
+                                version_id: string;
+                                /** Format: uuid */
+                                formulaire_id: string;
+                                code: string;
+                                numero: number;
+                                titre: {
+                                    fr: string;
+                                    ar: string | null;
+                                };
+                            }[];
+                        };
+                    };
+                };
+                /** @description Jeton absent ou expiré, ou compte désactivé, retiré ou changé de rôle : reconnectez-vous. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Un autre rôle que agent_terrain. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/terrain/formulaires/versions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * La définition d’une version en service
+         * @description Le seul rôle agent_terrain, relu en base à chaque requête (compte actif, non retiré, toujours agent de terrain : sinon 401). Aucune réponse ne désigne une personne. Format siipi-formulaire/1 (DEFINITION_FORMULAIRE.md). Une version qui n’est pas en service dans la commune est introuvable (404).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Définition. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            version_id: string;
+                            definition: {
+                                [key: string]: unknown;
+                            };
+                        };
+                    };
+                };
+                /** @description Jeton absent ou expiré, ou compte désactivé, retiré ou changé de rôle : reconnectez-vous. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Un autre rôle que agent_terrain. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/terrain/listes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Les listes servies et leur version
+         * @description Le seul rôle agent_terrain, relu en base à chaque requête (compte actif, non retiré, toujours agent de terrain : sinon 401). Aucune réponse ne désigne une personne. siipi_engins, siipi_circuits, siipi_points, pour la commune de l’agent. La version est l’empreinte du contenu : le téléphone ne retélécharge que ce qui a changé. siipi_personnel n’est jamais servie (point ouvert 2).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Listes. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            listes: {
+                                /** @enum {string} */
+                                nom: "siipi_engins" | "siipi_circuits" | "siipi_points";
+                                version: string;
+                                lignes: number;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Jeton absent ou expiré, ou compte désactivé, retiré ou changé de rôle : reconnectez-vous. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Un autre rôle que agent_terrain. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/terrain/listes/{nom}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Une liste servie
+         * @description Le seul rôle agent_terrain, relu en base à chaque requête (compte actif, non retiré, toujours agent de terrain : sinon 401). Aucune réponse ne désigne une personne. Les colonnes du cadrage F0 § 4.2, en texte ; une valeur absente est null. Aucun nom de personne (ni chauffeur, ni prestataire). En-tête ETag = la version ; If-None-Match identique : 304. siipi_personnel : 403 « liste non servie : décision en attente », jamais une liste vide.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    nom: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Liste. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            nom: "siipi_engins" | "siipi_circuits" | "siipi_points";
+                            version: string;
+                            lignes: {
+                                [key: string]: string | null;
+                            }[];
+                        };
+                    };
+                };
+                /** @description La version envoyée dans If-None-Match est la version courante. */
+                304: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Jeton absent ou expiré, ou compte désactivé, retiré ou changé de rôle : reconnectez-vous. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Un autre rôle que agent_terrain. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Liste inconnue. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/terrain/collectes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Envoyer une collecte entière (siipi-collecte/1)
+         * @description Le seul rôle agent_terrain, relu en base à chaque requête (compte actif, non retiré, toujours agent de terrain : sinon 401). Aucune réponse ne désigne une personne. Session, réponses, répétitions, trace (points, tronçons, points posés), objets libres et déclarations des médias, en une transaction : elle entre entière dans la zone de dépôt, ou pas du tout (422, rien n’est enregistré). Les identifiants sont ceux du téléphone : renvoyée, une collecte déjà reçue répond 200 « deja_recue » et rien n’est écrit. Une version retirée depuis est acceptée, et marquée. Les médias s’envoient ensuite.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        format: "siipi-collecte/1";
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        formulaire_version_id: string;
+                        commence_le: string;
+                        termine_le: string;
+                        reponses: {
+                            [key: string]: string;
+                        };
+                        /** @default {} */
+                        repetitions?: {
+                            [key: string]: {
+                                /** Format: uuid */
+                                id: string;
+                                rang: number;
+                                reponses: {
+                                    [key: string]: string;
+                                };
+                            }[];
+                        };
+                        /** @default [] */
+                        medias?: {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            collecte_id: string;
+                            question: string | null;
+                            /** Format: uuid */
+                            instance_id?: string | null;
+                            /** @enum {string} */
+                            nature: "photo" | "son" | "video";
+                            /** @enum {string} */
+                            type_mime: "image/jpeg" | "image/png" | "audio/mp4" | "video/mp4" | "video/3gpp" | "video/webm";
+                            taille: number;
+                            sha256: string;
+                            horodatage: string;
+                            libre: boolean;
+                        }[];
+                        trace?: {
+                            question?: string | null;
+                            reglage: {
+                                /** @enum {string} */
+                                mode: "secondes" | "metres";
+                                intervalle_s?: number | null;
+                                distance_m?: number | null;
+                                seuil_precision_m?: number | null;
+                                /** @enum {string} */
+                                origine: "formulaire" | "defaut" | "agent";
+                            };
+                            commencee_le: string;
+                            arretee_le?: string | null;
+                            /** @default [] */
+                            pauses?: {
+                                debut: string;
+                                fin?: string | null;
+                            }[];
+                            batterie: {
+                                debut_pct?: number | null;
+                                fin_pct?: number | null;
+                                consommee_pct?: number | null;
+                                en_charge_vue: boolean;
+                            };
+                            points: {
+                                rang: number;
+                                horodatage: string;
+                                latitude: number;
+                                longitude: number;
+                                altitude?: number | null;
+                                precision_m?: number | null;
+                                vitesse_kmh?: number | null;
+                                cap?: number | null;
+                                ecarte: boolean;
+                                motif_ecart?: string | null;
+                            }[];
+                            /** @default [] */
+                            troncons?: {
+                                /** Format: uuid */
+                                id: string;
+                                rang: number;
+                                rang_debut: number;
+                                rang_fin?: number | null;
+                                ouvert_le: string;
+                                ferme_le?: string | null;
+                                reponses?: {
+                                    [key: string]: string;
+                                } | null;
+                            }[];
+                            /** @default [] */
+                            points_poses?: {
+                                /** Format: uuid */
+                                instance_id: string;
+                                /** Format: uuid */
+                                troncon_id?: string | null;
+                                rang_trace: number;
+                                horodatage: string;
+                                latitude: number;
+                                longitude: number;
+                                precision_m?: number | null;
+                            }[];
+                        } | null;
+                        objets_libres?: {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            nature: "note" | "son" | "photo" | "video";
+                            horodatage: string;
+                            latitude?: number | null;
+                            longitude?: number | null;
+                            altitude?: number | null;
+                            precision_m?: number | null;
+                            /** Format: uuid */
+                            troncon_id?: string | null;
+                            rang_trace?: number | null;
+                            texte?: string | null;
+                            /** @enum {string|null} */
+                            type_mime?: "image/jpeg" | "image/png" | "audio/mp4" | "video/mp4" | "video/3gpp" | "video/webm" | null;
+                            taille?: number | null;
+                            sha256?: string | null;
+                            duree_s?: number | null;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Déjà reçue : rien n’a été écrit. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description true : l’identifiant était déjà reçu de cet agent ; rien n’a été écrit. */
+                            deja_recue: boolean;
+                            /** @description Sur un renvoi : le corps diffère de celui reçu la première fois (constaté, rien n’est réécrit). */
+                            contenu_different?: boolean;
+                            avis?: string[];
+                            medias_attendus?: string[];
+                        };
+                    };
+                };
+                /** @description Collecte reçue. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description true : l’identifiant était déjà reçu de cet agent ; rien n’a été écrit. */
+                            deja_recue: boolean;
+                            /** @description Sur un renvoi : le corps diffère de celui reçu la première fois (constaté, rien n’est réécrit). */
+                            contenu_different?: boolean;
+                            avis?: string[];
+                            medias_attendus?: string[];
+                        };
+                    };
+                };
+                /** @description Format inconnu, ou corps hors du schéma (une clé inconnue est refusée). */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Jeton absent ou expiré, ou compte désactivé, retiré ou changé de rôle : reconnectez-vous. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Un autre rôle que agent_terrain. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Identifiant déjà employé par une collecte qui n’est pas la vôtre. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Collecte refusée, rien n’est enregistré : le message dit quoi corriger. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/terrain/collectes/{id}/etat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * L’état d’un envoi (accusé de réception)
+         * @description Le seul rôle agent_terrain, relu en base à chaque requête (compte actif, non retiré, toujours agent de terrain : sinon 401). Aucune réponse ne désigne une personne. recue = la collecte ET tous ses médias, empreintes vérifiées : c’est l’accusé qui ouvre la purge du téléphone. Une collecte d’un autre agent est introuvable.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description État. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            recue: boolean;
+                            medias_manquants: string[];
+                            medias_refuses: {
+                                /** Format: uuid */
+                                id: string;
+                                motif: string | null;
+                            }[];
+                            /** @enum {string} */
+                            etat: "recue" | "validee" | "rejetee" | "integree";
+                            recue_le: string;
+                        };
+                    };
+                };
+                /** @description Jeton absent ou expiré, ou compte désactivé, retiré ou changé de rôle : reconnectez-vous. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Un autre rôle que agent_terrain. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Collecte non reçue, ou d’un autre agent. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/terrain/medias": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Déclarer un média de la collecte (où reprendre)
+         * @description Le seul rôle agent_terrain, relu en base à chaque requête (compte actif, non retiré, toujours agent de terrain : sinon 401). Aucune réponse ne désigne une personne. Idempotent. La déclaration doit être celle que la collecte a envoyée (même nature, type, taille, empreinte, question). Rend octets_recus : l’envoi reprend là.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        collecte_id: string;
+                        question: string | null;
+                        /** Format: uuid */
+                        instance_id?: string | null;
+                        /** @enum {string} */
+                        nature: "photo" | "son" | "video";
+                        /** @enum {string} */
+                        type_mime: "image/jpeg" | "image/png" | "audio/mp4" | "video/mp4" | "video/3gpp" | "video/webm";
+                        taille: number;
+                        sha256: string;
+                        horodatage: string;
+                        libre: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Progression. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Ce que le serveur a : l’envoi reprend là. */
+                            octets_recus: number;
+                            /** @description Le média est complet, son empreinte vérifiée, stocké. */
+                            recu?: boolean;
+                            /** @description Le média complet n’avait pas l’empreinte déclarée : écarté, il repart de zéro. */
+                            empreinte_ecartee?: boolean;
+                        };
+                    };
+                };
+                /** @description Jeton absent ou expiré, ou compte désactivé, retiré ou changé de rôle : reconnectez-vous. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Un autre rôle que agent_terrain. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Collecte introuvable : envoyez-la avant ses médias. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Média non déclaré par sa collecte, différent de sa déclaration, ou refusé. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/terrain/medias/{id}/contenu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Envoyer un morceau d’un média
+         * @description Le seul rôle agent_terrain, relu en base à chaque requête (compte actif, non retiré, toujours agent de terrain : sinon 401). Aucune réponse ne désigne une personne. Octets bruts (application/octet-stream), 1 Mo au plus, avec Content-Range: bytes début-fin/total. Un morceau qui ne commence pas à octets_recus est ignoré. Au dernier morceau : l’empreinte SHA-256 du téléphone est recalculée (différente : écarté, octets_recus 0), le type est lu dans les octets, les métadonnées sont retirées (EXIF, boîtes udta/meta d’un MP4, Tags d’un WebM), et le fichier entre dans le stockage de SIIPI (usage terrain), sans déposant.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header: {
+                    "content-range": string;
+                };
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            responses: {
+                /** @description Progression. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Ce que le serveur a : l’envoi reprend là. */
+                            octets_recus: number;
+                            /** @description Le média est complet, son empreinte vérifiée, stocké. */
+                            recu?: boolean;
+                            /** @description Le média complet n’avait pas l’empreinte déclarée : écarté, il repart de zéro. */
+                            empreinte_ecartee?: boolean;
+                        };
+                    };
+                };
+                /** @description Content-Range absent ou incohérent. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Jeton absent ou expiré, ou compte désactivé, retiré ou changé de rôle : reconnectez-vous. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Un autre rôle que agent_terrain. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Média introuvable. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Morceau de plus de 1 Mo. */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Corps qui n’est pas application/octet-stream. */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Les octets ne sont pas le média déclaré (refusé, gardé tel), ou taille annoncée différente. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Le volume de stockage n’a pas reçu le média : renvoyez-le plus tard. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -35277,7 +36183,7 @@ export interface components {
              * @description Rôle RBAC officiel (TDR §5, matrice de permissions). Détermine le périmètre de données accessible.
              * @enum {string}
              */
-            role: "super_admin_fnct" | "admin_commune" | "gestionnaire_prestataire" | "citoyen";
+            role: "super_admin_fnct" | "admin_commune" | "gestionnaire_prestataire" | "citoyen" | "agent_terrain";
             /**
              * @description Commune de rattachement. null pour la FNCT — qui accède à toutes les communes — et pour les citoyens.
              * @example tunis_la_marsa

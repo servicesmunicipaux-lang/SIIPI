@@ -138,6 +138,7 @@ import {
   modificationFormulaireSchema,
   retraitVersionSchema,
 } from '../routes/formulairesTerrain.routes.js';
+import { collecteSchema, declarationMediaSchema, LIMITES_TERRAIN, LISTES_SERVIES } from '../routes/terrain.routes.js';
 import {
   demandeCarteSchema,
   pieceCarteSchema,
@@ -274,7 +275,7 @@ const Erreur = registry.register(
 );
 
 const Role = z
-  .enum(['super_admin_fnct', 'admin_commune', 'gestionnaire_prestataire', 'citoyen'])
+  .enum(['super_admin_fnct', 'admin_commune', 'gestionnaire_prestataire', 'citoyen', 'agent_terrain'])
   .openapi({
     description:
       'Rôle RBAC officiel (TDR §5, matrice de permissions). Détermine le périmètre de données accessible.',
@@ -5635,7 +5636,7 @@ const Compte = registry.register(
 const compteCreateSchema = z.object({
   email: z.string().email(),
   fullName: z.string(),
-  role: z.enum(['admin_commune', 'gestionnaire_prestataire', 'citoyen']).openapi({
+  role: z.enum(['admin_commune', 'gestionnaire_prestataire', 'citoyen', 'agent_terrain']).openapi({
     description: "« super_admin_fnct » est absent : une commune ne crée pas de compte national, et un déclencheur le refuse au niveau de la base.",
   }),
   communeId: z.string().optional(),
@@ -5680,7 +5681,7 @@ registry.registerPath({
         'application/json': {
           schema: z.object({
             fullName: z.string().optional(),
-            role: z.enum(['admin_commune', 'gestionnaire_prestataire', 'citoyen']).optional(),
+            role: z.enum(['admin_commune', 'gestionnaire_prestataire', 'citoyen', 'agent_terrain']).optional(),
             phone: z.string().nullable().optional(),
             isActive: z.boolean().optional(),
           }),
@@ -10204,6 +10205,164 @@ registry.registerPath({
 });
 
 // ---------------------------------------------------------------------------
+// L'API terrain (jalon F, F2, migration 107) — contrat détaillé :
+// docs/specs_metier/jalon_f/API_TERRAIN.md
+// ---------------------------------------------------------------------------
+const TAG_TERRAIN = 'API terrain';
+const AGENT_SEUL =
+  'Le seul rôle agent_terrain, relu en base à chaque requête (compte actif, non retiré, toujours agent de terrain : sinon 401). ' +
+  'Aucune réponse ne désigne une personne.';
+const pVersionTerrain = z.object({ id: z.string().uuid() });
+const pListeTerrain = z.object({ nom: z.string().openapi({ example: 'siipi_engins' }) });
+const ListeServie = z.object({ nom: z.enum(LISTES_SERVIES), version: z.string(), lignes: z.number().int() });
+const AccuseCollecte = z.object({
+  deja_recue: z.boolean().openapi({ description: 'true : l’identifiant était déjà reçu de cet agent ; rien n’a été écrit.' }),
+  contenu_different: z.boolean().optional().openapi({ description: 'Sur un renvoi : le corps diffère de celui reçu la première fois (constaté, rien n’est réécrit).' }),
+  avis: z.array(z.string()).optional(),
+  medias_attendus: z.array(z.string().uuid()).optional(),
+});
+const Progression = z.object({
+  octets_recus: z.number().int().openapi({ description: 'Ce que le serveur a : l’envoi reprend là.' }),
+  recu: z.boolean().optional().openapi({ description: 'Le média est complet, son empreinte vérifiée, stocké.' }),
+  empreinte_ecartee: z.boolean().optional().openapi({ description: 'Le média complet n’avait pas l’empreinte déclarée : écarté, il repart de zéro.' }),
+});
+const REPONSES_TERRAIN = {
+  401: json(Erreur, 'Jeton absent ou expiré, ou compte désactivé, retiré ou changé de rôle : reconnectez-vous.'),
+  403: json(Erreur, 'Un autre rôle que agent_terrain.'),
+};
+
+registry.registerPath({
+  method: 'get', path: '/terrain/contexte', tags: [TAG_TERRAIN],
+  summary: 'La commune de l’agent et les plafonds',
+  description: `${AGENT_SEUL} Les valeurs de la commune servent aux colonnes commune:… des fichiers externes d’un formulaire (engins.csv : id_commune ← code_municipalite).`,
+  security: SECURISE,
+  responses: {
+    200: json(z.object({
+      commune: z.object({ id: z.string(), code_municipalite: z.number().int().nullable(), nom: z.string(), nom_ar: z.string().nullable() }),
+      listes_servies: z.array(z.enum(LISTES_SERVIES)),
+      limites: z.object(Object.fromEntries(Object.keys(LIMITES_TERRAIN).map((k) => [k, z.number()]))),
+    }), 'Contexte.'),
+    ...REPONSES_TERRAIN,
+  },
+});
+registry.registerPath({
+  method: 'get', path: '/terrain/formulaires', tags: [TAG_TERRAIN],
+  summary: 'Les formulaires en service dans la commune de l’agent',
+  description: `${AGENT_SEUL} Les versions publiées : celles de la commune, et les nationales qui lui sont affectées (ou à toutes). Une version publiée ne change jamais : son identifiant suffit à savoir s’il faut la télécharger.`,
+  security: SECURISE,
+  responses: {
+    200: json(z.object({ formulaires: z.array(z.object({
+      version_id: z.string().uuid(), formulaire_id: z.string().uuid(), code: z.string(), numero: z.number().int(),
+      titre: z.object({ fr: z.string(), ar: z.string().nullable() }),
+    })) }), 'Formulaires.'),
+    ...REPONSES_TERRAIN,
+  },
+});
+registry.registerPath({
+  method: 'get', path: '/terrain/formulaires/versions/{id}', tags: [TAG_TERRAIN],
+  summary: 'La définition d’une version en service',
+  description: `${AGENT_SEUL} Format siipi-formulaire/1 (DEFINITION_FORMULAIRE.md). Une version qui n’est pas en service dans la commune est introuvable (404).`,
+  security: SECURISE,
+  request: { params: pVersionTerrain },
+  responses: { 200: json(z.object({ version_id: z.string().uuid(), definition: z.record(z.any()) }), 'Définition.'), ...REPONSES_TERRAIN, 404: REPONSES_COMMUNES[404] },
+});
+registry.registerPath({
+  method: 'get', path: '/terrain/listes', tags: [TAG_TERRAIN],
+  summary: 'Les listes servies et leur version',
+  description: `${AGENT_SEUL} siipi_engins, siipi_circuits, siipi_points, pour la commune de l’agent. La version est l’empreinte du contenu : le téléphone ne retélécharge que ce qui a changé. siipi_personnel n’est jamais servie (point ouvert 2).`,
+  security: SECURISE,
+  responses: { 200: json(z.object({ listes: z.array(ListeServie) }), 'Listes.'), ...REPONSES_TERRAIN },
+});
+registry.registerPath({
+  method: 'get', path: '/terrain/listes/{nom}', tags: [TAG_TERRAIN],
+  summary: 'Une liste servie',
+  description:
+    `${AGENT_SEUL} Les colonnes du cadrage F0 § 4.2, en texte ; une valeur absente est null. Aucun nom de personne (ni chauffeur, ni prestataire). ` +
+    'En-tête ETag = la version ; If-None-Match identique : 304. siipi_personnel : 403 « liste non servie : décision en attente », jamais une liste vide.',
+  security: SECURISE,
+  request: { params: pListeTerrain },
+  responses: {
+    200: json(z.object({ nom: z.enum(LISTES_SERVIES), version: z.string(), lignes: z.array(z.record(z.string().nullable())) }), 'Liste.'),
+    304: { description: 'La version envoyée dans If-None-Match est la version courante.' },
+    ...REPONSES_TERRAIN,
+    404: json(Erreur, 'Liste inconnue.'),
+  },
+});
+registry.registerPath({
+  method: 'post', path: '/terrain/collectes', tags: [TAG_TERRAIN],
+  summary: 'Envoyer une collecte entière (siipi-collecte/1)',
+  description:
+    `${AGENT_SEUL} Session, réponses, répétitions, trace (points, tronçons, points posés), objets libres et déclarations des médias, en une transaction : ` +
+    'elle entre entière dans la zone de dépôt, ou pas du tout (422, rien n’est enregistré). Les identifiants sont ceux du téléphone : renvoyée, une collecte déjà reçue ' +
+    'répond 200 « deja_recue » et rien n’est écrit. Une version retirée depuis est acceptée, et marquée. Les médias s’envoient ensuite.',
+  security: SECURISE,
+  request: { body: { content: { 'application/json': { schema: collecteSchema } } } },
+  responses: {
+    201: json(AccuseCollecte, 'Collecte reçue.'),
+    200: json(AccuseCollecte, 'Déjà reçue : rien n’a été écrit.'),
+    ...REPONSES_TERRAIN,
+    400: json(Erreur, 'Format inconnu, ou corps hors du schéma (une clé inconnue est refusée).'),
+    409: json(Erreur, 'Identifiant déjà employé par une collecte qui n’est pas la vôtre.'),
+    422: json(Erreur, 'Collecte refusée, rien n’est enregistré : le message dit quoi corriger.'),
+  },
+});
+registry.registerPath({
+  method: 'get', path: '/terrain/collectes/{id}/etat', tags: [TAG_TERRAIN],
+  summary: 'L’état d’un envoi (accusé de réception)',
+  description: `${AGENT_SEUL} recue = la collecte ET tous ses médias, empreintes vérifiées : c’est l’accusé qui ouvre la purge du téléphone. Une collecte d’un autre agent est introuvable.`,
+  security: SECURISE,
+  request: { params: pVersionTerrain },
+  responses: {
+    200: json(z.object({
+      recue: z.boolean(),
+      medias_manquants: z.array(z.string().uuid()),
+      medias_refuses: z.array(z.object({ id: z.string().uuid(), motif: z.string().nullable() })),
+      etat: z.enum(['recue', 'validee', 'rejetee', 'integree']),
+      recue_le: z.string(),
+    }), 'État.'),
+    ...REPONSES_TERRAIN,
+    404: json(Erreur, 'Collecte non reçue, ou d’un autre agent.'),
+  },
+});
+registry.registerPath({
+  method: 'post', path: '/terrain/medias', tags: [TAG_TERRAIN],
+  summary: 'Déclarer un média de la collecte (où reprendre)',
+  description: `${AGENT_SEUL} Idempotent. La déclaration doit être celle que la collecte a envoyée (même nature, type, taille, empreinte, question). Rend octets_recus : l’envoi reprend là.`,
+  security: SECURISE,
+  request: { body: { content: { 'application/json': { schema: declarationMediaSchema } } } },
+  responses: {
+    200: json(Progression, 'Progression.'),
+    ...REPONSES_TERRAIN,
+    404: json(Erreur, 'Collecte introuvable : envoyez-la avant ses médias.'),
+    422: json(Erreur, 'Média non déclaré par sa collecte, différent de sa déclaration, ou refusé.'),
+  },
+});
+registry.registerPath({
+  method: 'put', path: '/terrain/medias/{id}/contenu', tags: [TAG_TERRAIN],
+  summary: 'Envoyer un morceau d’un média',
+  description:
+    `${AGENT_SEUL} Octets bruts (application/octet-stream), 1 Mo au plus, avec Content-Range: bytes début-fin/total. Un morceau qui ne commence pas à octets_recus est ignoré. ` +
+    'Au dernier morceau : l’empreinte SHA-256 du téléphone est recalculée (différente : écarté, octets_recus 0), le type est lu dans les octets, les métadonnées sont retirées ' +
+    '(EXIF, boîtes udta/meta d’un MP4, Tags d’un WebM), et le fichier entre dans le stockage de SIIPI (usage terrain), sans déposant.',
+  security: SECURISE,
+  request: {
+    params: pVersionTerrain,
+    headers: z.object({ 'content-range': z.string().openapi({ example: 'bytes 0-1048575/3145728' }) }),
+    body: { content: { 'application/octet-stream': { schema: z.string().openapi({ format: 'binary' }) } } },
+  },
+  responses: {
+    200: json(Progression, 'Progression.'),
+    ...REPONSES_TERRAIN,
+    400: json(Erreur, 'Content-Range absent ou incohérent.'),
+    404: json(Erreur, 'Média introuvable.'),
+    413: json(Erreur, 'Morceau de plus de 1 Mo.'),
+    415: json(Erreur, 'Corps qui n’est pas application/octet-stream.'),
+    422: json(Erreur, 'Les octets ne sont pas le média déclaré (refusé, gardé tel), ou taille annoncée différente.'),
+    503: json(Erreur, 'Le volume de stockage n’a pas reçu le média : renvoyez-le plus tard.'),
+  },
+});
+
+// ---------------------------------------------------------------------------
 // Génération
 // ---------------------------------------------------------------------------
 
@@ -10268,6 +10427,7 @@ export function genererDocumentOpenApi() {
       { name: 'Contacts', description: "Annuaire de travail d'une commune (TDR §3.2.7) : interlocuteurs externes sans compte sur la plateforme. Lecture réservée à la commune et à la FNCT." },
       { name: 'Grilles tarifaires', description: "Les grilles tarifaires des conventions de propreté (jalon G, lot G1) : une par arrêté, applicable seulement approuvée par la tutelle, alors figée. Aucun montant n'y est calculé." },
       { name: 'Formulaires de terrain', description: "Jalon F, F1 : les XLSForm téléversés, contrôlés et convertis en une définition JSON ; leurs versions (brouillon, publiée, retirée), leur affectation et la bibliothèque des formulaires types." },
+      { name: 'API terrain', description: "Jalon F, F2 : l'application de collecte (rôle agent_terrain) — formulaires et listes de sa commune, envoi des collectes et de leurs médias par morceaux dans la zone de dépôt. Contrat : docs/specs_metier/jalon_f/API_TERRAIN.md." },
       { name: 'Supervision', description: "État de santé de l'API." },
     ],
   });

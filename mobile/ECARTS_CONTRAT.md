@@ -1,18 +1,32 @@
 # SIIPI Terrain — écarts au contrat, et contrat supposé de l'API terrain
 
-**Date :** 19/11/2026 · **Sous-jalons :** F3 (socle mobile), F4 (trace, § 8), F5 (objets libres, § 9) · **Statut :** à reprendre par F2.
+**Date :** 19/11/2026, repris le 20/11/2026 (F2, v0.15.98) · **Sous-jalons :** F3 (socle mobile), F4 (trace, § 8), F5 (objets libres, § 9) · **Statut :** le contrat est désormais `docs/specs_metier/jalon_f/API_TERRAIN.md` ; ce fichier ne tient plus que les écarts.
 
 Ce fichier dit où l'application s'écarte des contrats du jalon F, ou ce qu'elle a dû supposer faute de contrat. Le serveur
 n'a pas été modifié pour l'application (consigne de F3) ; c'est F2 qui tranche, et seul `lib/reseau/client_terrain.dart`
 change si le contrat retenu diffère.
 
-## 1. `API_TERRAIN.md` absent au dépôt
+## 1. Le contrat : `API_TERRAIN.md` (F2) — aucun écart de route
 
-`docs/specs_metier/jalon_f/API_TERRAIN.md`, que F3 devait suivre, **n'existait pas** quand F3 a été écrit (branche
-`jalon-f/developpement`, 19/11/2026), et aucune route `/terrain/…` n'existe dans `backend/src/routes/`. L'application suit
-donc le contrat **supposé** ci-dessous, tiré de `SPEC_F` (F2.2 à F2.4), du cadrage F0 (§ 5, § 6) et des usages de l'API
-(`ApiError` → corps `{ "error": … }`, jeton `Bearer`). Il est éprouvé contre un faux serveur
-(`test/outils/faux_serveur.dart`), **pas contre SIIPI**.
+**20/11/2026 (F2, v0.15.98).** L'API terrain existe (`backend/src/routes/terrain.routes.ts`, migration 107) et son contrat
+définitif est `docs/specs_metier/jalon_f/API_TERRAIN.md`. Il **reprend le contrat supposé ci-dessous** : mêmes chemins, mêmes
+corps, mêmes réponses, même idempotence, mêmes morceaux de 1 Mo, mêmes versions de listes. **Aucun écart de route ni de corps :
+`lib/reseau/client_terrain.dart` n'a pas changé.** La campagne `api-terrain` l'éprouve contre SIIPI par curl ; l'application
+elle-même reste éprouvée contre son faux serveur, pas encore contre SIIPI (à faire avec l'APK, F7). Ce que l'API ajoute ou
+précise, sans rien changer pour l'application :
+
+- **Rôle.** `/terrain/…` n'est ouvert qu'au rôle `agent_terrain` (403 pour tout autre) ; un compte d'agent n'ouvre que
+  `/terrain/…`, `/auth/me` et son mot de passe. Un compte désactivé reçoit `401` dès la requête suivante (relu en base).
+- **Empreinte écartée.** Le serveur vérifie l'empreinte **au dernier morceau**, pas à `GET …/etat` : un média abîmé rend alors
+  `{ "octets_recus": 0, "empreinte_ecartee": true }`. L'application, qui voit « le serveur n'a pas avancé », le traite comme
+  une coupure ; au passage suivant, la déclaration rend 0 et le média repart entier — le résultat que supposait le faux serveur.
+- **Média refusé.** Des octets qui ne sont pas le type déclaré (une « vidéo » sans piste vidéo, un « son » qui en porte une)
+  reçoivent `422` au dernier morceau : refus gardé avec son motif sur la collecte, comme tout `4xx` ; l'accusé le nomme
+  (`medias_manquants`, `medias_refuses`) et la collecte n'est jamais purgée.
+- **Clés en plus**, que l'application ignore : `avis`, `medias_attendus`, `contenu_different` (réception) ; `listes_servies`,
+  `limites`, `nom`, `nom_ar` (contexte) ; `etat`, `recue_le`, `medias_refuses` (accusé) ; `version_id` (définition).
+
+Le contrat supposé reste écrit ci-dessous, pour l'histoire de F3 à F5 ; en cas de doute, `API_TERRAIN.md` fait foi.
 
 | Route | Corps envoyé | Réponse attendue |
 |---|---|---|
@@ -39,7 +53,7 @@ note sur sa collecte et ne bloque pas les autres.
 **Empreinte des médias.** `recue: true` suppose que le serveur a **recalculé** l'empreinte de chaque média et l'a trouvée
 égale au `sha256` déclaré dans la collecte. Un média complet dont l'empreinte ne correspond pas est **écarté** par le
 serveur et nommé dans `medias_manquants` ; sa déclaration suivante rend `octets_recus: 0`, et il repart entier. C'est
-ce que suppose le faux serveur des tests ; F2 le confirme ou le corrige.
+ce que suppose le faux serveur des tests ; F2 le confirme, en vérifiant au dernier morceau (§ 1).
 
 **Listes.** Le téléphone ne garde que `siipi_engins`, `siipi_circuits` et `siipi_points` (liste blanche) : une autre
 liste servie, `siipi_personnel` comprise, n'est ni demandée ni gardée. Une liste que `GET /terrain/listes` ne nomme plus
@@ -69,9 +83,9 @@ pas (F1) : son identifiant suffit.
   saisie hors liste, **obligatoire** quand `autre` est choisi (« écrivez ce que vous avez vu »). Ce que l'agent a écrit
   part sous la clé **`<question>@autre`**, à côté de la réponse `autre` (exemple : `"engin": "autre",
   "engin@autre": "Camion prêté par la commune voisine"`), à la racine ou dans l'instance de répétition. `@` n'est
-  jamais dans un nom XLSForm : la clé ne heurte aucune question. **Écart :** `terrain_elements_proposes` (cadrage
-  § 5) n'existe pas encore ; c'est au serveur de F2 de ranger cette valeur comme un élément proposé, que la commune
-  valide. Un autre choix efface la précision.
+  jamais dans un nom XLSForm : la clé ne heurte aucune question. **Résolu par F2 :** le serveur range cette valeur comme un
+  élément proposé (`terrain_elements_proposes`, en attente de la commune) quand la question sert `siipi_engins`,
+  `siipi_circuits` ou `siipi_points`. Un autre choix efface la précision.
 - Les **réponses** sont celles d'ODK : du texte (choix multiple séparé par des espaces, `geopoint` « lat lng alt
   précision »). Seules partent les réponses **pertinentes, non vides, non neutralisées** ; les calculs et les métadonnées
   `start`, `end`, `today` en font partie. Une réponse absente n'a pas de clé (règle d'or 1.1).
@@ -119,8 +133,8 @@ pas (F1) : son identifiant suffit.
 - **Reconnexion** quand le jeton expire (8 h) : option A du cadrage § 7. La file d'envoi le dit (« Connexion expirée :
   reconnectez-vous ») et ne perd rien ; le critère « sans aucune action » de F3 ne tient donc que **dans la durée du
   jeton**. L'option B (jeton d'envoi à portée réduite) demande une décision et une route de F2.
-- **Rôle** : l'application accepte tout compte rattaché à une commune ; le rôle `agent_terrain` (point ouvert 5) n'existe
-  pas encore au serveur.
+- **Rôle** : l'application accepte tout compte rattaché à une commune ; le serveur (F2) n'ouvre `/terrain/…` qu'au rôle
+  `agent_terrain` (point ouvert 5, construit dans la variante du cadrage) : un autre compte voit sa synchronisation refusée (403).
 - **Saisie hors réseau** : 7 jours après la dernière synchronisation (valeur de départ du cadrage § 6).
 - **Déconnexion** refusée tant qu'une collecte attend son envoi.
 - **Changement de commune.** La connexion d'un compte d'une autre commune est refusée tant qu'une collecte de la
@@ -211,8 +225,8 @@ ni de téléphone (DECISIONS_2026-11-12.md § 3, point ouvert 1 non tranché ; v
 - **Export GPX.** Il est écrit dans le dossier de l'application visible par câble USB (`trajet-<jour>-<collecte>.gpx`) et
   effacé par la purge avec sa collecte ; tant que la déclaration INPDP (point ouvert 3) n'a pas de réponse, il ne survit
   pas à l'accusé de réception. Ses libellés (`Point n`, description) suivent la langue de l'agent.
-- **Écart :** les tables serveur de la trace (cadrage § 5.1) et la route qui les reçoit relèvent de F2 ; le format
-  ci-dessus est une proposition de l'application, à reprendre dans `API_TERRAIN.md` quand il existera.
+- **Résolu par F2 :** les tables de la trace (`terrain_points_trace`, `terrain_troncons`, `terrain_points_releves`) et la
+  route qui les reçoit existent ; le format ci-dessus est repris tel quel dans `API_TERRAIN.md` § 2.2.
 
 ## 9. Les objets libres envoyés avec la collecte (F5, proposé)
 
@@ -275,11 +289,11 @@ de téléphone (DECISIONS_2026-11-12.md § 3, point ouvert 1 non tranché).
 - **Écart : métadonnées des sons et des vidéos.** Le cadrage § 6 fait du nettoyage des métadonnées du son et de la vidéo
   un préalable de F5. Le son est écrit par l'application sans position (`MediaRecorder.setLocation` n'est jamais
   appelé) ; la vidéo est écrite par l'appareil photo du téléphone, qui peut y mettre la position. **Aucun nettoyage n'est
-  fait sur le téléphone** : il relève du serveur (F2.6, à construire), ou d'une entrée datée qui en écrit le constat.
-- **Écart : les tables serveur** (`terrain_medias`, cadrage § 5.1, avec « question ou libre » et le tronçon) et la route
-  qui les reçoit relèvent de F2 ; ce format est une proposition de l'application, à reprendre dans `API_TERRAIN.md`
-  quand il existera.
+  fait sur le téléphone** : **le serveur le fait depuis F2.6** (boîtes `udta`, `meta`, `uuid` d'un MP4 neutralisées sans
+  décaler la vidéo, `Tags` d'un WebM, EXIF d'une photo ; `API_TERRAIN.md` § 3.3). Reste un écart : dans un WebM enregistré
+  en direct (élément de taille inconnue), ce qui suit cet élément n'est pas lu.
+- **Résolu par F2 :** `terrain_medias` (question ou libre, tronçon, position, empreinte du téléphone) et la route qui lit
+  `objets_libres` existent ; le format est repris tel quel dans `API_TERRAIN.md` § 2.3. Une note est comptée en graphèmes.
 - **État du critère de sortie de F5** : vérifié **contre le faux serveur seulement**
-  (`test/integration/critere_sortie_f5_test.dart`). `API_TERRAIN.md` n'existe pas au dépôt et le serveur n'a encore ni
-  `terrain_medias` ni route qui lise `objets_libres` : « les quatre arrivent dans SIIPI » reste **en attente de F2 et de
-  l'essai sur téléphone** (`mobile/README.md`, n° 13 à 15). F5 ne se marque pas « fait » dans `SPEC_F` avant eux.
+  (`test/integration/critere_sortie_f5_test.dart`). Le serveur (F2) reçoit maintenant les quatre (campagne `api-terrain`, par curl) ;
+  « les quatre arrivent dans SIIPI » depuis le téléphone reste **en attente de l'essai sur téléphone** (`mobile/README.md`, n° 13 à 15). F5 ne se marque pas « fait » dans `SPEC_F` avant eux.

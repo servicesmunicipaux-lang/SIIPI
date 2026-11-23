@@ -168,13 +168,15 @@ Tenu à jour par Claude Code à la fin de chaque sous-jalon (étape 6 de la mét
 | F0 — Cadrage | Rédigé, à valider par la FNCT (`jalon_f/F0_CADRAGE.md`) | `jalon-f/f0` | |
 | F1 — Formulaires dans SIIPI | Développé (v0.15.97), non fusionné — GitHub inaccessible. Deux points restent ouverts, construits dans la variante du cadrage F0 et à trancher par Nacer et Karim Larguech : qui affecte un formulaire conçu par une commune (F1.1 contre F1.5 ; construit : il reste dans sa commune, la base refuse son affectation) ; les réglages de la trace en deux `calculate` réservés plutôt que dans `parameters` (cadrage § 4.3) | `jalon-f/developpement` | |
 | F1b — Éditeur simple | À faire | | |
-| F2 — API terrain et zone de dépôt | À faire | | |
-| F3 — Socle mobile | À faire | | |
-| F4 — Trace et carte | À faire | | |
-| F5 — Objets libres | À faire | | |
+| F2 — API terrain et zone de dépôt | Développé (v0.15.98), non fusionné — GitHub inaccessible. Contrat : `jalon_f/API_TERRAIN.md` (repris du contrat supposé par l'application, sans écart de route). Rôle `agent_terrain` construit dans la variante du cadrage (point ouvert 5, à trancher) ; points ouverts 1 à 4 tenus dans leurs variantes | `jalon-f/developpement` | |
+| F3 — Socle mobile | Développé, non essayé sur téléphone ; APK à construire après installation du SDK Android (`mobile/`, critère éprouvé contre un faux serveur) | `jalon-f/developpement` | |
+| F4 — Trace et carte | Développé, non essayé sur téléphone ; APK à construire après installation du SDK Android ; tournée réelle suspendue à la réponse INPDP (point ouvert 3) | `jalon-f/developpement` | |
+| F5 — Objets libres | Développé, non essayé sur téléphone ; APK à construire après installation du SDK Android ; l'arrivée dans SIIPI attend F2 et F6 | `jalon-f/developpement` | |
 | F6 — Validation dans SIIPI | À faire | | |
-| F7 — Essai terrain | Préparé (dossier `docs/recette/jalon_f`), essai à faire | `jalon-f/developpement` | |
+| F7 — Essai terrain | Préparé (dossier `docs/recette/jalon_f`), essai à faire : il suppose F2, F6, un APK, une commune de recette et la réponse INPDP | `jalon-f/developpement` | |
 | F8 — Éditeur complet | À faire | | |
+
+Bilan au 19/11/2026, critère de sortie par sous-jalon et points ouverts : `jalon_f/BILAN_F1_F8.md`.
 
 ## F0 — Cadrage et spécification
 

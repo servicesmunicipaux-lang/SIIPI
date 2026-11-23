@@ -39,7 +39,13 @@ export type TypeFichier =
   | 'application/pdf'
   | 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   | 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-  | 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+  | 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  // Le son et la vidéo : des médias de terrain seulement (jalon F, usage
+  // « terrain », migration 107) ; reconnaitreType ne les reconnaît jamais.
+  | 'audio/mp4'
+  | 'video/mp4'
+  | 'video/3gpp'
+  | 'video/webm';
 
 /** Plafond appliqué au fichier DÉCODÉ, pour un usage sans plafond particulier. */
 export const TAILLE_MAX_OCTETS = 8 * 1024 * 1024;
@@ -61,7 +67,9 @@ const TAILLE_MAX_LOGO_OCTETS = 1024 * 1024;
 
 /** Le plafond applicable, selon l'usage déclaré au dépôt. */
 export function tailleMaxPour(usage?: string | null): number {
-  if (usage === 'rapport_etude') return TAILLE_MAX_RAPPORT_OCTETS;
+  // Un média de terrain va jusqu'à 50 Mo (une vidéo de 30 s, cadrage F0 § 6) ;
+  // la photo et le son restent à 8 Mo, tenus par terrain_medias (migration 107).
+  if (usage === 'rapport_etude' || usage === 'terrain') return TAILLE_MAX_RAPPORT_OCTETS;
   if (usage === 'logo_commune') return TAILLE_MAX_LOGO_OCTETS;
   return TAILLE_MAX_OCTETS;
 }
@@ -75,6 +83,10 @@ const EXTENSIONS: Record<TypeFichier, string> = {
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+  'audio/mp4': 'm4a',
+  'video/mp4': 'mp4',
+  'video/3gpp': '3gp',
+  'video/webm': 'webm',
 };
 
 /**
@@ -374,6 +386,200 @@ function nettoyerWebp(o: Buffer): Buffer {
   o.copy(entete, 0, 0, 12);
   entete.writeUInt32LE(corps.length + 4, 4);   // taille RIFF = « WEBP » + blocs
   return Buffer.concat([entete, corps]);
+}
+
+// --- Médias de terrain (jalon F, F2.6) ----------------------------------------
+//
+// Une photo, un son ou une vidéo pris par l'application de terrain. Mêmes
+// principes que pour tout fichier : le type est celui des octets, et les
+// métadonnées ne survivent pas au dépôt (cadrage F0 § 6, « Métadonnées »). Un
+// téléphone écrit la position dans l'EXIF d'une photo, et l'appareil photo
+// d'Android l'écrit aussi dans la vidéo (boîte « ©xyz » de « udta », ou une clé
+// de « meta »). La position d'un média de terrain est celle que l'application
+// envoie avec lui, au moment où l'agent a appuyé : celle du fichier est retirée.
+//
+// SANS RÉÉCRIRE LE FICHIER. Retirer une boîte d'un MP4 décale tous les octets
+// qui la suivent, et les tables d'offsets (« stco ») pointeraient à côté : la
+// vidéo serait détruite. Une boîte de métadonnées devient donc une boîte
+// « free » de même taille, au contenu remis à zéro — tout lecteur la saute.
+// Dans un WebM, l'élément « Tags » devient un élément « Void » de même taille.
+
+export type TypeMediaTerrain = 'image/jpeg' | 'image/png' | 'audio/mp4' | 'video/mp4' | 'video/3gpp' | 'video/webm';
+
+type Boite = { type: string; debut: number; entete: number; fin: number };
+
+/** Les boîtes ISO-BMFF (MP4, M4A, 3GP) entre deux offsets ; null si la structure est incohérente. */
+function boites(o: Buffer, debut: number, fin: number): Boite[] | null {
+  const lues: Boite[] = [];
+  let i = debut;
+  while (i < fin) {
+    if (i + 8 > fin) return null;
+    let taille = o.readUInt32BE(i);
+    const type = o.subarray(i + 4, i + 8).toString('latin1');
+    let entete = 8;
+    if (taille === 1) {
+      if (i + 16 > fin) return null;
+      const grande = o.readBigUInt64BE(i + 8);
+      if (grande > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+      taille = Number(grande);
+      entete = 16;
+    } else if (taille === 0) {
+      taille = fin - i; // « jusqu'à la fin du conteneur »
+    }
+    if (taille < entete || i + taille > fin) return null;
+    lues.push({ type, debut: i, entete, fin: i + taille });
+    i += taille;
+  }
+  return lues;
+}
+
+const enfants = (o: Buffer, b: Boite) => boites(o, b.debut + b.entete, b.fin);
+
+/** Les types de piste (« vide », « soun »…) d'un fichier ISO-BMFF ; null s'il n'en est pas un lisible. */
+function pistesIsoBmff(o: Buffer): Set<string> | null {
+  if (o.length < 16 || o.subarray(4, 8).toString('latin1') !== 'ftyp') return null;
+  const racine = boites(o, 0, o.length);
+  if (!racine) return null;
+  const pistes = new Set<string>();
+  for (const moov of racine.filter((b) => b.type === 'moov')) {
+    for (const trak of (enfants(o, moov) ?? []).filter((b) => b.type === 'trak')) {
+      for (const mdia of (enfants(o, trak) ?? []).filter((b) => b.type === 'mdia')) {
+        for (const hdlr of (enfants(o, mdia) ?? []).filter((b) => b.type === 'hdlr')) {
+          const p = hdlr.debut + hdlr.entete + 8; // version et drapeaux, pre_defined, puis le type
+          if (p + 4 <= hdlr.fin) pistes.add(o.subarray(p, p + 4).toString('latin1'));
+        }
+      }
+    }
+  }
+  return pistes;
+}
+
+const BOITES_DE_METADONNEES = new Set(['udta', 'meta', 'uuid']);
+
+/** Les boîtes de métadonnées (racine, moov, trak) deviennent des boîtes « free » vides de même taille. */
+function neutraliserIsoBmff(o: Buffer): void {
+  const neutraliser = (liste: Boite[] | null) => {
+    for (const b of liste ?? []) {
+      if (BOITES_DE_METADONNEES.has(b.type)) {
+        o.write('free', b.debut + 4, 'latin1');
+        o.fill(0, b.debut + b.entete, b.fin);
+      }
+    }
+  };
+  const racine = boites(o, 0, o.length);
+  neutraliser(racine);
+  for (const moov of (racine ?? []).filter((b) => b.type === 'moov')) {
+    const dansMoov = enfants(o, moov);
+    neutraliser(dansMoov);
+    for (const trak of (dansMoov ?? []).filter((b) => b.type === 'trak')) neutraliser(enfants(o, trak));
+  }
+}
+
+/** Un entier de taille variable EBML (taille d'un élément) ; inconnue : tous ses bits à 1. */
+function vintEbml(o: Buffer, i: number): { longueur: number; valeur: number; inconnue: boolean } | null {
+  if (i >= o.length || o[i] === 0) return null;
+  let longueur = 1;
+  let masque = 0x80;
+  while (!(o[i] & masque)) { masque >>= 1; longueur++; }
+  if (longueur > 8 || i + longueur > o.length) return null;
+  let valeur = o[i] & (masque - 1);
+  let inconnue = valeur === masque - 1;
+  for (let k = 1; k < longueur; k++) {
+    valeur = valeur * 256 + o[i + k];
+    if (o[i + k] !== 0xff) inconnue = false;
+  }
+  return { longueur, valeur, inconnue };
+}
+
+/** L'identifiant d'un élément EBML, marqueur de longueur compris (0x1A45DFA3…). */
+function idEbml(o: Buffer, i: number): { longueur: number; id: number } | null {
+  if (i >= o.length || o[i] === 0) return null;
+  let longueur = 1;
+  let masque = 0x80;
+  while (!(o[i] & masque)) { masque >>= 1; longueur++; }
+  if (longueur > 4 || i + longueur > o.length) return null;
+  let id = 0;
+  for (let k = 0; k < longueur; k++) id = id * 256 + o[i + k];
+  return { longueur, id };
+}
+
+const EBML_ENTETE = 0x1a45dfa3;
+const EBML_SEGMENT = 0x18538067;
+const EBML_TAGS = 0x1254c367;
+
+/**
+ * Les « Tags » d'un WebM (titre, lieu, appareil…) deviennent un élément « Void »
+ * de même taille. Un élément de taille inconnue (enregistrement en direct)
+ * arrête la lecture : ce qui le suit n'est pas atteint, et reste tel quel.
+ */
+function neutraliserWebm(o: Buffer): void {
+  let i = 0;
+  while (i < o.length) {
+    const id = idEbml(o, i);
+    const t = id && vintEbml(o, i + id.longueur);
+    if (!id || !t) return;
+    const contenu = i + id.longueur + t.longueur;
+    if (id.id !== EBML_SEGMENT) {
+      if (t.inconnue) return;
+      i = contenu + t.valeur;
+      continue;
+    }
+    const finSegment = t.inconnue ? o.length : Math.min(o.length, contenu + t.valeur);
+    let j = contenu;
+    while (j < finSegment) {
+      const e = idEbml(o, j);
+      const te = e && vintEbml(o, j + e.longueur);
+      if (!e || !te || te.inconnue) return;
+      const fin = j + e.longueur + te.longueur + te.valeur;
+      if (fin > finSegment) return;
+      const total = fin - j;
+      if (e.id === EBML_TAGS && total >= 9) {
+        o[j] = 0xec; // Void
+        o[j + 1] = 0x01; // taille sur 8 octets
+        o.writeUIntBE(Math.floor((total - 9) / 2 ** 24), j + 2, 3);
+        o.writeUIntBE((total - 9) % 2 ** 24, j + 5, 3);
+        o.fill(0, j + 9, fin);
+      }
+      j = fin;
+    }
+    return;
+  }
+}
+
+/**
+ * Le type d'un média de terrain d'après ses octets, contrôlé contre le type
+ * déclaré par le téléphone. Une vidéo doit porter une piste vidéo ; un son, une
+ * piste son et aucune piste vidéo. Rend le refus en mots, jamais un type deviné.
+ */
+export function reconnaitreMediaTerrain(o: Buffer, declare: TypeMediaTerrain): { type: TypeMediaTerrain } | { refus: string } {
+  if (declare === 'image/jpeg' || declare === 'image/png') {
+    return reconnaitreType(o) === declare ? { type: declare } : { refus: `les octets reçus ne sont pas une image ${declare === 'image/jpeg' ? 'JPEG' : 'PNG'}` };
+  }
+  if (declare === 'video/webm') {
+    return o.length >= 4 && o.readUInt32BE(0) === EBML_ENTETE ? { type: declare } : { refus: 'les octets reçus ne sont pas une vidéo WebM' };
+  }
+  const pistes = pistesIsoBmff(o);
+  if (!pistes) return { refus: 'les octets reçus ne sont pas un fichier MP4 lisible' };
+  if (declare === 'audio/mp4') {
+    if (!pistes.has('soun') || pistes.has('vide')) return { refus: 'le fichier déclaré son (audio/mp4) ne porte pas une seule piste son' };
+    return { type: declare };
+  }
+  if (!pistes.has('vide')) return { refus: 'le fichier déclaré vidéo ne porte aucune piste vidéo' };
+  return { type: declare };
+}
+
+/**
+ * Un média de terrain sans ses métadonnées : l'EXIF d'une photo (et la
+ * position qu'il portait, qui n'est pas gardée : celle du média est envoyée par
+ * l'application), les boîtes de métadonnées d'un MP4, les « Tags » d'un WebM.
+ * Travaille sur une copie.
+ */
+export function nettoyerMediaTerrain(octets: Buffer, type: TypeMediaTerrain): Buffer {
+  if (type === 'image/jpeg' || type === 'image/png') return nettoyer(octets, type).octets;
+  const copie = Buffer.from(octets);
+  if (type === 'video/webm') neutraliserWebm(copie);
+  else neutraliserIsoBmff(copie);
+  return copie;
 }
 
 // --- Disque -----------------------------------------------------------------

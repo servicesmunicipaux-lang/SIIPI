@@ -5,6 +5,103 @@ un lot de fonctionnalités groupées par dépendance réelle, pas par rubrique d
 cahier des charges. Chaque entrée renvoie aux identifiants du cahier des
 charges (`B5.5.2`, `C3.1`, …) tels que suivis dans la feuille de route.
 
+## [0.15.98] — 2026-11-20 — Jalon F, F2 : l'API terrain et la zone de dépôt
+
+Le sous-jalon F2 du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md`, F2.1 à F2.7), construit sur les
+propositions du cadrage F0 (`docs/specs_metier/jalon_f/F0_CADRAGE.md`, §§ 1, 4, 5 et 6). Son contrat est
+`docs/specs_metier/jalon_f/API_TERRAIN.md` : il reprend, sans écart de route ni de corps, celui que l'application
+mobile avait supposé (`mobile/ECARTS_CONTRAT.md`), dont le code n'a pas changé. Les points ouverts de
+`DECISIONS_2026-11-12.md` § 3 ne sont pas tranchés : F2 les construit dans la variante du cadrage et tient leurs
+lignes rouges (aucune trace ni aucun point rattaché à une personne, aucune jointure compte × points de trace, aucun
+nom d'agent servi, des instants avec décalage et le jour de Tunis).
+
+### Ajouté
+- **Le rôle `agent_terrain`** (F2.1, point ouvert 5 construit dans la variante du cadrage § 1.3 ; migration 107) :
+  `users_role_check` à cinq valeurs, un agent toujours rattaché à une commune (contrainte), `UserRole`, contrat, comptes
+  (`ROLES_COMMUNAUX`) et l'écran *Comptes* du directeur, libellés fr et ar. **Il reste hors de
+  `app.can_read_commune()`** et **`app.is_authenticated()` ne le compte plus** : les vingt-six politiques qui s'ouvraient
+  à « tout compte connecté » (référentiels, paramètres nationaux, communes, WaPla…) lui sont fermées d'un geste, et la
+  campagne le relève table par table en base. Son jeton n'ouvre que `/terrain/…`, `/auth/me` et son mot de passe
+  (`403 COMPTE_TERRAIN` ailleurs) ; **son compte est relu en base à chaque requête** du groupe terrain
+  (`app.terrain_commune()` : actif, non retiré, toujours agent) — un téléphone perdu cesse d'agir dès que le directeur
+  désactive le compte. Le portail lui dit à quoi sert son compte. Courriel obligatoire (option A, faute de réponse
+  de la DSI).
+- **Ce qui descend** (F2.2) : `GET /terrain/contexte` (la commune et son code municipal, pour les colonnes `commune:…`
+  des fichiers externes ; les plafonds), `/terrain/formulaires` (les versions publiées en service dans sa commune),
+  `/terrain/formulaires/versions/{id}` (la définition de F1), `/terrain/listes` et `/terrain/listes/{nom}` :
+  `siipi_engins` (en service), `siipi_circuits` (en vigueur au jour de Tunis), `siipi_points`, aux colonnes du cadrage
+  § 4.2, en texte, **sans aucun nom de chauffeur ni contenu libre**, chacune avec sa **version** (empreinte du contenu,
+  aussi l'`ETag` : `304` si rien n'a changé). **`siipi_personnel` n'est pas servie** : `403` « décision en attente »,
+  jamais une liste vide. Tout passe par des fonctions `app.terrain_*`, pour la seule commune de l'agent.
+- **Ce qui monte** (F2.3, F2.4) : `POST /terrain/collectes` reçoit une collecte entière (`siipi-collecte/1` : session,
+  réponses, répétitions, trace avec ses points — vitesse, précision, cap, altitude, horodatage —, tronçons et points
+  posés, objets libres, déclarations des médias) **en une transaction** ; tout est contrôlé contre la définition de la
+  version avant la moindre écriture (une collecte entre entière ou pas du tout, `422` qui dit quoi corriger). **Les
+  identifiants sont ceux du téléphone** : renvoyée, une collecte répond « déjà reçue » et rien n'est écrit (un
+  contenu différent est dit, jamais appliqué) ; deux envois simultanés se suivent sous verrou. Une collecte faite
+  sous une version retirée depuis est acceptée et marquée. `GET /terrain/collectes/{id}/etat` : l'accusé de réception
+  (la collecte **et** tous ses médias, empreintes vérifiées), les médias manquants et refusés.
+- **Les médias par morceaux** (F2.3, F2.6) : `POST /terrain/medias` (déclaration idempotente, rend `octets_recus`) et
+  `PUT /terrain/medias/{id}/contenu` (octets bruts, **1 Mo au plus**, `Content-Range`) ; un morceau qui ne commence pas
+  à `octets_recus` est ignoré, le disque est ramené à ce que la base a compté. Au dernier morceau : **l'empreinte
+  SHA-256 du téléphone est recalculée** (différente : octets écartés, date gardée, l'envoi repart de zéro), **le type
+  est lu dans les octets** (une vidéo porte une piste vidéo, un son une piste son et aucune vidéo), **les métadonnées
+  sont retirées** — EXIF d'une photo ; boîtes `udta`, `meta`, `uuid` d'un MP4 (dont la position `©xyz` de l'appareil
+  photo d'Android) changées en boîtes `free` de même taille, sans décaler la vidéo ; `Tags` d'un WebM changé en `Void`
+  — puis le fichier entre dans le stockage de SIIPI, **usage `terrain`, sans déposant** (`services/fichiers.ts` :
+  `reconnaitreMediaTerrain`, `nettoyerMediaTerrain` ; `fichiers` admet le son et la vidéo pour ce seul usage, 50 Mo).
+  Plafonds du cadrage § 6 : photo et son 8 Mo, vidéo 50 Mo, 200 Mo par collecte, 120 s de son, 30 s de vidéo, note de
+  2 000 caractères affichés (graphèmes).
+- **La zone de dépôt** (F2.5, migration 107) : sept tables aux noms du cadrage § 5.1 — `terrain_sessions`,
+  `terrain_reponses`, `terrain_points_trace`, `terrain_troncons`, `terrain_points_releves`, `terrain_medias`,
+  `terrain_elements_proposes` —, `FORCE ROW LEVEL SECURITY`, **comptées par aucun indicateur**. Le **déposant**
+  (`depose_par`) est posé par la base, une fois, sur la session seule, et **illisible par toute requête de l'API**
+  (privilège de colonne retiré) ; aucune vue ni fonction ne le joint aux points de trace. L'engin désigné, ou proposé
+  (« autre »), porte la trace : **une trace sans engin est refusée** (variante B du point ouvert 1). Ce que l'agent a
+  écrit après le choix « autre » d'une liste servie devient un **élément proposé**, en attente de la commune (F6). Le
+  jour métier est calculé par la base à Tunis ; un horodatage hors des bornes, un engin inconnu, des points hors de
+  Tunisie sont gardés et dits (avis), jamais corrigés. La donnée reçue ne se modifie pas (déclencheurs) ; seule la
+  réception d'une session passe au journal d'audit, **jamais une position**. L'agent relit ses sessions et leurs médias,
+  jamais les points ni les réponses ; le directeur de la commune et la FNCT lisent la zone de dépôt.
+- **Le contrat** (F2.7) : les neuf routes au contrat OpenAPI (étiquette « API terrain ») et
+  `docs/specs_metier/jalon_f/API_TERRAIN.md` (chaque route, corps et réponses d'exemple, codes d'erreur, idempotence,
+  envoi par morceaux, versions des listes, points ouverts). `mobile/ECARTS_CONTRAT.md` ne tient plus que les écarts.
+
+### Corrigé
+- La campagne `wapla-agregats` cherchait une clé `rang` dans **tout** le contrat, corps envoyés compris, pour
+  prouver qu'« aucune route ne rend un rang » : le numéro d'ordre d'un point de trace (`rang`, corps de
+  `POST /terrain/collectes`) la faisait échouer. Elle ne lit plus que ce que les routes rendent.
+
+### Ce que la campagne `api-terrain` éprouve
+Elle commence par les refus : sans jeton, le directeur, le prestataire, le citoyen et la FNCT sur `/terrain` ; l'agent
+hors de `/terrain` (circuits, communes, fichiers, comptes, observatoire) ; **sous son identité en base, chaque table
+lisible par l'API, une à une** (il ne lit que son propre compte et les tables de PostGIS) ; `siipi_personnel` ; un agent
+sans commune ; un compte désactivé ou changé de rôle (`401` à la requête suivante) ; dix collectes fautives (format, une
+clé qui désignerait une personne, une heure sans décalage, un élément neutralisé, une question inconnue, une trace sans
+engin, des points avec un trou, une note avec un fichier, un fichier libre sans objet, une réponse de tronçon hors de
+son groupe) et une version d'une autre commune, **dont aucune n'écrit une ligne**. Puis la descente (contexte,
+formulaires, définition refusée à l'agent de l'autre commune, listes sans nom de chauffeur, versions et `304`) et le
+**critère de sortie** : une collecte complète du **formulaire de la FNCT, téléversé tel quel**, envoyée par curl,
+arrive dans la zone de dépôt (5 points dont un écarté, 2 tronçons, 2 points relevés, réponses, note, trois médias
+attendus) ; **renvoyée, puis renvoyée modifiée, elle n'existe qu'une fois** ; un agent de l'autre commune ne lit ni son
+état ni ses listes, ne déclare ni n'envoie ses médias, ne réemploie pas son identifiant (`409`). Les médias : refus
+(déclaration différente, sans `Content-Range`, JSON, plus de 1 Mo), morceau hors position ignoré, **reprise après
+coupure**, empreinte écartée puis renvoi intact, **EXIF retiré** d'une photo, **position retirée d'une vidéo MP4** sans
+en changer la taille, un « son » qui porte une piste vidéo refusé ; l'accusé de réception. Puis une version retirée,
+un engin proposé, et les lignes rouges en base (aucune vue ni fonction qui joint le déposant aux points, aucune colonne
+de personne, déposant illisible par l'API, aucune position au journal, rien compté comme saisie de la commune, RLS
+forcée, donnée reçue figée). Deux communes de test, des comptes temporaires ; aucune ligne d'une commune réelle ne
+bouge, le formulaire type du seed n'est que lu.
+
+### Non fait (suite du jalon)
+- L'écran de validation et la sortie de la zone de dépôt vers les tables métier (F6) ; l'éditeur (F1b, F8).
+- L'application n'a pas encore parlé à SIIPI depuis un téléphone : l'APK et l'essai (F7) restent à faire.
+- Le jeton d'envoi qui survivrait aux 8 h (option B du cadrage § 7) et la tâche d'arrière-plan Android : non construits.
+- Les points ouverts 1 à 5 de `DECISIONS_2026-11-12.md` § 3 restent à trancher par une entrée datée ; aucune trace en
+  commune réelle avant la réponse écrite du juriste sur la déclaration INPDP (point 3).
+- Un WebM enregistré en direct (élément de taille inconnue) n'est lu que jusqu'à cet élément : ses `Tags` éventuels
+  au-delà ne sont pas retirés (constat ; l'appareil photo d'Android écrit du MP4).
+
 ## [0.15.97] — 2026-11-16 — Jalon F, F1 : les formulaires de terrain dans SIIPI
 
 Le sous-jalon F1 du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md`, F1.1 à F1.7), construit sur les

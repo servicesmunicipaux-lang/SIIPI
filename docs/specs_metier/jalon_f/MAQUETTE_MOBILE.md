@@ -80,6 +80,15 @@ fin de ligne, à gauche), **sur petit écran**.
   l'agent.
 - **La forme du bouton** (flottant parmi les actions, barre, menu) reste à aligner sur le prototype (§ 3).
 
+## 2 quater. Contrôle du 19/11/2026 (clôture documentaire de F1 à F8)
+
+La consigne du § 1 a été relue contre le code et les tests de `mobile/` : **elle est suivie**. La fenêtre de la carte est
+hors du défilement (`ecran_collecte.dart`), la carte y vit (position, trajet, tronçons, points posés, objets libres,
+`carte_terrain.dart`) sans être recréée quand le panneau se recompose, les actions de terrain sont par-dessus la carte ;
+`flutter test` l'éprouve en portrait, en FR et en AR, sur 320 × 568 et 320 × 330 points. **Rien de cela n'a été vu sur un
+téléphone** : l'APK reste à construire après installation du SDK Android. Bilan : `BILAN_F1_F8.md` § 3.
+
+
 ## 3. À compléter par Karim Larguech, d'après le prototype
 
 | Sujet | Valeur du prototype |
