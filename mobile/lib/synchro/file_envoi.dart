@@ -134,6 +134,23 @@ class FileEnvoi {
   static bool _refuseeTelleQuelle(CollecteLocale c) =>
       c.etat == EtatCollecte.terminee && c.derniereErreur != null;
 
+  /// Une collecte partie dont SIIPI a refusé un média : elle ne sera jamais
+  /// « reçue » (l'accusé exige tous ses médias), et rien de ce que le
+  /// téléphone renverrait n'y changerait. Elle reste sur le téléphone, avec
+  /// son motif, sans être redemandée à chaque passage.
+  Future<bool> _bloqueeParRefus(CollecteLocale c) async =>
+      c.etat == EtatCollecte.envoyee && (await depot.mediasAEnvoyer(c.id)).any((m) => m.refus != null);
+
+  Future<bool> _aPousser(CollecteLocale c) async => !_refuseeTelleQuelle(c) && !await _bloqueeParRefus(c);
+
+  Future<List<CollecteLocale>> _collectesAPousser() async {
+    final aPousser = <CollecteLocale>[];
+    for (final c in await depot.collectes(etats: EtatCollecte.aEnvoyer)) {
+      if (await _aPousser(c)) aPousser.add(c);
+    }
+    return aPousser;
+  }
+
   /// Aucune erreur, prévue ou non, ne laisse la file figée sur « envoi » :
   /// une erreur imprévue (réponse illisible, fichier, base) se rejoue au
   /// passage suivant, et les autres collectes ne l'attendent pas.
@@ -150,9 +167,7 @@ class FileEnvoi {
 
   Future<BilanEnvoi> _passageSansGarde() async {
     final bilan = BilanEnvoi();
-    final aEnvoyer = (await depot.collectes(etats: EtatCollecte.aEnvoyer))
-        .where((c) => !_refuseeTelleQuelle(c))
-        .toList();
+    final aEnvoyer = await _collectesAPousser();
     if (aEnvoyer.isEmpty) {
       bilan.purgees = await depot.purger();
       etat.value = bilan.etat = await _etatAuRepos();
@@ -180,8 +195,7 @@ class FileEnvoi {
       await _accuses(jeton, bilan);
       bilan.purgees = await depot.purger();
       if (bilan.etat != EtatFile.attenteWifi) {
-        final reste = (await depot.collectes(etats: EtatCollecte.aEnvoyer))
-            .where((c) => !_refuseeTelleQuelle(c));
+        final reste = await _collectesAPousser();
         bilan.etat = reste.isEmpty ? await _etatAuRepos() : EtatFile.nouvelEssai;
       }
     } on ErreurAuthentification {
@@ -197,8 +211,10 @@ class FileEnvoi {
   /// Rien ne reste à pousser : « à jour », ou « refusées » s'il reste des
   /// collectes que seul l'agent peut débloquer (le dire « à jour » serait faux).
   Future<EtatFile> _etatAuRepos() async {
-    final restantes = await depot.collectes(etats: [EtatCollecte.terminee]);
-    return restantes.any(_refuseeTelleQuelle) ? EtatFile.refusees : EtatFile.aJour;
+    for (final c in await depot.collectes(etats: [EtatCollecte.terminee, EtatCollecte.envoyee])) {
+      if (_refuseeTelleQuelle(c) || await _bloqueeParRefus(c)) return EtatFile.refusees;
+    }
+    return EtatFile.aJour;
   }
 
   /// Toutes les données d'abord : une collecte sans ses photos est déjà
@@ -243,16 +259,25 @@ class FileEnvoi {
       if (c.donneesEnvoyeesLe == null) continue;
       var complet = true;
       for (final m in await depot.mediasAEnvoyer(c.id)) {
-        if (m.etat == EtatMedia.envoye) continue;
+        if (m.etat == EtatMedia.envoye || m.refus != null) continue;
         try {
           await _media(jeton, m, bilan);
         } on ErreurRefus catch (e) {
-          complet = false;
+          // 422 : SIIPI refuse ce média pour de bon (ses octets, ou une
+          // déclaration qui n'est pas celle de la collecte). Il est marqué et
+          // ne repart plus — le redemander à chaque passage n'y changerait
+          // rien. Un autre refus (404…) se rejoue.
+          if (e.statut == 422) {
+            await depot.refuserMedia(m.id, e.message);
+          } else {
+            complet = false;
+          }
           await depot.noterErreur(c.id, 'média ${m.id} : $e');
           bilan.refus.add('${m.id} : $e');
         }
       }
-      if (complet && (await depot.mediasAEnvoyer(c.id)).every((m) => m.etat == EtatMedia.envoye)) {
+      // Tout ce qui pouvait partir est parti : l'accusé dira le reste.
+      if (complet && (await depot.mediasAEnvoyer(c.id)).every((m) => m.etat == EtatMedia.envoye || m.refus != null)) {
         await depot.marquerEnvoyee(c.id);
       }
     }
@@ -304,8 +329,20 @@ class FileEnvoi {
       if (e.recue) {
         await depot.marquerRecue(c.id);
         bilan.collectesRecues++;
-      } else if (e.mediasManquants.isNotEmpty) {
-        await depot.reprendreMedias(c.id, e.mediasManquants);
+        continue;
+      }
+      // Un média refusé par SIIPI est marqué, et n'est pas repris ; les autres
+      // manquants repartent.
+      for (final r in e.mediasRefuses.entries) {
+        await depot.refuserMedia(r.key, r.value);
+      }
+      final aReprendre = e.mediasManquants.where((id) => !e.mediasRefuses.containsKey(id)).toList();
+      if (aReprendre.isNotEmpty) {
+        await depot.reprendreMedias(c.id, aReprendre);
+      } else if (e.mediasRefuses.isNotEmpty) {
+        final motif = 'médias refusés par SIIPI : ${e.mediasRefuses.entries.map((r) => '${r.key} (${r.value})').join(' ; ')}';
+        await depot.noterErreur(c.id, motif);
+        bilan.refus.add('${c.id} : $motif');
       }
     }
   }

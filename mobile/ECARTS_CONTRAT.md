@@ -23,8 +23,22 @@ précise, sans rien changer pour l'application :
 - **Média refusé.** Des octets qui ne sont pas le type déclaré (une « vidéo » sans piste vidéo, un « son » qui en porte une)
   reçoivent `422` au dernier morceau : refus gardé avec son motif sur la collecte, comme tout `4xx` ; l'accusé le nomme
   (`medias_manquants`, `medias_refuses`) et la collecte n'est jamais purgée.
-- **Clés en plus**, que l'application ignore : `avis`, `medias_attendus`, `contenu_different` (réception) ; `listes_servies`,
-  `limites`, `nom`, `nom_ar` (contexte) ; `etat`, `recue_le`, `medias_refuses` (accusé) ; `version_id` (définition).
+- **Clés en plus**, que l'application ignore : `avis`, `medias_attendus` (réception) ; `listes_servies`, `limites`, `nom`,
+  `nom_ar` (contexte) ; `etat`, `recue_le` (accusé) ; `version_id` (définition). `contenu_different` et `medias_refuses` sont
+  lus depuis la relecture de F2 (ci-dessous).
+
+**Relecture de F2 (v0.15.98, migration 108).** Deux réponses de l'API sont désormais lues par l'application
+(`lib/reseau/client_terrain.dart`, `lib/synchro/file_envoi.dart`) :
+
+- **`contenu_different`.** Un renvoi « déjà reçu » au contenu différent (l'accusé du premier envoi perdu, la collecte
+  modifiée depuis) n'est plus lu comme un succès : c'est un **refus** (`ErreurRefus 409`, avec le `message` de SIIPI), la
+  collecte reste « terminée » avec son motif, jamais marquée envoyée ni purgée ; SIIPI consigne l'écart de son côté. Sur ce
+  téléphone, une collecte en cours d'envoi ne se rouvre pas : le cas ne naît pas de l'application elle-même, mais la file
+  ne le prend plus pour un succès.
+- **`medias_refuses`.** Un média refusé (`422` à sa déclaration ou à son dernier morceau, ou nommé par l'accusé) est
+  **marqué refusé** sur le téléphone (colonne `refus`, base locale en version 5) et **n'est plus déclaré** : le redemander
+  toutes les deux minutes n'y changeait rien. Sa collecte reste sur le téléphone, « refusée par SIIPI » (jamais purgée : elle
+  n'aura pas d'accusé), et la file n'en fait plus un « nouvel essai ».
 
 Le contrat supposé reste écrit ci-dessous, pour l'histoire de F3 à F5 ; en cas de doute, `API_TERRAIN.md` fait foi.
 

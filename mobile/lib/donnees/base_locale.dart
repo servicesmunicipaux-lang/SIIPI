@@ -10,8 +10,9 @@ library;
 import 'package:sqflite/sqflite.dart';
 
 /// 1 : F3 (collectes, médias). 2 : F4 (trace, tronçons, points posés).
-/// 3 : F5 (objets libres).
-const int versionSchema = 4;
+/// 3 : F5 (objets libres). 4 : tronçon de prise des objets libres.
+/// 5 : le refus d'un média par SIIPI (`refus`), qui ne se renvoie plus.
+const int versionSchema = 5;
 
 /// États d'une collecte (F3.5). L'ordre est celui du cycle de vie.
 abstract final class EtatCollecte {
@@ -56,9 +57,23 @@ Future<Database> ouvrirBaseLocale(DatabaseFactory fabrique, String chemin) {
           // ils sont à rang égal (la règle d'avant), sans rien deviner.
           await db.execute('ALTER TABLE objets_libres ADD COLUMN troncon_prise TEXT');
         }
+        if (ancienne < 5) {
+          // Le motif d'un média que SIIPI a refusé ; vide pour tous les autres.
+          await _ajouterColonne(db, 'medias', 'refus', 'TEXT');
+          await _ajouterColonne(db, 'objets_libres', 'refus', 'TEXT');
+        }
       },
     ),
   );
+}
+
+/// Ajoute une colonne à une table qui existe et ne l'a pas encore : une
+/// table créée par une version plus récente (objets_libres, créée en 3 avec
+/// toutes ses colonnes) n'est pas modifiée deux fois.
+Future<void> _ajouterColonne(Database db, String table, String colonne, String type) async {
+  final colonnes = await db.rawQuery('PRAGMA table_info($table)');
+  if (colonnes.isEmpty || colonnes.any((c) => c['name'] == colonne)) return;
+  await db.execute('ALTER TABLE $table ADD COLUMN $colonne $type');
 }
 
 Future<void> _creer(Database db) async {
@@ -130,6 +145,7 @@ Future<void> _creer(Database db) async {
       sha256          TEXT NOT NULL,
       octets_envoyes  INTEGER NOT NULL DEFAULT 0,
       etat            TEXT NOT NULL CHECK (etat IN ('en_attente','en_cours','envoye')),
+      refus           TEXT,
       cree_le         TEXT NOT NULL,
       horodatage      TEXT NOT NULL
     )''');
@@ -260,6 +276,7 @@ Future<void> _creerObjetsLibres(Database db) async {
       duree_s         REAL,
       octets_envoyes  INTEGER NOT NULL DEFAULT 0,
       etat            TEXT NOT NULL CHECK (etat IN ('en_attente','en_cours','envoye')),
+      refus           TEXT,
       cree_le         TEXT NOT NULL,
       CHECK ((latitude IS NULL) = (longitude IS NULL)),
       CHECK ((nature = 'note') = (texte IS NOT NULL)),

@@ -68,7 +68,7 @@ import { etablissementsRouter } from './routes/etablissements.routes.js';
 import { importEtablissementsRouter } from './routes/importEtablissements.routes.js';
 import { conventionsRouter } from './routes/conventions.routes.js';
 import { formulairesTerrainRouter } from './routes/formulairesTerrain.routes.js';
-import { lecteurMorceaux, terrainRouter } from './routes/terrain.routes.js';
+import { lecteurCollecte, lecteurMorceaux, LIMITES_TERRAIN, terrainRouter } from './routes/terrain.routes.js';
 // La couche WaPla : app.ts monte ses routes, et c'est tout ce que SIIPI en connaît.
 import { waplaRouter } from './wapla/routes.js';
 import { courrielRouter } from './routes/courriel.routes.js';
@@ -161,6 +161,13 @@ app.use('/fichiers', express.json({ limit: '70mb' }));
 app.use(
   '/terrain/medias',
   lecteurMorceaux(express.raw({ type: 'application/octet-stream', limit: 1024 * 1024 }) as never)
+);
+// Une collecte entière (F2.3) : sa trace dépasse vite les 12 Mo du lecteur
+// général (200 000 points au plus). Plafond dédié, à ce seul chemin, publié
+// dans /terrain/contexte (limites.corps_collecte_octets).
+app.use(
+  '/terrain/collectes',
+  lecteurCollecte(express.json({ limit: LIMITES_TERRAIN.corps_collecte_octets }) as never)
 );
 // 12 Mo pour tout le reste : le plafond d'un fichier ordinaire est de 8 Mo
 // une fois DÉCODÉ, et l'encodage base64 l'alourdit d'un tiers — 8 Mo

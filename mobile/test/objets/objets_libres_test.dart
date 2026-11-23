@@ -527,7 +527,8 @@ void main() {
       final v4 = await ouvrirBaseLocale(databaseFactoryFfi, chemin);
       expect(await v4.getVersion(), versionSchema);
       expect(await v4.query('objets_libres'), [
-        {'id': 'objet-F5', 'rang_trace': 4, 'troncon_prise': null}
+        // Et, depuis la version 5, le motif d'un refus de SIIPI, vide.
+        {'id': 'objet-F5', 'rang_trace': 4, 'troncon_prise': null, 'refus': null}
       ]);
       await v4.close();
     });

@@ -1,7 +1,7 @@
 # Jalon F — l'API terrain (contrat de l'application mobile)
 
-**Statut :** contrat en vigueur depuis la v0.15.98 (F2). **Producteur :** `backend/src/routes/terrain.routes.ts`, zone de dépôt de la
-migration `107_terrain_depot.sql`. **Lecteur :** l'application Flutter (`mobile/lib/reseau/client_terrain.dart`, seul fichier qui parle à
+**Statut :** contrat en vigueur depuis la v0.15.98 (F2), corrigé après relecture (migration `108_terrain_depot_relecture.sql`).
+**Producteur :** `backend/src/routes/terrain.routes.ts`, zone de dépôt des migrations `107_terrain_depot.sql` et `108_terrain_depot_relecture.sql`. **Lecteur :** l'application Flutter (`mobile/lib/reseau/client_terrain.dart`, seul fichier qui parle à
 SIIPI). Les schémas d'exécution (zod) sont ceux du contrat OpenAPI servi par l'API (`GET /openapi.json`, étiquette « API terrain ») ; ce
 document en donne la lecture, les exemples et les règles que le schéma ne dit pas. Toute évolution change ce document, le producteur et
 l'application dans le même commit ; un changement incompatible change le numéro de format (`siipi-collecte/2`).
@@ -20,7 +20,7 @@ l'application dans le même commit ; un changement incompatible change le numér
 | Révocation | Le compte est **relu en base à chaque requête** du groupe `/terrain` (actif, non retiré, toujours agent de terrain) : un compte désactivé, retiré ou changé de rôle reçoit `401` dès la requête suivante, sans attendre l'expiration du jeton. |
 | Mot de passe provisoire | Le jeton n'ouvre que `POST /comptes/moi/mot-de-passe` (`403 MOT_DE_PASSE_A_CHANGER` ailleurs), comme pour tout compte. |
 | Erreurs | Corps `{ "error": "message en français, qui dit quoi faire" }`. `401` : se reconnecter. `408`, `429`, `5xx`, coupure, réponse `2xx` illisible : réessayer plus tard. Autre `4xx` : refus, à garder avec son motif, jamais purgé. |
-| Heure | Tout instant porte son décalage : `2026-11-19T08:40:12.123+01:00` (ou `Z`). Un instant sans décalage est refusé (`400`), jamais deviné. Le jour métier est calculé **par la base, à Tunis** (point ouvert 4, variante C). |
+| Heure | Tout instant porte son décalage : `2026-11-19T08:40:12.123+01:00` (ou `Z`). Un instant sans décalage est refusé (`400`), jamais deviné ; un instant qui n'existe pas au calendrier (30 février, mois 13, an 0, heure 24, décalage au-delà de 15 h) aussi (`400 « Instant illisible »`), avant toute écriture — jamais un `5xx` que le téléphone rejouerait sans fin. Le jour métier est calculé **par la base, à Tunis** (point ouvert 4, variante C). |
 | Personnes | Aucune réponse de l'API terrain ne désigne une personne. Aucun champ envoyé ne peut en désigner une : les schémas sont **stricts** (une clé inconnue est refusée, `400`). |
 
 ## 1. Ce qui descend
@@ -35,9 +35,13 @@ La commune de l'agent, pour les colonnes `commune:…` des fichiers externes (`e
   "commune": { "id": "nabeul_dar_chaabane_el_fehri", "code_municipalite": 1111, "nom": "Dar Chaâbane El Fehri", "nom_ar": "دار شعبان الفهري" },
   "listes_servies": ["siipi_engins", "siipi_circuits", "siipi_points"],
   "limites": { "morceau_octets": 1048576, "photo_octets": 8388608, "son_octets": 8388608, "video_octets": 52428800,
-               "collecte_octets": 209715200, "son_secondes": 120, "video_secondes": 30, "note_caracteres": 2000 }
+               "collecte_octets": 209715200, "son_secondes": 120, "video_secondes": 30, "note_caracteres": 2000,
+               "corps_collecte_octets": 67108864 }
 }
 ```
+
+`collecte_octets` borne les médias d'une collecte (200 Mo) ; `corps_collecte_octets`, le corps JSON de `POST /terrain/collectes` (64 Mo :
+une trace de 200 000 points, le plafond du schéma, en tient un peu moins de 60).
 
 `code_municipalite` est `null` quand la commune n'en a pas : jamais `0`.
 
@@ -122,6 +126,7 @@ La définition est celle de `DEFINITION_FORMULAIRE.md`. Une version qui n'est pa
 | `repetitions` | Par groupe répété : ses instances (`id` UUID, `rang` dès 1, sans doublon), leurs réponses (questions de ce groupe). |
 | `medias` | Les déclarations des médias (§ 3) : réponses des questions `image`/`audio` (`libre: false`, `question`, `instance_id` si la question est dans une répétition) et fichiers des objets libres (`libre: true`, `question: null`). |
 | `trace`, `objets_libres` | Facultatives (§ 2.2, § 2.3). |
+| Rangs | Bornés par ce qu'ils numérotent : points de trace et `rang_trace` jusqu'à 200 000 ; tronçons et instances de répétition jusqu'à 5 000. Au-delà : `400`. |
 
 **Refusé (`422`, rien n'est enregistré)** : une réponse à une question inconnue de la version, à un groupe, à une note ; une réponse à un
 **élément neutralisé** (`username`, `deviceid`, `phonenumber`, `audit`, `start-geopoint`, le groupe du personnel, « Nom et Prénom »…,
@@ -129,8 +134,13 @@ La définition est celle de `DEFINITION_FORMULAIRE.md`. Une version qui n'est pa
 pas une liste ; une **trace sans engin** désigné ni proposé ; des points de trace numérotés avec un trou ; un tronçon hors de la trace ; un point
 posé qui ne renvoie à aucune instance de la répétition des points ; une note avec un fichier ; un fichier libre sans son objet, ou un objet
 libre sans sa déclaration identique ; un média trop gros (photo et son 8 Mo, vidéo 50 Mo) ou de plus de 200 Mo pour la collecte ; un son de
-plus de 120 s ou une vidéo de plus de 30 s (`duree_s`, quand elle est mesurée). Une **clé inconnue** (dont toute clé qui désignerait une
-personne : `agent`, `depose_par`…) : `400`.
+plus de 120 s ou une vidéo de plus de 30 s (`duree_s`, quand elle est mesurée) ; une `duree_s` sur une note ou une photo ; un point posé deux
+fois sur la carte (une instance n'a qu'une position) ; deux médias qui répondent à la même question dans la même instance (la base le refuse
+aussi). Une **clé inconnue** (dont toute clé qui désignerait une personne : `agent`, `depose_par`…) : `400`, comme une `duree_s` au-delà de
+99 999 s.
+
+**Corps trop volumineux** : au-delà de 64 Mo (`limites.corps_collecte_octets`), `413` avec un message qui dit ce plafond — un lecteur dédié
+à ce chemin, le lecteur général de l'API s'arrêtant à 12 Mo.
 
 ### 2.2 La trace (`trace`)
 
@@ -150,7 +160,9 @@ personne : `agent`, `depose_par`…) : `400`.
 ```
 
 - **Une trace appartient à la session et à son engin, jamais au compte** (point ouvert 1, variante B du cadrage § 1.4). Sans engin désigné
-  (réponse d'une question qui sert `siipi_engins`) ni proposé (`autre` précisé) : `422`.
+  (réponse d'une question qui sert `siipi_engins`) ni proposé (`autre` précisé) : `422`. Un engin **désigné mais inconnu de la commune**
+  (retiré du registre ou transféré depuis la synchronisation du téléphone) n'est pas une absence d'engin : la collecte est reçue, l'identifiant
+  est gardé comme **élément proposé** (§ 2.5) et un avis le dit — elle n'est jamais refusée pour un motif de registre (cadrage § 6).
 - Points numérotés par `rang` **à partir de 1, dans l'ordre, sans trou**. Tous partent, y compris les points écartés (`ecarte: true`,
   `motif_ecart`) : ils sont gardés, marqués. Une valeur absente (altitude, précision, vitesse, cap) reste absente : jamais `0`.
 - Tronçons : rangs de points (bornes comprises) ; un dernier tronçon sans point part sans `rang_fin`. Leurs `reponses` sont celles du groupe
@@ -169,7 +181,8 @@ personne : `agent`, `depose_par`…) : `400`.
 ```
 
 - `nature` : `note`, `son`, `photo`, `video`. Une note porte `texte` (2 000 **caractères affichés** au plus — graphèmes, l'unité du compteur
-  du téléphone) et aucun fichier. Les autres portent `type_mime`, `taille`, `sha256` et sont **aussi déclarés dans `medias`**, sous le même
+  du téléphone, quel que soit le nombre de diacritiques empilés sur chacun ; la base admet ce que l'API admet) et aucun fichier. `duree_s`
+  n'appartient qu'à un son ou une vidéo. Les autres portent `type_mime`, `taille`, `sha256` et sont **aussi déclarés dans `medias`**, sous le même
   identifiant, à l'identique, avec `libre: true`.
 - Types : photo `image/jpeg` (ou `image/png`), son `audio/mp4`, vidéo `video/mp4`, `video/3gpp`, `video/webm`.
 - Position : `latitude` et `longitude` ensemble, ou aucune des deux. `troncon_id` et `rang_trace` seulement pendant une trace.
@@ -179,18 +192,19 @@ personne : `agent`, `depose_par`…) : `400`.
 | Cas | Réponse |
 |---|---|
 | Reçue | `201 { "deja_recue": false, "avis": ["…"], "medias_attendus": ["UUID", …] }` |
-| Déjà reçue de cet agent (rejeu) | `200 { "deja_recue": true, "contenu_different": false }` — **rien n'est écrit**. `contenu_different: true` dit qu'un renvoi au contenu différent a été reçu : il est constaté, jamais appliqué. |
+| Déjà reçue de cet agent (rejeu) | `200 { "deja_recue": true, "contenu_different": false }` — **rien n'est écrit**. |
+| Déjà reçue, **sous un autre contenu** | `200 { "deja_recue": true, "contenu_different": true, "message": "…" }` — rien n'est réécrit (la donnée brute ne se modifie jamais), mais l'écart est **consigné chez SIIPI** (`terrain_renvois_differents` : la session, l'empreinte du corps renvoyé, l'heure ; une ligne par contenu différent), pour la commune (F6). Le téléphone le traite comme un **refus** : la collecte reste sur le téléphone avec le message, n'est ni marquée envoyée ni purgée. |
 | Identifiant employé par une collecte qui n'est pas la sienne | `409` : tirer un nouvel identifiant. |
 | Format inconnu, corps hors du schéma | `400` |
 | Collecte refusée | `422 { "error": "Collecte refusée, rien n’est enregistré. <ce qu'il faut corriger>" }` |
 
 **Idempotence.** La clé primaire de chaque objet est l'identifiant du téléphone (session, tronçon, instance, média). Un envoi rejoué après
-une coupure — l'accusé perdu, la collecte enregistrée — répond « déjà reçue » ; deux envois simultanés de la même collecte se suivent (verrou),
+une coupure — l'accusé perdu, la collecte enregistrée — répond « déjà reçue » ; s'il a changé entre-temps, « sous un autre contenu » (ci-dessus) ; deux envois simultanés de la même collecte se suivent (verrou),
 le second trouve le premier. Une collecte **refusée** n'a rien laissé : corrigée sur le téléphone, elle repart **sous le même identifiant**.
 
 **Avis** (gardés avec la session, rien n'est corrigé) : un horodatage antérieur à 2020 ou postérieur de plus de 10 minutes à la réception ;
-`termine_le` avant `commence_le` ; une version retirée depuis ; un engin ou un circuit qui n'est pas de la commune (la réponse est gardée, la
-session n'y est pas rattachée) ; des points hors de Tunisie.
+`termine_le` avant `commence_le` ; une version retirée depuis ; un engin ou un circuit qui n'est pas de la commune (la réponse est gardée et
+proposée à la commune, la session n'y est pas rattachée) ; une réponse `voyage` qui n'est pas un numéro de 1 à 20 ; des points hors de Tunisie.
 
 ### 2.5 Ce que la zone de dépôt garde
 
@@ -198,14 +212,22 @@ Sept tables, séparées des tables métier, dans la même base (cadrage § 5.1) 
 `terrain_points_trace`, `terrain_troncons`, `terrain_points_releves`, `terrain_medias`, `terrain_elements_proposes`. **Rien n'y est compté
 par aucun indicateur, rien n'en sort vers une table métier avant la validation par la commune (F6).**
 
-- **Session** : version, engin désigné (`engin_id`) ou proposé, circuit désigné ou proposé, `voyage` (réponse `voyage`, de 1 à 20), instants,
-  **jour de Tunis**, réglage, pauses et batterie de la trace, avis. Le **déposant** (`depose_par`) est posé par la base, **une fois, sur la
-  session seule** ; il n'est lisible par aucune requête de l'API (privilège de colonne retiré) et aucune vue ni fonction ne le joint aux points
-  de trace.
+- **Session** : version, engin désigné (`engin_id`) ou proposé, circuit désigné ou proposé, `voyage`, instants, **jour de Tunis**, réglage,
+  pauses et batterie de la trace, avis. Le **déposant** (`depose_par`) est posé par la base, **une fois, sur la session seule** ; il n'est
+  lisible par aucune requête de l'API (privilège de colonne retiré), il n'entre pas au journal d'audit, et aucune vue ni fonction ne le joint
+  aux points de trace. Un compte qui a déposé une collecte **ne s'efface pas** physiquement (`ON DELETE RESTRICT`) : il se désactive ou se
+  retire.
+- **Voyage** : la réponse de la question nommée **`voyage`** à la racine du formulaire, seule convention de nommage que lit la réception (la
+  définition ne désigne pas de question « voyage » ; un formulaire qui la nomme autrement n'a pas de voyage). Un numéro de 1 à 20 ; une autre
+  valeur est gardée telle quelle dans les réponses et signalée (avis), la session restant sans voyage.
 - **Points relevés** : une ligne par instance de la répétition des points ; position posée sur la carte, sinon celle de la réponse `geopoint`
   de l'instance, sinon aucune.
-- **Éléments proposés** : chaque `@autre` d'une liste servie (`engin`, `circuit`, `point`), en attente de la commune. Aucune personne proposée.
-- **Journal d'audit** : la réception d'une session y entre ; aucune position (points, tronçons, réponses, médias n'y passent pas).
+- **Éléments proposés** : chaque `@autre` d'une liste servie (`engin`, `circuit`, `point`), et chaque engin ou circuit désigné mais inconnu
+  de la commune (sa valeur est l'identifiant reçu), en attente de la commune. Aucune personne proposée.
+- **Renvois différents** (`terrain_renvois_differents`, migration 108) : la session, l'empreinte du corps renvoyé, l'heure. Aucun compte.
+- **Journal d'audit** : la réception d'une session y entre, et l'inscription du fichier d'un média ; **sans compte** — une ligne écrite par
+  un agent de terrain n'a pas de `changed_by` (le rôle reste), et `depose_par` n'y entre jamais : le journal, que lit le directeur, ne rend
+  pas le déposant par la session ni par le fichier d'un média. Aucune position (points, tronçons, réponses, médias n'y passent pas).
 - **Lecture** : l'agent relit ses sessions et leurs médias (l'état de ses envois), jamais les points ni les réponses ; le directeur de la
   commune et la FNCT lisent la zone de dépôt de la commune ; ni prestataire, ni citoyen, ni un autre agent.
 
@@ -251,7 +273,8 @@ déclarée). Corps : les octets, **1 Mo au plus**.
 
 1. **Empreinte du transport** : le SHA-256 des octets reçus est comparé à celui du téléphone (`sha256`, gardé sur `terrain_medias`).
 2. **Type lu dans les octets**, jamais dans ce qui est annoncé : JPEG ou PNG pour une photo ; MP4 avec une **piste son et aucune piste vidéo**
-   pour un son ; MP4/3GPP avec une **piste vidéo**, ou WebM, pour une vidéo. Sinon : refusé.
+   pour un son ; MP4/3GPP avec une **piste vidéo**, ou WebM avec une **piste vidéo** (`Tracks/TrackEntry/TrackType` = 1), pour une vidéo.
+   Sinon : refusé.
 3. **Métadonnées retirées** (cadrage § 6) : l'EXIF d'une photo (position, appareil) ; dans un MP4, les boîtes `udta`, `meta` et `uuid`
    (dont la position `©xyz` écrite par l'appareil photo d'Android) deviennent des boîtes `free` de même taille, au contenu remis à zéro — sans
    décaler les données de la vidéo ; dans un WebM, l'élément `Tags` devient un élément `Void`. La position d'un média est celle que
@@ -268,6 +291,8 @@ déclarée). Corps : les octets, **1 Mo au plus**.
 - `recue: true` = la collecte **et tous ses médias**, empreintes vérifiées et stockés : c'est l'accusé qui ouvre la purge du téléphone.
 - `medias_manquants` : les médias pas encore reçus, refusés compris ; un média dont l'empreinte a été écartée y figure, et sa déclaration suivante
   rend `octets_recus: 0`.
+- `medias_refuses` : ceux des manquants que SIIPI a refusés, avec leur motif. **Les renvoyer ne changerait rien** : le téléphone les marque
+  refusés et ne les déclare plus ; la collecte n'est alors jamais `recue`, et reste sur le téléphone, avec son motif (jamais purgée).
 - `etat` : `recue` à l'arrivée ; `validee`, `rejetee`, `integree` par la commune (F6).
 - Collecte non reçue, ou d'un autre agent : `404`.
 

@@ -35277,6 +35277,7 @@ export interface paths {
                                 son_secondes: number;
                                 video_secondes: number;
                                 note_caracteres: number;
+                                corps_collecte_octets: number;
                             };
                         };
                     };
@@ -35757,8 +35758,10 @@ export interface paths {
                         "application/json": {
                             /** @description true : l’identifiant était déjà reçu de cet agent ; rien n’a été écrit. */
                             deja_recue: boolean;
-                            /** @description Sur un renvoi : le corps diffère de celui reçu la première fois (constaté, rien n’est réécrit). */
+                            /** @description Sur un renvoi : le corps diffère de celui reçu la première fois. Rien n’est réécrit ; l’écart est consigné chez SIIPI (terrain_renvois_differents) et le téléphone le traite comme un refus. */
                             contenu_different?: boolean;
+                            /** @description Avec contenu_different : ce que l’agent doit faire, en mots. */
+                            message?: string;
                             avis?: string[];
                             medias_attendus?: string[];
                         };
@@ -35773,8 +35776,10 @@ export interface paths {
                         "application/json": {
                             /** @description true : l’identifiant était déjà reçu de cet agent ; rien n’a été écrit. */
                             deja_recue: boolean;
-                            /** @description Sur un renvoi : le corps diffère de celui reçu la première fois (constaté, rien n’est réécrit). */
+                            /** @description Sur un renvoi : le corps diffère de celui reçu la première fois. Rien n’est réécrit ; l’écart est consigné chez SIIPI (terrain_renvois_differents) et le téléphone le traite comme un refus. */
                             contenu_different?: boolean;
+                            /** @description Avec contenu_different : ce que l’agent doit faire, en mots. */
+                            message?: string;
                             avis?: string[];
                             medias_attendus?: string[];
                         };
@@ -35809,6 +35814,15 @@ export interface paths {
                 };
                 /** @description Identifiant déjà employé par une collecte qui n’est pas la vôtre. */
                 409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Corps au-delà de limites.corps_collecte_octets (64 Mo) : le message dit le plafond. */
+                413: {
                     headers: {
                         [name: string]: unknown;
                     };

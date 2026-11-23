@@ -506,6 +506,58 @@ function idEbml(o: Buffer, i: number): { longueur: number; id: number } | null {
 const EBML_ENTETE = 0x1a45dfa3;
 const EBML_SEGMENT = 0x18538067;
 const EBML_TAGS = 0x1254c367;
+const EBML_TRACKS = 0x1654ae6b;
+const EBML_TRACK_ENTRY = 0xae;
+const EBML_TRACK_TYPE = 0x83;
+
+/** Les enfants d'un élément EBML de taille connue, de debut à fin ; null si la lecture bute. */
+function enfantsEbml(o: Buffer, debut: number, fin: number): Array<{ id: number; contenu: number; fin: number }> | null {
+  const liste: Array<{ id: number; contenu: number; fin: number }> = [];
+  let j = debut;
+  while (j < fin) {
+    const e = idEbml(o, j);
+    const t = e && vintEbml(o, j + e.longueur);
+    if (!e || !t || t.inconnue) return liste.length ? liste : null;
+    const contenu = j + e.longueur + t.longueur;
+    const finElement = contenu + t.valeur;
+    if (finElement > fin) return null;
+    liste.push({ id: e.id, contenu, fin: finElement });
+    j = finElement;
+  }
+  return liste;
+}
+
+/**
+ * Les types des pistes d'un WebM (TrackType : 1 vidéo, 2 son), lus dans
+ * Segment/Tracks/TrackEntry ; null si l'en-tête ou les pistes sont illisibles.
+ * Un WebM enregistré en direct a des grappes de taille inconnue, mais ses pistes
+ * les précèdent : la lecture s'arrête à la première grappe, après elles.
+ */
+function pistesWebm(o: Buffer): Set<number> | null {
+  if (o.length < 4 || o.readUInt32BE(0) !== EBML_ENTETE) return null;
+  let i = 0;
+  while (i < o.length) {
+    const id = idEbml(o, i);
+    const t = id && vintEbml(o, i + id.longueur);
+    if (!id || !t) return null;
+    const contenu = i + id.longueur + t.longueur;
+    if (id.id !== EBML_SEGMENT) {
+      if (t.inconnue) return null;
+      i = contenu + t.valeur;
+      continue;
+    }
+    const finSegment = t.inconnue ? o.length : Math.min(o.length, contenu + t.valeur);
+    const pistes = (enfantsEbml(o, contenu, finSegment) ?? []).find((e) => e.id === EBML_TRACKS);
+    if (!pistes) return null;
+    const types = new Set<number>();
+    for (const entree of (enfantsEbml(o, pistes.contenu, pistes.fin) ?? []).filter((e) => e.id === EBML_TRACK_ENTRY)) {
+      const type = (enfantsEbml(o, entree.contenu, entree.fin) ?? []).find((e) => e.id === EBML_TRACK_TYPE);
+      if (type && type.fin - type.contenu >= 1 && type.fin - type.contenu <= 8) types.add(o.readUIntBE(type.contenu, Math.min(6, type.fin - type.contenu)));
+    }
+    return types;
+  }
+  return null;
+}
 
 /**
  * Les « Tags » d'un WebM (titre, lieu, appareil…) deviennent un élément « Void »
@@ -556,7 +608,12 @@ export function reconnaitreMediaTerrain(o: Buffer, declare: TypeMediaTerrain): {
     return reconnaitreType(o) === declare ? { type: declare } : { refus: `les octets reçus ne sont pas une image ${declare === 'image/jpeg' ? 'JPEG' : 'PNG'}` };
   }
   if (declare === 'video/webm') {
-    return o.length >= 4 && o.readUInt32BE(0) === EBML_ENTETE ? { type: declare } : { refus: 'les octets reçus ne sont pas une vidéo WebM' };
+    // Comme le MP4 : une vidéo porte une piste vidéo (TrackType 1). Un WebM de
+    // son seul, déclaré vidéo, est refusé.
+    const pistes = pistesWebm(o);
+    if (!pistes) return { refus: 'les octets reçus ne sont pas une vidéo WebM lisible' };
+    if (!pistes.has(1)) return { refus: 'le fichier déclaré vidéo (WebM) ne porte aucune piste vidéo' };
+    return { type: declare };
   }
   const pistes = pistesIsoBmff(o);
   if (!pistes) return { refus: 'les octets reçus ne sont pas un fichier MP4 lisible' };

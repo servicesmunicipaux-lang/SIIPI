@@ -72,6 +72,47 @@ nom d'agent servi, des instants avec décalage et le jour de Tunis).
   prouver qu'« aucune route ne rend un rang » : le numéro d'ordre d'un point de trace (`rang`, corps de
   `POST /terrain/collectes`) la faisait échouer. Elle ne lit plus que ce que les routes rendent.
 
+### Corrigé après relecture (migration 108, `108_terrain_depot_relecture.sql`)
+- **Le déposant ne sort plus par le journal d'audit.** Le déclencheur d'audit de `terrain_sessions` écrivait la ligne
+  entière, `depose_par` compris, et le compte de l'agent dans `changed_by` : le directeur, qui lit le journal de sa
+  commune, retrouvait le déposant que le privilège de colonne lui cachait, et le joignait aux points de trace par la
+  session — ou par le fichier d'un média (journal de `fichiers`). `depose_par` n'entre plus au journal, et **une ligne
+  écrite par un agent de terrain n'a plus de compte** (`app.audit_sans_agent_terrain`, déclencheur sur `audit_log` même,
+  qu'aucun déclencheur à venir ne peut oublier) ; les lignes déjà écrites sont expurgées. La campagne le vérifie sous
+  l'identité d'un directeur, jointures comprises.
+- **Une date qui n'existe pas** (30 février, an 0, mois 13…) passait le contrôle de l'API et tombait sur la base : `500`,
+  que le téléphone lit « réessayer plus tard » — l'envoi bouclait sans fin. Elle est refusée avant toute écriture
+  (`400 « Instant illisible »`, le calendrier contrôlé).
+- **Des valeurs hors bornes donnaient `500`** : un rang de tronçon ou d'instance au-delà d'un entier, une `duree_s` qui
+  débordait `NUMERIC(7,2)`. Les rangs sont bornés par ce qu'ils numérotent (200 000 points, 5 000 tronçons ou
+  instances), la durée à 99 999 s ; une durée sur une photo ou une note est refusée (et la base le refuse aussi).
+- **Une note valide était refusée par la base** : 2 000 caractères affichés admis par l'API, mais 20 000 points de code
+  en base — une note arabe aux diacritiques empilés tombait sur la contrainte, avec un message inutilisable. La base
+  admet ce que l'API admet.
+- **Une longue trace était refusée sous un motif faux** : le corps d'une collecte passait par le lecteur général de
+  12 Mo, et une trace de 60 000 points recevait `413 « un fichier se dépose par /fichiers »`. Un lecteur dédié à
+  `POST /terrain/collectes` (64 Mo, publié dans `limites.corps_collecte_octets`) dit son plafond.
+- **Un renvoi modifié ne laissait aucune trace chez SIIPI** (règle d'or 1.5) : il est consigné, daté, avec l'empreinte du
+  corps renvoyé (`terrain_renvois_differents`, sans compte), et la réponse dit quoi faire (`message`). **L'application lit
+  `contenu_different`** comme un refus : la collecte reste sur le téléphone, jamais purgée.
+- **Un engin désigné mais inconnu de la commune** (retiré ou transféré depuis la synchronisation) était confondu avec
+  une absence d'engin : la trace était refusée. L'identifiant est gardé comme élément proposé, la collecte reçue, et
+  un avis le dit.
+- **Un compte qui a déposé ne pouvait plus être effacé, sous un motif muet** (`ON DELETE SET NULL` contre la session
+  figée : `TERRAIN_FIGE`). `ON DELETE RESTRICT`, assumé : un compte se désactive ou se retire, rien ne s'efface.
+- **Un point posé deux fois** (le second écrasait le premier) et **deux médias pour une même question** sont refusés
+  (`422`, et un index unique en base).
+- **Un WebM sans piste vidéo** était accepté comme vidéo : ses pistes sont lues (`Tracks/TrackEntry/TrackType`), comme
+  celles d'un MP4.
+- **Un média refusé était redemandé toutes les deux minutes**, sans fin et sans le dire : l'application lit
+  `medias_refuses`, marque le média refusé (base locale en version 5, colonne `refus`) et ne le déclare plus ; la
+  collecte reste, « refusée par SIIPI ».
+- **Le voyage** n'est lu que dans la question nommée `voyage` (convention écrite dans `API_TERRAIN.md` § 2.5) ; une
+  valeur qui n'est pas un numéro de 1 à 20 est gardée et signalée. Le formulaire de la FNCT n'a pas de question
+  `voyage` : rien ne change pour lui.
+- La campagne `api-terrain` éprouve chacun de ces cas (ils échouaient avant la correction) ; l'application mobile, deux
+  essais de plus (`test/synchro/relecture_f2_test.dart`).
+
 ### Ce que la campagne `api-terrain` éprouve
 Elle commence par les refus : sans jeton, le directeur, le prestataire, le citoyen et la FNCT sur `/terrain` ; l'agent
 hors de `/terrain` (circuits, communes, fichiers, comptes, observatoire) ; **sous son identité en base, chaque table

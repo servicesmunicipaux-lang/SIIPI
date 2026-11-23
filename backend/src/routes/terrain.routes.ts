@@ -61,6 +61,11 @@ export const LIMITES_TERRAIN = {
   son_secondes: 120,
   video_secondes: 30,
   note_caracteres: 2000,
+  // Le corps JSON d'une collecte (POST /terrain/collectes) : une trace de huit
+  // heures à la seconde fait 30 000 points, environ 7 Mo ; 200 000 points (le
+  // plafond du schéma), un peu moins de 60 Mo. Le lecteur général de l'API
+  // s'arrête à 12 Mo : un lecteur dédié est monté pour ce chemin (app.ts).
+  corps_collecte_octets: 64 * MO,
 } as const;
 const PLAFOND_NATURE: Record<'photo' | 'son' | 'video', number> = {
   photo: LIMITES_TERRAIN.photo_octets,
@@ -83,11 +88,28 @@ const sansOctetNul = (t: string) => !t.includes('\u0000');
 // Un instant AVEC son décalage (point ouvert 4, variante C du cadrage § 5.4) :
 // « 2026-11-19T08:40:12.123+01:00 », ou « Z ». Sans décalage, l'heure serait
 // ambiguë : elle est refusée, jamais devinée.
-const RE_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
+const RE_INSTANT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?(Z|[+-](\d{2}):(\d{2}))$/;
+const bissextile = (a: number) => (a % 4 === 0 && a % 100 !== 0) || a % 400 === 0;
+/**
+ * Un instant que PostgreSQL lira tel qu'il est écrit. Date.parse admet le
+ * 30 février ou l'an 0 ; la base les refuse (22008), et ce refus était rendu en
+ * 500 — que le téléphone lit « réessayer plus tard » : l'envoi bouclait sans
+ * fin. Le calendrier est donc contrôlé ici, avant toute écriture.
+ */
+export function instantLisible(t: string): boolean {
+  const m = RE_INSTANT.exec(t);
+  if (!m) return false;
+  const [annee, mois, jour, heure, minute, seconde] = m.slice(1, 7).map(Number);
+  if (annee < 1 || mois < 1 || mois > 12 || heure > 23 || minute > 59 || seconde > 59) return false;
+  const joursDuMois = [31, bissextile(annee) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mois - 1];
+  if (jour < 1 || jour > joursDuMois) return false;
+  if (m[9] !== undefined && (Number(m[9]) > 15 || Number(m[10]) > 59)) return false;
+  return !Number.isNaN(Date.parse(t));
+}
 const instant = z
   .string()
   .regex(RE_INSTANT, 'Instant attendu avec son décalage (2026-11-19T08:40:12.123+01:00).')
-  .refine((t) => !Number.isNaN(Date.parse(t)), 'Instant illisible.');
+  .refine(instantLisible, 'Instant illisible : cette date ou cette heure n’existe pas au calendrier (30 février, mois 13, an 0, décalage au-delà de 15 h…). Vérifiez l’horloge du téléphone.');
 const uuid = z.string().uuid();
 const nomQuestion = z.string().min(1).max(200).refine(sansOctetNul, OCTET_NUL);
 const valeurReponse = z.string().max(20000).refine(sansOctetNul, OCTET_NUL);
@@ -111,9 +133,13 @@ export const declarationMediaSchema = z
   })
   .strict();
 
+// Les rangs sont bornés par la taille de ce qu'ils numérotent (les .max des
+// tableaux) : au-delà, la base (INTEGER) les refusait en 500.
+const PLAFOND_POINTS = 200_000;
+const PLAFOND_ELEMENTS = 5000;
 const pointTrace = z
   .object({
-    rang: z.number().int().min(1),
+    rang: z.number().int().min(1).max(PLAFOND_POINTS),
     horodatage: instant,
     latitude,
     longitude,
@@ -129,9 +155,9 @@ const pointTrace = z
 const troncon = z
   .object({
     id: uuid,
-    rang: z.number().int().min(1),
-    rang_debut: z.number().int().min(1),
-    rang_fin: z.number().int().min(1).nullish(),
+    rang: z.number().int().min(1).max(PLAFOND_ELEMENTS),
+    rang_debut: z.number().int().min(1).max(PLAFOND_POINTS + 1),
+    rang_fin: z.number().int().min(1).max(PLAFOND_POINTS).nullish(),
     ouvert_le: instant,
     ferme_le: instant.nullish(),
     reponses: reponses.nullish(),
@@ -142,7 +168,7 @@ const pointPose = z
   .object({
     instance_id: uuid,
     troncon_id: uuid.nullish(),
-    rang_trace: z.number().int().min(0),
+    rang_trace: z.number().int().min(0).max(PLAFOND_POINTS),
     horodatage: instant,
     latitude,
     longitude,
@@ -173,9 +199,9 @@ const traceSchema = z
         en_charge_vue: z.boolean(),
       })
       .strict(),
-    points: z.array(pointTrace).max(200_000),
-    troncons: z.array(troncon).max(5000).default([]),
-    points_poses: z.array(pointPose).max(5000).default([]),
+    points: z.array(pointTrace).max(PLAFOND_POINTS),
+    troncons: z.array(troncon).max(PLAFOND_ELEMENTS).default([]),
+    points_poses: z.array(pointPose).max(PLAFOND_ELEMENTS).default([]),
   })
   .strict();
 
@@ -189,16 +215,17 @@ const objetLibre = z
     altitude: reel.nullish(),
     precision_m: z.number().min(0).nullish(),
     troncon_id: uuid.nullish(),
-    rang_trace: z.number().int().min(0).nullish(),
+    rang_trace: z.number().int().min(0).max(PLAFOND_POINTS).nullish(),
     texte: z.string().max(40_000).refine(sansOctetNul, OCTET_NUL).nullish(),
     type_mime: declarationMediaSchema.shape.type_mime.nullish(),
-    taille: z.number().int().positive().nullish(),
+    taille: z.number().int().positive().max(LIMITES_TERRAIN.video_octets).nullish(),
     sha256: declarationMediaSchema.shape.sha256.nullish(),
-    duree_s: z.number().min(0).nullish(),
+    // NUMERIC(7,2) en base ; un son ou une vidéo seulement (contrôlé dans preparer).
+    duree_s: z.number().min(0).max(99_999).nullish(),
   })
   .strict();
 
-const instanceRepetition = z.object({ id: uuid, rang: z.number().int().min(1), reponses }).strict();
+const instanceRepetition = z.object({ id: uuid, rang: z.number().int().min(1).max(PLAFOND_ELEMENTS), reponses }).strict();
 
 export const collecteSchema = z
   .object({
@@ -208,7 +235,7 @@ export const collecteSchema = z
     commence_le: instant,
     termine_le: instant,
     reponses,
-    repetitions: z.record(nomQuestion, z.array(instanceRepetition).max(5000)).default({}),
+    repetitions: z.record(nomQuestion, z.array(instanceRepetition).max(PLAFOND_ELEMENTS)).default({}),
     medias: z.array(declarationMediaSchema).max(1000).default([]),
     trace: traceSchema.nullish(),
     objets_libres: z.array(objetLibre).max(2000).optional(),
@@ -462,14 +489,28 @@ async function preparer(c: Collecte, def: Definition, versionRetiree: boolean, f
       const nature = liste === 'siipi_engins' ? 'engin' : 'circuit';
       const connu = await queryOne<{ ok: boolean }>('SELECT app.terrain_reference_connue($1, $2) AS ok', [nature, v]);
       if (connu?.ok) return { id: v, propose: false };
-      avis.push(`${nature === 'engin' ? 'L’engin' : 'Le circuit'} « ${v} » (question ${noeud.nom}) n’est pas de la commune : la réponse est gardée, la collecte n’y est pas rattachée.`);
-      return { id: null, propose: false };
+      // Désigné, mais inconnu de la commune (retiré du registre ou transféré
+      // depuis la synchronisation du téléphone) : l'agent a bien désigné un
+      // engin. La collecte n'est pas refusée pour un motif de registre (cadrage
+      // § 6) : l'identifiant est gardé comme élément proposé, que la commune
+      // rapprochera ou rejettera (F6), et c'est dit.
+      inconnus.push({ nature, liste_siipi: liste, question: noeud.nom, instance_id: null, valeur: v });
+      avis.push(`${nature === 'engin' ? 'L’engin' : 'Le circuit'} « ${v} » (question ${noeud.nom}) n’est pas de la commune (retiré du registre ou transféré depuis la synchronisation ?) : la réponse est gardée et proposée à la commune, la collecte n’y est pas rattachée.`);
+      return { id: null, propose: true };
     }
     return { id: null, propose: false };
   };
+  const inconnus: Lignes = [];
   const engin = await designe('siipi_engins');
   const circuit = await designe('siipi_circuits');
-  const voyage = /^\d{1,2}$/.test(c.reponses.voyage ?? '') && Number(c.reponses.voyage) >= 1 && Number(c.reponses.voyage) <= 20 ? Number(c.reponses.voyage) : null;
+  // Le voyage : la réponse de la question « voyage » de la racine, seule
+  // convention de nommage de la définition (API_TERRAIN.md § 2.5). Présente
+  // mais illisible, elle est gardée telle quelle et signalée.
+  const reponseVoyage = c.reponses.voyage;
+  const voyage = /^\d{1,2}$/.test(reponseVoyage ?? '') && Number(reponseVoyage) >= 1 && Number(reponseVoyage) <= 20 ? Number(reponseVoyage) : null;
+  if (reponseVoyage && voyage === null) {
+    avis.push(`Le voyage « ${reponseVoyage} » n’est pas un numéro de 1 à 20 : la réponse est gardée, la session n’a pas de voyage.`);
+  }
 
   // La trace.
   const t = c.trace ?? null;
@@ -512,6 +553,8 @@ async function preparer(c: Collecte, def: Definition, versionRetiree: boolean, f
     if (!inst || inst.repetition !== def.point) refuser(`Trace : le point posé ${p.instance_id} ne renvoie à aucune instance de la répétition des points.`);
     if (p.troncon_id && !idsTroncons.has(p.troncon_id)) refuser(`Trace : le point posé ${p.instance_id} renvoie à un tronçon absent de la trace.`);
     if (p.rang_trace > nPoints) refuser(`Trace : le point posé ${p.instance_id} est situé après la fin de la trace (rang ${p.rang_trace}).`);
+    // Le second aurait écrasé le premier sans rien dire.
+    if (poses.has(p.instance_id)) refuser(`Trace : le point ${p.instance_id} est posé deux fois sur la carte ; une instance n’a qu’une position.`);
     poses.set(p.instance_id, p);
   }
   const releves: Lignes = [];
@@ -561,11 +604,13 @@ async function preparer(c: Collecte, def: Definition, versionRetiree: boolean, f
   };
   proposer(c.reponses, null);
   for (const [id, inst] of instances) proposer(inst.reponses, id);
+  proposes.push(...inconnus);
 
   // Les médias : les déclarations et les objets libres, contrôlés ensemble.
   const objets = new Map((c.objets_libres ?? []).map((o) => [o.id, o]));
   if (objets.size !== (c.objets_libres ?? []).length) refuser('Objets libres : un identifiant est envoyé deux fois.');
   const declarations = new Map<string, Declaration>();
+  const reponduesParMedia = new Set<string>();
   let total = 0;
   for (const m of c.medias) {
     if (declarations.has(m.id)) refuser(`Médias : le média ${m.id} est déclaré deux fois.`);
@@ -590,6 +635,11 @@ async function preparer(c: Collecte, def: Definition, versionRetiree: boolean, f
       } else if (m.instance_id) {
         refuser(`Médias : le média ${m.id} répond à « ${m.question} », qui n’est pas dans un groupe répété.`);
       }
+      const cle = `${m.question}|${m.instance_id ?? ''}`;
+      if (reponduesParMedia.has(cle)) {
+        refuser(`Médias : deux médias répondent à « ${m.question} »${m.instance_id ? ` dans l’instance ${m.instance_id}` : ''} ; une question a une seule réponse.`);
+      }
+      reponduesParMedia.add(cle);
     }
     total += m.taille;
     declarations.set(m.id, m);
@@ -601,6 +651,9 @@ async function preparer(c: Collecte, def: Definition, versionRetiree: boolean, f
     if ((o.latitude == null) !== (o.longitude == null)) refuser(`Objet libre ${o.id} : une position porte sa latitude et sa longitude, ou aucune des deux.`);
     if (o.troncon_id && !idsTroncons.has(o.troncon_id)) refuser(`Objet libre ${o.id} : il renvoie à un tronçon absent de la trace.`);
     if (o.rang_trace != null && o.rang_trace > nPoints) refuser(`Objet libre ${o.id} : il est situé après la fin de la trace.`);
+    if (o.duree_s != null && (o.nature === 'note' || o.nature === 'photo')) {
+      refuser(`Objet libre ${o.id} : ${o.nature === 'note' ? 'une note' : 'une photo'} n’a pas de durée (duree_s) ; seuls un son et une vidéo en portent une.`);
+    }
     const commun = {
       id: o.id, libre: true, question: null, instance_id: null, troncon_id: o.troncon_id ?? null, rang_trace: o.rang_trace ?? null,
       horodatage: o.horodatage, latitude: o.latitude ?? null, longitude: o.longitude ?? null, altitude: o.altitude ?? null,
@@ -711,10 +764,27 @@ async function inscrire(client: PoolClient, p: Preparation, commune: string) {
   );
 }
 
-/** « Déjà reçue » : rien n'est réécrit ; un contenu différent est dit, pas appliqué. */
+const RENVOI_DIFFERENT =
+  'SIIPI a déjà reçu cette collecte sous une autre forme (l’accusé du premier envoi s’était perdu) : les modifications faites depuis ne sont pas parties. ' +
+  'L’écart est consigné chez SIIPI ; gardez la collecte sur le téléphone et voyez le directeur de votre commune.';
+
+/**
+ * « Déjà reçue » : rien n'est réécrit. Un contenu différent n'est pas appliqué,
+ * mais il est consigné (terrain_renvois_differents, migration 108) — dit au
+ * seul téléphone, il ne laissait aucune trace chez SIIPI (règle d'or 1.5).
+ */
 async function dejaRecue(res: Response, id: string, empreinteEnvoi: string) {
   const s = await queryOne<{ empreinte_envoi: string }>('SELECT empreinte_envoi FROM terrain_sessions WHERE id = $1', [id]);
-  res.status(200).json({ deja_recue: true, contenu_different: s ? s.empreinte_envoi !== empreinteEnvoi : false });
+  const different = s ? s.empreinte_envoi !== empreinteEnvoi : false;
+  if (different) {
+    await query(
+      'INSERT INTO terrain_renvois_differents (session_id, commune_id, empreinte_envoi) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+      [id, communeDe(res), empreinteEnvoi]
+    );
+    res.status(200).json({ deja_recue: true, contenu_different: true, message: RENVOI_DIFFERENT });
+    return;
+  }
+  res.status(200).json({ deja_recue: true, contenu_different: false });
 }
 
 terrainRouter.post(
@@ -932,3 +1002,22 @@ export function lecteurMorceaux(lecteur: (req: Request, res: Response, next: Nex
     });
 }
 
+
+// Le corps d'une collecte peut dépasser les 12 Mo du lecteur général : une
+// longue trace (200 000 points au plus) approche 60 Mo. Monté dans app.ts sur
+// ce seul chemin, avant le lecteur général ; au-delà du plafond, le message dit
+// ce plafond, pas celui des fichiers déposés par /fichiers (qui laissait le
+// téléphone garder un refus définitif sous un motif faux).
+export function lecteurCollecte(lecteur: (req: Request, res: Response, next: NextFunction) => void) {
+  return (req: Request, res: Response, next: NextFunction) =>
+    lecteur(req, res, (err?: unknown) => {
+      const e = err as { type?: string } | undefined;
+      if (e?.type === 'entity.too.large') {
+        res.status(413).json({
+          error: `Collecte trop volumineuse : ${LIMITES_TERRAIN.corps_collecte_octets / MO} Mo au plus par envoi. La collecte reste sur le téléphone : signalez-la au directeur de votre commune, et arrêtez désormais la trace à la fin de chaque tournée.`,
+        });
+        return;
+      }
+      next(err);
+    });
+}

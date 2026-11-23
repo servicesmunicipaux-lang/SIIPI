@@ -84,18 +84,28 @@ class ListeTelechargee {
 }
 
 class AccuseCollecte {
-  const AccuseCollecte({required this.dejaRecue});
+  const AccuseCollecte({required this.dejaRecue, this.contenuDifferent = false, this.message});
 
   /// Le serveur avait déjà cette collecte (envoi rejoué) : rien n'a été créé.
   final bool dejaRecue;
+
+  /// … mais sous un autre contenu : les modifications faites depuis le
+  /// premier envoi ne sont pas parties (`API_TERRAIN.md` § 2.4).
+  final bool contenuDifferent;
+  final String? message;
 }
 
 class EtatDistant {
-  const EtatDistant({required this.recue, required this.mediasManquants});
+  const EtatDistant({required this.recue, required this.mediasManquants, this.mediasRefuses = const {}});
 
   /// SIIPI a la collecte et tous ses médias, empreintes vérifiées.
   final bool recue;
   final List<String> mediasManquants;
+
+  /// Les médias que SIIPI a refusés (leurs octets ne sont pas ce qu'ils
+  /// disent) et leur motif : ils figurent aussi dans `mediasManquants`, mais
+  /// les renvoyer ne changerait rien (`API_TERRAIN.md` § 4).
+  final Map<String, String> mediasRefuses;
 }
 
 abstract interface class ClientTerrain {
@@ -264,13 +274,31 @@ class ClientTerrainHttp implements ClientTerrain {
       );
 
   @override
-  Future<AccuseCollecte> envoyerCollecte(String jeton, Map<String, dynamic> collecte) => _lire(
-        () => _http.post(_uri('/terrain/collectes'), headers: _entetes(jeton), body: jsonEncode(collecte)),
-        (r) {
-          final j = _json(r) as Map<String, dynamic>;
-          return AccuseCollecte(dejaRecue: j['deja_recue'] == true || r.statusCode == 200);
-        },
-      );
+  Future<AccuseCollecte> envoyerCollecte(String jeton, Map<String, dynamic> collecte) async {
+    final accuse = await _lire(
+      () => _http.post(_uri('/terrain/collectes'), headers: _entetes(jeton), body: jsonEncode(collecte)),
+      (r) {
+        final j = _json(r) as Map<String, dynamic>;
+        return AccuseCollecte(
+          dejaRecue: j['deja_recue'] == true || r.statusCode == 200,
+          contenuDifferent: j['deja_recue'] == true && j['contenu_different'] == true,
+          message: j['message'] as String?,
+        );
+      },
+    );
+    // Déjà reçue sous un autre contenu : SIIPI garde le premier envoi et
+    // consigne l'écart ; les modifications ne sont pas parties. C'est un
+    // refus, gardé avec son motif, jamais un succès qui laisserait purger la
+    // collecte (API_TERRAIN.md § 2.4). Levé hors de la lecture : _lire
+    // prendrait toute exception pour une réponse illisible, donc le réseau.
+    if (accuse.contenuDifferent) {
+      throw ErreurRefus(
+          409,
+          accuse.message ??
+              'SIIPI a déjà reçu cette collecte sous une autre forme : les modifications faites depuis ne sont pas parties.');
+    }
+    return accuse;
+  }
 
   @override
   Future<int> declarerMedia(String jeton, Map<String, dynamic> declaration) => _lire(
@@ -303,6 +331,10 @@ class ClientTerrainHttp implements ClientTerrain {
           return EtatDistant(
             recue: j['recue'] == true,
             mediasManquants: ((j['medias_manquants'] as List?) ?? const []).cast<String>().toList(),
+            mediasRefuses: {
+              for (final m in ((j['medias_refuses'] as List?) ?? const []).cast<Map<String, dynamic>>())
+                m['id'] as String: (m['motif'] as String?) ?? 'refusé par SIIPI',
+            },
           );
         },
       );

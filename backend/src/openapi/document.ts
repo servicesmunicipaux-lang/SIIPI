@@ -10217,7 +10217,8 @@ const pListeTerrain = z.object({ nom: z.string().openapi({ example: 'siipi_engin
 const ListeServie = z.object({ nom: z.enum(LISTES_SERVIES), version: z.string(), lignes: z.number().int() });
 const AccuseCollecte = z.object({
   deja_recue: z.boolean().openapi({ description: 'true : l’identifiant était déjà reçu de cet agent ; rien n’a été écrit.' }),
-  contenu_different: z.boolean().optional().openapi({ description: 'Sur un renvoi : le corps diffère de celui reçu la première fois (constaté, rien n’est réécrit).' }),
+  contenu_different: z.boolean().optional().openapi({ description: 'Sur un renvoi : le corps diffère de celui reçu la première fois. Rien n’est réécrit ; l’écart est consigné chez SIIPI (terrain_renvois_differents) et le téléphone le traite comme un refus.' }),
+  message: z.string().optional().openapi({ description: 'Avec contenu_different : ce que l’agent doit faire, en mots.' }),
   avis: z.array(z.string()).optional(),
   medias_attendus: z.array(z.string().uuid()).optional(),
 });
@@ -10303,6 +10304,7 @@ registry.registerPath({
     ...REPONSES_TERRAIN,
     400: json(Erreur, 'Format inconnu, ou corps hors du schéma (une clé inconnue est refusée).'),
     409: json(Erreur, 'Identifiant déjà employé par une collecte qui n’est pas la vôtre.'),
+    413: json(Erreur, 'Corps au-delà de limites.corps_collecte_octets (64 Mo) : le message dit le plafond.'),
     422: json(Erreur, 'Collecte refusée, rien n’est enregistré : le message dit quoi corriger.'),
   },
 });

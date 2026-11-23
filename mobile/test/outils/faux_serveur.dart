@@ -74,6 +74,17 @@ class FauxServeur {
   /// Répond 404 à `/etat` pour ces collectes.
   final Set<String> etatsRefuses = {};
 
+  /// Le corps reçu de chaque collecte, pour reconnaître un renvoi au contenu
+  /// différent (`API_TERRAIN.md` § 2.4) ; et les renvois différents consignés.
+  final Map<String, String> corpsRecus = {};
+  final List<String> renvoisDifferents = [];
+
+  /// Ces médias sont refusés au dernier morceau (leurs octets ne sont pas ce
+  /// qu'ils disent) ; refusés, ils le restent, et l'accusé les nomme.
+  final Set<String> mediasARefuser = {};
+  final Map<String, String> mediasRefuses = {};
+  int declarationsMedia = 0;
+
   /// Un portail captif : toute requête reçoit 200 et une page HTML.
   bool portailCaptif = false;
 
@@ -179,10 +190,21 @@ class FauxServeur {
       }
       if (r.method == 'POST' && chemin == '/terrain/collectes') {
         postsCollecte++;
-        final j = jsonDecode(await utf8.decodeStream(r)) as Map<String, dynamic>;
+        final brut = await utf8.decodeStream(r);
+        final j = jsonDecode(brut) as Map<String, dynamic>;
         if (j['format'] != 'siipi-collecte/1') return await _repondre(r, 400, {'error': 'Format de collecte inconnu.'});
         final id = j['id'] as String;
-        if (collectes.containsKey(id)) return await _repondre(r, 200, {'deja_recue': true});
+        if (collectes.containsKey(id)) {
+          if (corpsRecus[id] != brut) {
+            renvoisDifferents.add(id);
+            return await _repondre(r, 200, {
+              'deja_recue': true,
+              'contenu_different': true,
+              'message': 'SIIPI a déjà reçu cette collecte sous une autre forme : voyez le directeur de votre commune.',
+            });
+          }
+          return await _repondre(r, 200, {'deja_recue': true, 'contenu_different': false});
+        }
         await pendantReceptionCollecte?.call(j);
         if (circuitRefuse != null && (j['reponses'] as Map)['Nom_de_circuit'] == circuitRefuse) {
           return await _repondre(r, 422, {'error': 'Circuit inconnu : corrigez le nom du circuit.'});
@@ -190,6 +212,7 @@ class FauxServeur {
         final refusObjets = _controlerObjetsLibres(j);
         if (refusObjets != null) return await _repondre(r, 422, {'error': refusObjets});
         collectes[id] = j;
+        corpsRecus[id] = brut;
         if (perdreReponseCollecte) {
           perdreReponseCollecte = false;
           await r.response.detachSocket().then((s) => s.destroy());
@@ -205,6 +228,11 @@ class FauxServeur {
         if (j['libre'] == true &&
             !((c['objets_libres'] as List?) ?? const []).any((o) => (o as Map)['id'] == j['id'])) {
           return await _repondre(r, 422, {'error': 'Objet libre inconnu de sa collecte.'});
+        }
+        declarationsMedia++;
+        if (mediasRefuses.containsKey(j['id'])) return await _repondre(r, 422, {'error': 'Média refusé : ${mediasRefuses[j['id']]}.'});
+        if (!((c['medias'] as List?) ?? const []).any((d) => (d as Map)['id'] == j['id'])) {
+          return await _repondre(r, 422, {'error': 'Ce média n’est pas déclaré par sa collecte.'});
         }
         final m = medias.putIfAbsent(j['id'] as String, () => MediaRecu(j));
         return await _repondre(r, 200, {'octets_recus': m.octets.length});
@@ -230,6 +258,11 @@ class FauxServeur {
           octets[0] = octets[0] ^ 0xff;
         }
         if (debut == m.octets.length) m.octets.add(octets);
+        if (m.octets.length >= m.taille && mediasARefuser.contains(contenu.group(1))) {
+          mediasRefuses[contenu.group(1)!] = 'les octets reçus ne sont pas une image JPEG';
+          medias.remove(contenu.group(1));
+          return await _repondre(r, 422, {'error': 'Média refusé : ${mediasRefuses[contenu.group(1)]}.'});
+        }
         return await _repondre(r, 200, {'octets_recus': m.octets.length});
       }
       final etat = RegExp(r'^/terrain/collectes/([^/]+)/etat$').firstMatch(chemin);
@@ -252,7 +285,14 @@ class FauxServeur {
             if (m != null && m.octets.length >= m.taille) medias.remove(d['id']);
           }
         }
-        return await _repondre(r, 200, {'recue': manquants.isEmpty, 'medias_manquants': manquants});
+        return await _repondre(r, 200, {
+          'recue': manquants.isEmpty,
+          'medias_manquants': manquants,
+          'medias_refuses': [
+            for (final id in manquants)
+              if (mediasRefuses.containsKey(id)) {'id': id, 'motif': mediasRefuses[id]},
+          ],
+        });
       }
       return await _repondre(r, 404, {'error': 'Route inconnue $chemin'});
     } catch (e) {

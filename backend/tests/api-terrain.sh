@@ -14,13 +14,19 @@
 # compte désactivé (relu à chaque requête), puis les collectes fautives — format,
 # clé inconnue (une personne), heure sans décalage, élément neutralisé, question
 # inconnue, trace sans engin, points numérotés avec un trou, note avec un
-# fichier, fichier libre sans objet, version d'une autre commune — dont aucune
-# n'écrit une ligne. Puis la descente (contexte, formulaires, définition, listes
+# fichier, fichier libre sans objet, version d'une autre commune, date qui
+# n'existe pas au calendrier, rangs et durée hors bornes, durée d'une photo,
+# point posé deux fois, deux médias pour une question, corps de plus de 64 Mo —
+# dont aucune n'écrit une ligne. Puis la descente (contexte, formulaires, définition, listes
 # et leurs versions, aucun nom de chauffeur), la montée (collecte entière, rejeu,
 # médias par morceaux avec reprise, empreinte vérifiée, EXIF et métadonnées MP4
 # retirés, type contrôlé), l'autre commune, la version retirée, l'élément
-# proposé, et les lignes rouges en base (aucune vue ni fonction ne joint le
-# déposant aux points de trace ; déposant illisible par l'API ; positions hors du
+# proposé, l'engin désigné mais inconnu de la commune (proposé, pas refusé), une
+# longue trace au-delà du lecteur général de 12 Mo, une note arabe aux
+# diacritiques empilés, un WebM sans piste vidéo, le renvoi modifié consigné, et
+# les lignes rouges en base (aucune vue ni fonction ne joint le déposant aux
+# points de trace ; déposant illisible par l'API, ni dans le journal d'audit lu
+# par le directeur ; un compte déposant ne s'efface pas ; positions hors du
 # journal ; rien compté comme saisie de la commune).
 #
 # Tout s'écrit dans deux communes de test, avec des comptes temporaires ; le
@@ -220,7 +226,20 @@ mp4 = boite(b'ftyp', b'mp42' + bytes(4) + b'isommp42') + boite(b'moov', trak + u
 open(f'{d}/video.mp4', 'wb').write(mp4)
 # Un « son » qui porte une piste vidéo : refusé à la lecture de ses octets.
 open(f'{d}/faux_son.m4a', 'wb').write(mp4)
-for n in ('photo.jpg', 'libre.jpg', 'video.mp4', 'faux_son.m4a'):
+# Deux WebM minimaux : l'un porte une piste vidéo (TrackType 1), l'autre une
+# piste son seule (TrackType 2) ; leurs grappes sont de taille inconnue, comme
+# celles d'un enregistrement en direct.
+def ebml(ident, contenu):
+    assert len(contenu) < 127
+    return ident + bytes([0x80 | len(contenu)]) + contenu
+def webm(type_piste, codec):
+    entete = ebml(b'\x1a\x45\xdf\xa3', ebml(b'\x42\x82', b'webm'))
+    piste = ebml(b'\xae', ebml(b'\xd7', b'\x01') + ebml(b'\x83', bytes([type_piste])) + ebml(b'\x86', codec))
+    segment = ebml(b'\x16\x54\xae\x6b', piste) + b'\x1f\x43\xb6\x75\x01\xff\xff\xff\xff\xff\xff\xff' + os.urandom(20_000)
+    return entete + b'\x18\x53\x80\x67\x01\xff\xff\xff\xff\xff\xff\xff' + segment
+open(f'{d}/webm_video.webm', 'wb').write(webm(1, b'V_VP8'))
+open(f'{d}/webm_son.webm', 'wb').write(webm(2, b'A_OPUS'))
+for n in ('photo.jpg', 'libre.jpg', 'video.mp4', 'faux_son.m4a', 'webm_video.webm', 'webm_son.webm'):
     print(n, hashlib.sha256(open(f'{d}/{n}', 'rb').read()).hexdigest(), os.path.getsize(f'{d}/{n}'), file=open(f'{d}/empreintes', 'a'))
 PYEOF
 
@@ -228,11 +247,11 @@ PYEOF
 # formulaire de la FNCT. Variantes : les fautes que la plateforme refuse, et les cas
 # du parcours.
 collecte() {
-  python3 - "$T" "$1" "$2" "$3" "${4:-complete}" "$EN_A" <<'PYEOF'
+  python3 - "$T" "$1" "$2" "$3" "${4:-complete}" "$EN_A" "$EN_B" <<'PYEOF'
 import json, sys, uuid
-d, sortie, cid, version, variante, engin = sys.argv[1:7]
+d, sortie, cid, version, variante, engin, engin_b = sys.argv[1:8]
 emp = {l.split()[0]: (l.split()[1], int(l.split()[2])) for l in open(f'{d}/empreintes')}
-ids = json.load(open(f'{d}/ids.json')) if variante != 'complete' and __import__('os').path.exists(f'{d}/ids.json') else {}
+ids = json.load(open(f'{d}/ids.json')) if variante not in ('complete', 'longue') and __import__('os').path.exists(f'{d}/ids.json') else {}
 def nouvel(nom):
     if nom not in ids: ids[nom] = str(uuid.uuid4())
     return ids[nom]
@@ -286,6 +305,37 @@ if v == 'note_fichier': c['objets_libres'][0].update({'type_mime': 'image/jpeg',
 if v == 'libre_sans_objet': c['objets_libres'] = c['objets_libres'][:1] + c['objets_libres'][2:]
 if v == 'troncon_reponse': c['trace']['troncons'][0]['reponses'] = {'Nom_de_circuit': 'x'}
 if v == 'modifiee': c['reponses']['Nom_de_circuit'] = 'TEST circuit renommé'
+if v == 'date_impossible': c['commence_le'] = '2026-02-30T08:40:00.000+01:00'
+if v == 'an_zero': c['trace']['points'][0]['horodatage'] = '0000-01-01T00:00:00.000Z'
+if v == 'rang_enorme': c['trace']['troncons'][0]['rang'] = 2147483648
+if v == 'instance_enorme': c['repetitions']['group_yr3lt49'][0]['rang'] = 2147483648
+if v == 'duree_enorme': c['objets_libres'][2]['duree_s'] = 1e9
+if v == 'duree_photo': c['objets_libres'][1]['duree_s'] = 3.0
+if v == 'pose_double': c['trace']['points_poses'].append(dict(c['trace']['points_poses'][0]))
+if v == 'media_double':
+    c['medias'].append({'id': str(uuid.uuid4()), 'collecte_id': cid, 'question': 'photo', 'instance_id': i1, 'nature': 'photo',
+                        'type_mime': 'image/jpeg', 'taille': emp['libre.jpg'][1], 'sha256': emp['libre.jpg'][0], 'horodatage': h(46), 'libre': False})
+if v == 'longue':
+    # Une longue trace (70 000 points : au-delà des 12 Mo du lecteur général), un
+    # engin désigné qui n'est pas (plus) de la commune, une note arabe de 2 000
+    # caractères affichés à 11 points de code chacun, deux WebM.
+    c['reponses']['engin'] = engin_b
+    c['repetitions']['group_yr3lt49'][0]['reponses'].pop('photo')
+    m_wv, m_ws = nouvel('webm_video'), nouvel('webm_son')
+    c['medias'] = [
+        {'id': m, 'collecte_id': cid, 'question': None, 'instance_id': None, 'nature': 'video', 'type_mime': 'video/webm',
+         'taille': emp[f][1], 'sha256': emp[f][0], 'horodatage': h(52), 'libre': True}
+        for m, f in ((m_wv, 'webm_video.webm'), (m_ws, 'webm_son.webm'))]
+    c['objets_libres'] = [
+        {'id': m_note, 'nature': 'note', 'horodatage': h(47), 'texte': ('\u0628' + ''.join(chr(x) for x in range(0x064b, 0x0655))) * 2000}] + [
+        {'id': m, 'nature': 'video', 'horodatage': h(52), 'type_mime': 'video/webm', 'taille': emp[f][1], 'sha256': emp[f][0], 'duree_s': 4.0}
+        for m, f in ((m_wv, 'webm_video.webm'), (m_ws, 'webm_son.webm'))]
+    t = c['trace']
+    t['troncons'], t['points_poses'] = [], []
+    # Un point par demi-seconde, de 08:00 à 17:43.
+    t['points'] = [{'rang': r, 'horodatage': f'2026-11-19T{8 + r // 7200:02d}:{(r // 120) % 60:02d}:{(r // 2) % 60:02d}.{500 * (r % 2):03d}+01:00',
+                    'latitude': 36.8 + r / 1e7, 'longitude': 10.18 + r / 1e7, 'altitude': 12.123456789, 'precision_m': 4.56789,
+                    'vitesse_kmh': 18.123456, 'cap': 270.5, 'ecarte': False} for r in range(1, 70_001)]
 if v == 'autre':
     # Une collecte de la version 1 (retirée depuis), avec un engin proposé, sans trace,
     # et un « son » qui porte une piste vidéo.
@@ -354,19 +404,28 @@ AVANT=$(compte_zone)
 for cas in "format|400|Format de collecte inconnu" "personne|400|Requête invalide" "sans_decalage|400|Requête invalide" \
            "neutralise|422|neutralisé" "inconnue|422|ne désigne aucune question" "sans_engin|422|Une trace appartient à un engin" \
            "trou|422|sans trou" "note_fichier|422|aucun fichier" "libre_sans_objet|422|n’est pas annoncé" \
-           "troncon_reponse|422|n’appartient pas à cet endroit"; do
+           "troncon_reponse|422|n’appartient pas à cet endroit" "date_impossible|400|Requête invalide" "an_zero|400|Requête invalide" \
+           "rang_enorme|400|Requête invalide" "instance_enorme|400|Requête invalide" "duree_enorme|400|Requête invalide" \
+           "duree_photo|422|n’a pas de durée" "pose_double|422|posé deux fois" "media_double|422|une question a une seule réponse"; do
   IFS='|' read -r v code motif <<< "$cas"
   collecte "$T/c.json" "$C1" "$V1" "$v"
   chk "collecte « $v » : $code ($motif)" "$code|1" "$(envoyer POST /terrain/collectes "$T_A" "$T/c.json")|$(val "int('$motif' in d['error'])")"
 done
+collecte "$T/c.json" "$C1" "$V1" date_impossible
+envoyer POST /terrain/collectes "$T_A" "$T/c.json" >/dev/null
+chk "le 30 février : le motif dit le calendrier (jamais un 500 que le téléphone rejouerait sans fin)" 1 "$(grep -c 'calendrier' "$T/r.json")"
+python3 -c "import sys;open(sys.argv[1],'w').write('{\"format\":\"siipi-collecte/1\",\"x\":\"' + 'a' * (65 * 1024 * 1024) + '\"}')" "$T/geante.json"
+chk "un corps de plus de 64 Mo : 413, le message dit le plafond de la collecte (pas celui de /fichiers)" "413|1|0" \
+    "$(envoyer POST /terrain/collectes "$T_A" "$T/geante.json")|$(val "int('64 Mo' in d['error'])")|$(val "int('/fichiers' in d['error'])")"
+rm -f "$T/geante.json"
 collecte "$T/c.json" "$C1" "$VB"
 chk "une version publiée pour une AUTRE commune : 422" "422|1" "$(envoyer POST /terrain/collectes "$T_A" "$T/c.json")|$(val "int('Formulaire inconnu de votre commune' in d['error'])")"
 chk "aucune ligne écrite par ces refus" "$AVANT" "$(compte_zone)"
 
 echo
 echo "4. Ce qui descend : la commune, les formulaires, les listes"
-chk "contexte : la commune de l'agent et son code municipal" "200|$A|99901|1048576" \
-    "$(envoyer GET /terrain/contexte "$T_A")|$(val "d['commune']['id']")|$(val "d['commune']['code_municipalite']")|$(val "d['limites']['morceau_octets']")"
+chk "contexte : la commune de l'agent, son code municipal, les plafonds (morceau, corps d'une collecte)" "200|$A|99901|1048576|67108864" \
+    "$(envoyer GET /terrain/contexte "$T_A")|$(val "d['commune']['id']")|$(val "d['commune']['code_municipalite']")|$(val "d['limites']['morceau_octets']")|$(val "d['limites']['corps_collecte_octets']")"
 chk "formulaires : la version publiée de A, et elle seule" "200|$V1|1" \
     "$(envoyer GET /terrain/formulaires "$T_A")|$(val "d['formulaires'][0]['version_id']")|$(val "len(d['formulaires'])")"
 chk "définition : 200 pour A (format siipi-formulaire/1) ; l'agent de B ne la lit pas (404)" "200|siipi-formulaire/1|404" \
@@ -403,8 +462,10 @@ chk "les réponses : 6 de la session, 5 des instances ; la note arrivée ; 3 mé
     "$(sql "SELECT count(*) FROM terrain_reponses WHERE session_id = '$C1' AND porteur = 'session'")|$(sql "SELECT count(*) FROM terrain_reponses WHERE session_id = '$C1' AND porteur = 'instance'")|$(sql "SELECT etat FROM terrain_medias WHERE id = '$(id_de note)'")|$(sql "SELECT count(*) FROM terrain_medias WHERE session_id = '$C1' AND etat = 'attendu'")"
 chk "renvoyée : 200, déjà reçue, rien d'écrit ; elle n'existe qu'une fois" "200|True|False|1|5" \
     "$(envoyer POST /terrain/collectes "$T_A" "$T/c1.json")|$(val "d['deja_recue']")|$(val "d['contenu_different']")|$(sql "SELECT count(*) FROM terrain_sessions WHERE id = '$C1'")|$(sql "SELECT count(*) FROM terrain_points_trace WHERE session_id = '$C1'")"
-chk "renvoyée une troisième fois, modifiée : déjà reçue, l'écart dit, rien réécrit" "200|True|True|TEST circuit du centre" \
-    "$(collecte "$T/c1m.json" "$C1" "$V1" modifiee; envoyer POST /terrain/collectes "$T_A" "$T/c1m.json")|$(val "d['deja_recue']")|$(val "d['contenu_different']")|$($PSQL -c "SELECT valeur FROM terrain_reponses WHERE session_id = '$C1' AND question = 'Nom_de_circuit'")"
+chk "renvoyée une troisième fois, modifiée : déjà reçue, l'écart dit (avec ce qu'il faut faire), rien réécrit" "200|True|True|1|TEST circuit du centre" \
+    "$(collecte "$T/c1m.json" "$C1" "$V1" modifiee; envoyer POST /terrain/collectes "$T_A" "$T/c1m.json")|$(val "d['deja_recue']")|$(val "d['contenu_different']")|$(val "int('directeur' in d['message'])")|$($PSQL -c "SELECT valeur FROM terrain_reponses WHERE session_id = '$C1' AND question = 'Nom_de_circuit'")"
+chk "… et l'écart est consigné chez SIIPI, daté, une fois par contenu (le même renvoi rejoué n'ajoute rien), sans compte" "1|1|1|0" \
+    "$(sql "SELECT count(*) FROM terrain_renvois_differents WHERE session_id = '$C1'")|$(envoyer POST /terrain/collectes "$T_A" "$T/c1m.json" >/dev/null; sql "SELECT count(*) FROM terrain_renvois_differents WHERE session_id = '$C1'")|$(sql "SELECT count(*) FROM terrain_renvois_differents WHERE session_id = '$C1' AND commune_id = '$A' AND recu_le IS NOT NULL AND empreinte_envoi <> (SELECT empreinte_envoi FROM terrain_sessions WHERE id = '$C1')")|$(sql "SELECT count(*) FROM information_schema.columns WHERE table_name = 'terrain_renvois_differents' AND column_name ~ '(user|depos|agent|auteur|compte|par$|nom)'")"
 chk "l'état : pas encore reçue, ses trois médias manquent" "200|False|3" \
     "$(envoyer GET "/terrain/collectes/$C1/etat" "$T_A")|$(val "d['recue']")|$(val "len(d['medias_manquants'])")"
 
@@ -481,6 +542,24 @@ chk "un « son » qui porte une piste vidéo : refusé à la lecture de ses octe
     "$(morceau "$T_A" "$MS" "$T/faux_son.m4a" 0 "$(($(stat -c %s "$T/faux_son.m4a") - 1))")|$(sql "SELECT etat FROM terrain_medias WHERE id = '$MS'")|$(envoyer GET "/terrain/collectes/$C2/etat" "$T_A" >/dev/null; val "d['recue']")|$(val "d['medias_refuses'][0]['id']")"
 chk "… et aucun fichier n'est entré dans le stockage pour lui" 0 "$(sql "SELECT count(*) FROM terrain_medias WHERE id = '$MS' AND fichier_id IS NOT NULL")"
 
+C3=$(python3 -c "import uuid;print(uuid.uuid4())")
+collecte "$T/c3.json" "$C3" "$V2" longue
+chk "une longue trace (70 000 points, plus de 12 Mo) : reçue en entier" "1|201|70000" \
+    "$([ "$(stat -c %s "$T/c3.json")" -gt 12582912 ] && echo 1 || echo 0)|$(envoyer POST /terrain/collectes "$T_A" "$T/c3.json")|$(sql "SELECT count(*) FROM terrain_points_trace WHERE session_id = '$C3'")"
+chk "un engin désigné mais inconnu de la commune (celui de B) : la trace n'est pas refusée, l'engin est proposé à la commune, et c'est dit" "true||engin|$EN_B|1" \
+    "$(sql "SELECT engin_propose || '|' || coalesce(engin_id, '') FROM terrain_sessions WHERE id = '$C3'")|$(sql "SELECT nature || '|' || valeur FROM terrain_elements_proposes WHERE session_id = '$C3'")|$(val "int(any('$EN_B' in a and 'proposée à la commune' in a for a in d['avis']))")"
+chk "une note de 2 000 caractères affichés à 11 points de code chacun (22 000) : reçue" "recu|22000" \
+    "$(sql "SELECT etat || '|' || length(texte) FROM terrain_medias WHERE id = '$(id_de note)' AND session_id = '$C3'")"
+MWV=$(id_de webm_video); MWS=$(id_de webm_son)
+python3 -c "import json;c=json.load(open('$T/c3.json'));[json.dump(m,open('$T/decl_'+m['id']+'.json','w')) for m in c['medias']]"
+envoyer POST /terrain/medias "$T_A" "$T/decl_$MWV.json" >/dev/null
+envoyer_media "$T_A" "$MWV" "$T/webm_video.webm"
+chk "un WebM qui porte une piste vidéo : reçu, video/webm" "True|video/webm" \
+    "$(val "d['recu']")|$(sql "SELECT f.type_mime FROM terrain_medias m JOIN fichiers f ON f.id = m.fichier_id WHERE m.id = '$MWV'")"
+envoyer POST /terrain/medias "$T_A" "$T/decl_$MWS.json" >/dev/null
+chk "un WebM de son seul, déclaré vidéo : refusé (422), nommé dans l'état" "422|1|refuse|$MWS" \
+    "$(morceau "$T_A" "$MWS" "$T/webm_son.webm" 0 "$(($(stat -c %s "$T/webm_son.webm") - 1))")|$(val "int('aucune piste vidéo' in d['error'])")|$(sql "SELECT etat FROM terrain_medias WHERE id = '$MWS'")|$(envoyer GET "/terrain/collectes/$C3/etat" "$T_A" >/dev/null; val "d['medias_refuses'][0]['id']")"
+
 echo
 echo "9. Les lignes rouges, en base"
 chk "aucune vue ne joint le déposant aux points de trace" 0 \
@@ -491,11 +570,19 @@ chk "aucune colonne de personne dans la zone de dépôt, hors terrain_sessions.d
     "$(sql "SELECT string_agg(table_name || '.' || column_name, ',') FROM information_schema.columns WHERE table_name LIKE 'terrain\_%' AND (column_name ~ '(user|depos|agent|auteur|compte|par$|nom)')")"
 chk "le déposant est illisible par l'API (privilège de colonne retiré)" 1 \
     "$($PSQL -c "BEGIN; SET LOCAL ROLE siipi_app; SELECT depose_par FROM terrain_sessions LIMIT 1; ROLLBACK;" 2>&1 | grep -c 'permission denied')"
-chk "le journal garde la réception, jamais une position (aucune ligne des points, tronçons, réponses, médias)" "2|0" \
-    "$(sql "SELECT count(*) FROM audit_log WHERE table_name = 'terrain_sessions' AND record_id IN ('$C1','$C2')")|$(sql "SELECT count(*) FROM audit_log WHERE table_name IN ('terrain_points_trace','terrain_troncons','terrain_points_releves','terrain_reponses','terrain_medias')")"
+# Le journal d'audit, lu comme le lit le directeur de la commune (son identité, sous siipi_app).
+sous_directeur_a() { $PSQL -c "BEGIN; SELECT set_config('app.user_id', gen_random_uuid()::text, true), set_config('app.role', 'admin_commune', true), set_config('app.commune_id', '$A', true); SET LOCAL ROLE siipi_app; $1; ROLLBACK;" 2>/dev/null | grep -E '^[0-9]+$' | tail -1; }
+chk "le directeur lit au journal la réception des collectes et des fichiers de terrain, mais jamais le déposant : ni changed_by d'un agent, ni depose_par" "1|0|0" \
+    "$(sous_directeur_a "SELECT (count(*) >= 3)::int FROM audit_log WHERE commune_id = '$A' AND changed_by_role = 'agent_terrain' AND table_name IN ('terrain_sessions', 'fichiers')")|$(sous_directeur_a "SELECT count(*) FROM audit_log WHERE changed_by_role = 'agent_terrain' AND changed_by IS NOT NULL")|$(sous_directeur_a "SELECT count(*) FROM audit_log WHERE table_name = 'terrain_sessions' AND (new_data ? 'depose_par' OR old_data ? 'depose_par')")"
+chk "… si bien qu'aucune jointure du journal aux points de trace ne rend un compte (par la session, ni par le fichier d'un média)" "0|0" \
+    "$(sous_directeur_a "SELECT count(*) FROM audit_log a JOIN terrain_points_trace p ON p.session_id::text = a.record_id WHERE a.changed_by IS NOT NULL")|$(sous_directeur_a "SELECT count(*) FROM audit_log a JOIN terrain_medias m ON m.fichier_id::text = a.record_id JOIN terrain_points_trace p ON p.session_id = m.session_id WHERE a.changed_by IS NOT NULL")"
+chk "un compte qui a déposé une collecte ne s'efface pas (ON DELETE RESTRICT, dit en clair)" "1|1" \
+    "$($PSQL -c "DELETE FROM users WHERE id = '$AG_A'" 2>&1 | grep -c terrain_sessions_depose_par_fkey)|$(sql "SELECT count(*) FROM users WHERE id = '$AG_A'")"
+chk "le journal garde la réception, jamais une position (aucune ligne des points, tronçons, réponses, médias)" "3|0" \
+    "$(sql "SELECT count(*) FROM audit_log WHERE table_name = 'terrain_sessions' AND record_id IN ('$C1','$C2','$C3')")|$(sql "SELECT count(*) FROM audit_log WHERE table_name IN ('terrain_points_trace','terrain_troncons','terrain_points_releves','terrain_reponses','terrain_medias')")"
 chk "les gestes de l'agent sont au journal, mais rien n'est compté comme saisie de la commune (app._saisies_communales : directeur et prestataire seuls)" "1|1" \
     "$(sql "SELECT (count(*) >= 2)::int FROM audit_log WHERE commune_id = '$A' AND changed_by_role = 'agent_terrain'")|$(sql "SELECT ((SELECT count(*) FROM app._saisies_communales() WHERE commune_id = '$A') = (SELECT count(*) FROM audit_log WHERE commune_id = '$A' AND changed_by_role IN ('admin_commune', 'gestionnaire_prestataire')))::int")"
-chk "les sept tables de la zone de dépôt : RLS activée et forcée" "7|7" \
+chk "les huit tables de la zone de dépôt (renvois différents compris) : RLS activée et forcée" "8|8" \
     "$(sql "SELECT count(*) FROM pg_class WHERE relname LIKE 'terrain\_%' AND relkind = 'r' AND relrowsecurity")|$(sql "SELECT count(*) FROM pg_class WHERE relname LIKE 'terrain\_%' AND relkind = 'r' AND relforcerowsecurity")"
 chk "une collecte reçue ne se modifie pas (en base)" 1 \
     "$($PSQL -c "UPDATE terrain_sessions SET voyage = 2 WHERE id = '$C1'" 2>&1 | grep -c TERRAIN_FIGE)"

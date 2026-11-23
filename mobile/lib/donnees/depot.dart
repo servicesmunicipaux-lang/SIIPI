@@ -148,10 +148,15 @@ class MediaLocal {
     required this.horodatage,
     this.instanceId,
     this.libre = false,
+    this.refus,
   });
 
   final String id;
   final String collecteId;
+
+  /// Le motif du refus de SIIPI (ses octets ne sont pas ce qu'ils disent) :
+  /// le média ne se renvoie plus, et sa collecte reste sur le téléphone.
+  final String? refus;
 
   /// La question dont il est la réponse ; nulle pour un objet libre (F5).
   final String? question;
@@ -184,6 +189,7 @@ class MediaLocal {
         octetsEnvoyes: l['octets_envoyes'] as int,
         etat: l['etat'] as String,
         horodatage: l['horodatage'] as String,
+        refus: l['refus'] as String?,
       );
 
   Map<String, dynamic> versDeclaration() => {
@@ -500,18 +506,27 @@ class Depot {
       );
 
   /// SIIPI dit qu'il lui manque des médias que le téléphone croyait partis :
-  /// ils repartent (le serveur dira d'où reprendre), la collecte aussi.
+  /// ils repartent (le serveur dira d'où reprendre), la collecte aussi. Un
+  /// média refusé ne repart pas : le renvoyer ne changerait rien.
   Future<void> reprendreMedias(String collecteId, List<String> mediaIds) async {
     await db.transaction((t) async {
       for (final id in mediaIds) {
         await t.update('medias', {'etat': EtatMedia.enAttente},
-            where: 'id = ? AND collecte_id = ?', whereArgs: [id, collecteId]);
+            where: 'id = ? AND collecte_id = ? AND refus IS NULL', whereArgs: [id, collecteId]);
         await t.update('objets_libres', {'etat': EtatMedia.enAttente},
-            where: 'id = ? AND collecte_id = ? AND chemin IS NOT NULL', whereArgs: [id, collecteId]);
+            where: 'id = ? AND collecte_id = ? AND chemin IS NOT NULL AND refus IS NULL', whereArgs: [id, collecteId]);
       }
       await t.update('collectes', {'etat': EtatCollecte.enCoursEnvoi, 'envoyee_le': null},
           where: 'id = ? AND etat = ?', whereArgs: [collecteId, EtatCollecte.envoyee]);
     });
+  }
+
+  /// SIIPI a refusé ce média (422 : ses octets ne sont pas ce qu'ils disent,
+  /// ou il n'est pas celui que la collecte a déclaré). Il ne se renvoie plus ;
+  /// son fichier reste sur le téléphone avec sa collecte, jamais purgée.
+  Future<void> refuserMedia(String id, String motif) async {
+    final n = await db.update('medias', {'refus': motif}, where: 'id = ?', whereArgs: [id]);
+    if (n == 0) await db.update('objets_libres', {'refus': motif}, where: 'id = ?', whereArgs: [id]);
   }
 
   Future<void> noterErreur(String id, String erreur) => db.rawUpdate(
@@ -573,6 +588,7 @@ class Depot {
               octetsEnvoyes: l['octets_envoyes'] as int,
               etat: l['etat'] as String,
               horodatage: l['horodatage'] as String,
+              refus: l['refus'] as String?,
             ));
     return [...await medias(collecteId), ...libres];
   }
