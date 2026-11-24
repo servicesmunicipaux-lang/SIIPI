@@ -5,6 +5,92 @@ un lot de fonctionnalités groupées par dépendance réelle, pas par rubrique d
 cahier des charges. Chaque entrée renvoie aux identifiants du cahier des
 charges (`B5.5.2`, `C3.1`, …) tels que suivis dans la feuille de route.
 
+## [0.15.100] — 2026-11-23 — Jalon F, F6 : la validation des relevés de terrain et leur intégration dans SIIPI
+
+Le sous-jalon F6 du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md`, F6.1 à F6.8 ; cadrage F0, §§ 5.2 et 5.3) :
+l'écran où la commune contrôle les collectes reçues de l'application de terrain et les fait entrer dans ses circuits.
+**La commune décide, la plateforme propose** (règle d'or 1.5) : chaque geste est une fonction de la base réservée au
+directeur de la commune, la FNCT lit sans décider. **La donnée reçue ne change jamais** : une correction s'écrit à
+côté. Les lignes rouges de `DECISIONS_2026-11-12.md` § 3 tiennent : **aucune colonne, aucun filtre, aucun agrégat par
+agent** ; le directeur lit l'auteur d'UNE collecte, dans sa fiche, et chaque lecture est journalisée.
+
+### Ajouté
+- **La migration 110** (`110_releves_terrain_validation.sql`) : la provenance `releve_terrain` pour un itinéraire
+  (`circuits.trace_source`) et pour un arrêt (`points_collecte.source`) ; **`troncons_circuits`**, table métier des
+  tronçons d'un circuit avec leur type de collecte (NULL : non renseigné, jamais deviné), leur longueur sur
+  l'ellipsoïde et leur collecte d'origine (RLS, audit sans la géométrie) ; dans la zone de dépôt, **`terrain_decisions`**
+  (validée, rejetée avec motif, intégrée avec le circuit et le bilan), **`terrain_corrections`** (position, type ou
+  écart d'un point ; bornes, type ou écart d'un tronçon ; `retour_brut` revient à la donnée reçue ; ajoutées, jamais
+  réécrites, la dernière vaut), **`terrain_rattachements`** (un objet libre à un tronçon, un point relevé ou un arrêt ;
+  `proposition_suivie`) — lecture pour le directeur et la FNCT, **aucun droit d'écriture pour l'API**, aucune colonne
+  de compte (l'auteur d'un geste est au journal d'audit) ; la décision sur un élément proposé (`registre_id`, `motif`,
+  `decide_le`). Les gestes : `app.releve_verrouiller`, `app.releve_decider` (reçue → validée | rejetée ; validée →
+  rejetée | intégrée ; une collecte intégrée ou rejetée ne change plus), `app.releve_corriger` (des bornes restent dans
+  la trace et n'empiètent pas sur un tronçon voisin en vigueur), `app.releve_rattacher`, `app.releve_decider_element`
+  (une décision ne se reprend pas), et **`app.releve_auteur`** : le seul directeur, collecte par collecte, lecture
+  inscrite dans `access_log.terrain_session_ids` ; elle ne lit que la session, jamais un point de trace.
+- **Le service de pose d'un relevé** (`backend/src/services/poseReleve.ts`), **factorisé depuis l'import GPX/KML** :
+  `POST /circuits/{id}/import-kml` et l'intégration d'un relevé posent arrêts et itinéraire par la même fonction ; la
+  provenance et la protection de l'itinéraire prévu sont des paramètres. **Un itinéraire prévu (`kmz_prevu`, `saisie`)
+  n'est jamais remplacé par un relevé de terrain** (constat E4 du cadrage § 5.2) : le trajet relevé est alors gardé
+  dans les tronçons.
+- **La lecture d'une collecte** (`backend/src/services/releveTerrain.ts`) : une seule fonction pour la fiche, l'export
+  et l'intégration, la donnée brute et par-dessus les corrections ; le type d'un point lu dans ses réponses (noms des
+  types de SIIPI, et les choix du formulaire de la FNCT selon la correspondance du cadrage § 2.2, à valider par un chef
+  de dépôt), celui d'un tronçon dans les réponses du groupe `troncon` ; la proposition de rattachement d'un objet
+  libre : le point relevé ou l'arrêt à moins de 25 m, sinon le tronçon ou le point le plus proche à moins de 100 m ;
+  sans position, le tronçon en cours ou ouvert à son heure ; rien de proche, aucune proposition.
+- **Dix routes** (`/releves-terrain`, au contrat OpenAPI, étiquette « Relevés de terrain ») : la liste par date (jour de
+  Tunis), formulaire et état (F6.1) ; la fiche (F6.2) ; l'auteur (journalisé) ; l'export GPX, KML, GeoJSON — le GeoJSON
+  porte aussi chaque tronçon et son type (F6.7) ; la validation, le rejet ; les corrections (F6.3) ; l'intégration en
+  deux temps, aperçu puis geste, dans le circuit de la collecte, un circuit choisi ou un nouveau circuit (mode lu dans
+  les tronçons : un seul, ou « mixte »), **refusée tant qu'un élément proposé attend sa décision** (F6.4) ; la décision
+  sur un élément proposé (F6.5) ; le rattachement d'un objet libre (F6.6). Validation, rejet, intégration, corrections,
+  rattachements et décisions entrent au journal d'audit (F6.8) — une position corrigée, jamais.
+- **L'écran « Relevés de terrain »** (`web/src/composants/terrain/RelevesTerrain.tsx`, pôle Terrain du portail) : la
+  liste et ses filtres (état, dates — aucun par agent) ; la fiche : carte du trajet, tronçons colorés par type avec leur
+  légende en mots, points de trace écartés, points relevés, objets libres ; la vitesse le long du tracé (une vitesse
+  absente est un trou) ; tronçons (type, bornes, écart) et points (type, déplacement sur la carte, écart) corrigés sur
+  place, la valeur reçue montrée à côté ; objets libres (note, photo, son, vidéo) avec la proposition de SIIPI à
+  confirmer ou un autre élément à choisir ; éléments proposés à rapprocher, accepter ou rejeter ; réponses ; l'auteur
+  par un geste exprès, qui dit qu'il est journalisé ; l'intégration avec son aperçu ; l'historique des décisions. La
+  FNCT, dans le portail d'une commune, lit sans gestes. Clés `relevesTerrain.*` en français et en arabe.
+- **La campagne `validation-releves`** (61 contrôles), inscrite dans `npm test`.
+
+### Corrigé
+- **La campagne `api-terrain`** compte les onze tables `terrain_*` (RLS activée et forcée), celles de F6 comprises ;
+  elle fait compter ses 70 000 points de trace (`ANALYZE`) avant de joindre le journal d'audit : sans statistiques, le
+  planificateur croyait la table vide, joignait point par point sous RLS, et la jointure a tourné plus de quarante
+  minutes dans `npm test`.
+- **La campagne `releves-terrain`** (le vocabulaire des relevés, depuis la v0.13.0) avait été remplacée par celle de F6
+  pendant le développement : elle est rendue telle quelle, et F6 a sa propre campagne, `validation-releves`.
+- Les réponses de `/releves-terrain` numérotent points de trace, tronçons et points relevés par **`numero`**, jamais
+  `rang` : la campagne `wapla-agregats` refuse toute clé `rang` rendue par une route (aucun classement).
+
+### Ce que la campagne `validation-releves` éprouve
+Elle commence par les refus : sans jeton ; l'agent de terrain (`COMPTE_TERRAIN`), le prestataire, le citoyen ; le
+directeur d'une autre commune (rien dans sa liste ; fiche, export, validation, auteur : 404) ; la FNCT, qui lit liste et
+fiche mais ne valide, ne rejette, ne corrige, n'intègre ni ne lit l'auteur (403), et que la base refuse aussi ; aucun
+droit d'écriture de l'API sur les tables de F6. Les lignes rouges : aucune clé de personne dans la liste, aucun filtre
+par agent, ni nom ni compte de l'agent dans la fiche ni dans les fichiers exportés ; l'auteur rendu au directeur pour
+UNE collecte, la lecture inscrite au journal des consultations ; aucune fonction ne joint le déposant aux points de
+trace ni aux tronçons. La fiche d'une collecte mixte envoyée par l'API terrain : douze points de trace avec leur
+vitesse (un écarté, gardé), deux tronçons typés par leurs réponses, trois points typés, la proposition de rattachement
+(le point à moins de 25 m ; sans position, le tronçon ouvert à son heure). Les corrections : bornes qui empiètent ou
+sortent de la trace, valeur manquante, point hors de Tunisie, objet d'une autre collecte, refusés ; le découpage
+déplacé, un point déplacé et retypé, un tronçon écarté puis rétabli ; **la donnée brute de la zone de dépôt ne bouge
+pas** (empreinte), et une correction ne se réécrit pas. Les décisions : intégration avant validation (409), rejet sans
+motif (400), une collecte rejetée qui ne se valide ni ne se corrige plus. **Le critère de sortie** : la collecte
+validée, en aperçu (rien d'écrit), puis intégrée — **un circuit créé, de mode « mixte », avec ses deux tronçons par type
+(le découpage corrigé), ses trois arrêts `releve_terrain` dans l'ordre de la trace, le type et la position corrigés,
+l'heure de Tunis**, sans aucun fichier exporté ni réimporté ; puis plus aucun geste sur elle. Un engin proposé :
+l'intégration attend sa décision (409, il est nommé) ; rapproché d'un engin de la commune (celui d'une autre commune est
+refusé), la décision ne se reprend pas ; intégrée dans un circuit à l'itinéraire dessiné, **l'itinéraire prévu reste
+tel quel** et le trajet entre en tronçon « non renseigné », dit. L'export GPX, KML, GeoJSON ; le journal d'audit des
+états, des décisions, corrections et rattachements, sans position ni géométrie ; l'import d'un fichier et
+l'intégration par la même fonction. Tout dans deux communes de test, comptes temporaires, base réelle intacte pendant
+et en partant.
+
 ## [0.15.99] — 2026-11-23 — Jalon F, F1b : l'éditeur simple de formulaires dans SIIPI
 
 Le sous-jalon F1b du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md`, F1b.1 à F1b.8) : concevoir dans le portail
@@ -31,12 +117,15 @@ est refusée avec les messages de F1. Les lignes rouges de `DECISIONS_2026-11-12
 - **Cinq routes** (au contrat OpenAPI) : `POST /formulaires-terrain/editeur/controle` (contrôler sans rien
   enregistrer ; chaque constat porte l'`element` qu'il vise, nom de la question ou « liste › choix »),
   `POST /formulaires-terrain/editeur` (un formulaire nouveau, version 1 en brouillon ; `depuisVersionId` : parti d'un
-  formulaire type, F1b.8 — pour une commune, la version publiée d'un type, comme la copie de F1),
+  formulaire type, F1b.8 — pour la commune comme pour la FNCT, la version publiée d'un type, dont la définition garde
+  au moins une question),
   `POST /formulaires-terrain/{id}/editeur` (une nouvelle version), `PUT /formulaires-terrain/versions/{id}/definition`
   (réenregistrer un brouillon de l'éditeur), `GET /formulaires-terrain/versions/{id}/export` (F1b.7 : une archive zip,
-  le XLSForm et un CSV par fichier joint que le formulaire nomme — ses colonnes, sans ligne, `personnel.csv` jamais —,
-  et un LISEZMOI bilingue). La version XLSForm d'une définition éditée qui n'en porte pas est l'instant de Tunis
-  (`AAAAMMJJhhmm`).
+  le XLSForm et un CSV par fichier joint que le formulaire nomme — ses colonnes, sans ligne ; `personnel.csv`, que
+  seuls des éléments neutralisés nomment, joint **vide**, ses en-têtes seulement —, et un LISEZMOI bilingue ; pour une
+  version téléversée, l'export n'est qu'une réécriture, le fichier d'origine se télécharge à part). La version XLSForm
+  d'une définition éditée qui n'en porte pas est l'instant de Tunis à la seconde, suivi du numéro de la version
+  (`AAAAMMJJhhmmss_v<numéro>`).
 - **L'éditeur** (`web/src/composants/terrain/EditeurFormulaire.tsx`, ouvert depuis l'écran *Formulaires de terrain*) :
   ajouter, ordonner, dupliquer, supprimer des questions, libellés et aides en français et en arabe (F1b.1) ; texte,
   nombre entier et décimal, date, date et heure, choix unique, choix multiple, photo, son, position, note (F1b.2) ;
@@ -44,18 +133,40 @@ est refusée avec les messages de F1. Les lignes rouges de `DECISIONS_2026-11-12
   engins, des circuits et des points connus (F1b.3) ; obligatoire et « afficher si » choisis par des menus, une
   condition écrite dans Kobo gardée telle quelle et montrée (F1b.4) ; groupes et groupes répétés (F1b.5) ; un élément
   neutralisé reste à sa place, verrouillé, avec son motif. L'écran *Formulaires de terrain* gagne « Ouvrir
-  l'éditeur », « Partir de ce formulaire (éditeur) » (un formulaire type pour une commune ; tout formulaire publié pour
-  la FNCT), « Modifier dans l'éditeur » ou « Nouvelle version dans l'éditeur », et « Exporter (XLSForm) » sur chaque
+  l'éditeur », « Partir de ce formulaire (éditeur) » (un formulaire type, pour la commune comme pour la FNCT), « Modifier dans l'éditeur » ou « Nouvelle version dans l'éditeur », et « Exporter (XLSForm) » sur chaque
   version. Clés `editeurFormulaire.*` en français et en arabe.
-- **La campagne `editeur-formulaires`** (61 contrôles), inscrite dans `npm test`.
+- **La campagne `editeur-formulaires`** (71 contrôles), inscrite dans `npm test`.
+
+### Corrigé (relecture)
+- **L'export du formulaire type de la FNCT se déploie dans Kobo** : il nomme `personnel.csv` (questions neutralisées),
+  que l'archive ne joignait pas ; il est joint vide — `name,label` et les colonnes d'un `pulldata`, aucune ligne,
+  aucun nom — et le LISEZMOI dit pourquoi (point ouvert 2).
+- **Une condition sur un choix multiple s'écrit `selected(…)`** : l'opérateur suit la question choisie ; il restait
+  « = », vrai pour une seule case cochée. Les choix proposés par la condition s'affichent dans la langue de l'écran.
+- **Des enfants sous une question qui n'est ni un groupe ni une répétition sont refusés (400)**, la question nommée :
+  ils disparaissaient sans un mot à l'écriture.
+- **La version XLSForm est à la seconde et porte le numéro** de la version ; une version envoyée doit être un mot
+  (`[A-Za-z0-9._-]`, 50 au plus) et ne pas être celle d'une autre version du même formulaire (409).
+- **Un double envoi ne crée plus deux brouillons** : la dernière version, brouillon de l'éditeur à la même définition,
+  est rendue (200), vérifié avant d'écrire le classeur puis sous le verrou du formulaire.
+- **La provenance (`depuisVersionId`) est vérifiée** : pour la commune comme pour la FNCT, la version publiée d'un
+  formulaire type (403), et la définition envoyée en garde au moins une question (409). L'écran ne propose plus à la
+  FNCT de « partir » d'un formulaire qui n'est pas un type (elle le copie).
+- **Le LISEZMOI et le contrat** disent que le titre arabe se ressaisit au téléversement (XLSForm ne le lit pas dans
+  `settings`), et que l'export d'une version téléversée n'est qu'une réécriture.
+- **La campagne** cite le critère de sortie en entier — « listes d'engins **et de personnel** » — et dit l'écart : la
+  liste du personnel est écartée tant que le point ouvert 2 n'est pas tranché ; elle éprouve l'agent de terrain (403
+  sur les cinq routes) et le cloisonnement de l'export (B : 404 ; prestataire, citoyen : 403).
 
 ### Ce que la campagne `editeur-formulaires` éprouve
 Elle commence par les refus : sans jeton, un prestataire, un citoyen ; une définition mal formée (des questions qui ne
 sont pas une liste ; un nom de liste qui glisserait `or_other` dans la ligne de type) ; huit définitions hors du
 sous-ensemble refusées **par le contrôle de F1, la question nommée** (type non lu, vidéo, seconde trace, liste SIIPI
 inconnue, fonction non lue, renvoi vers une question absente, nom réservé, répétition dans une répétition), et rien
-d'inscrit ; une commune chez une autre ; la FNCT dans une commune. Puis ce qui désigne une personne
-(`siipi_personnel.csv`, « Nom et prénom », `username`) : **neutralisé, jamais servi**. Puis le **critère de sortie** :
+d'inscrit ; des enfants sous une question, une version XLSForm sur deux lignes ; une commune chez une autre ; la FNCT
+dans une commune ; l'agent de terrain sur les cinq routes ; l'export de A lu par B, un prestataire, un citoyen. Puis ce qui désigne une personne
+(`siipi_personnel.csv`, « Nom et prénom », `username`) : **neutralisé, jamais servi**. Puis le **critère de sortie** (« listes d'engins et
+de personnel » : la liste du personnel est écartée tant que le point ouvert 2 n'est pas tranché) :
 un relevé de circuit bilingue — trajet à 10 s, tronçon (choix, condition, choix multiple), répétition des points
 (position, type, point connu, nombre, volume, photo, son), listes d'engins, de circuits et de points — contrôlé, créé
 dans une commune de test, réenregistré en brouillon (nouveau classeur, l'ancien gardé), publié, en service pour sa
@@ -63,9 +174,11 @@ commune seule ; publié, il ne se réécrit plus (API, puis base). **Exporté** 
 CSV aux colonnes servies et le LISEZMOI, jamais de liste du personnel ; le classeur est le fichier d'origine à l'octet
 près ; **retéléversé par la route de F1**, il passe le contrôle sans erreur, devient la version 2 et redonne la
 définition de la version 1 **à l'identique** ; la commune B le téléverse comme formulaire nouveau. Une nouvelle version
-dans l'éditeur, refusée à B et à la FNCT. F1b.8 : **la commune part du formulaire type de la FNCT**, qui garde ses
-neutralisations et le réglage du trajet écrit par Kobo, et dont l'export joint `engins.csv` aux colonnes du formulaire,
-jamais `personnel.csv` ; une commune ne part ni d'un formulaire qui n'est pas un type, ni d'un brouillon national ; la
+dans l'éditeur, refusée à B et à la FNCT ; envoyée deux fois, elle n'en fait qu'une ; une version XLSForm déjà prise
+est refusée. F1b.8 : **la commune part du formulaire type de la FNCT**, qui garde ses
+neutralisations et le réglage du trajet écrit par Kobo, et dont l'export joint `engins.csv` aux colonnes du formulaire
+et `personnel.csv` vide — chaque fichier que nomme le classeur est joint ; ni une commune ni la FNCT ne part d'un
+formulaire qui n'est pas un type, ni d'un brouillon national, ni sans garder une question du départ ; la
 FNCT conçoit un formulaire national, le publie, l'enregistre comme formulaire type, et la commune en part à son tour.
 Deux communes de test, des comptes temporaires, des formulaires nationaux effacés par leur identifiant, les classeurs
 retirés du volume ; aucune ligne d'une commune réelle ne bouge, le formulaire type du seed n'est que lu.

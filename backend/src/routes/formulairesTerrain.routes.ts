@@ -145,7 +145,8 @@ export const definitionEditeeSchema = z
     formulaire: z.object({
       id: z.string().trim().regex(NOM_EDITE, 'Code : lettres, chiffres, _ . -, sans espace (100 caractères au plus).'),
       titre: libelleEditeSchema,
-      version: texteEdite(50).nullable().optional(),
+      // La version entre telle quelle dans la feuille settings : ni espace ni retour à la ligne.
+      version: z.string().regex(/^[A-Za-z0-9._-]{1,50}$/, 'Version : lettres, chiffres, _ . -, sans espace (50 caractères au plus).').nullable().optional(),
       langue_defaut: z.enum(['fr', 'ar']).optional(),
     }),
     questions: z.array(z.unknown()).max(2000),
@@ -179,27 +180,42 @@ function lireNoeudsEdites(brut: unknown[], compteur = { n: 0 }, profondeur = 0):
       throw new ApiError(400, `Question ${nom} : ${p.path.join('.') || 'nœud'} — ${p.message}`);
     }
     const { enfants, ...reste } = r.data;
+    // Des enfants sous une question qui n'est ni un groupe ni une répétition ne seraient
+    // écrits nulle part : ces questions disparaîtraient sans un mot.
+    if (enfants !== undefined && reste.type !== 'groupe' && reste.type !== 'repetition') {
+      throw new ApiError(400, `Question ${reste.nom} : seuls un groupe ou une répétition contiennent des questions (type ${reste.type}). Sortez ses questions du nœud, ou faites-en un groupe.`);
+    }
     return { ...reste, ...(enfants ? { enfants: lireNoeudsEdites(enfants, compteur, profondeur + 1) } : {}) } as NoeudSaisi;
   });
 }
 
-/** La version XLSForm d'une définition éditée qui n'en porte pas : l'instant de Tunis (AAAAMMJJhhmm). */
-function versionDuJour(): string {
+/**
+ * La version XLSForm d'une définition éditée qui n'en porte pas : l'instant de Tunis à
+ * la seconde, suivi du numéro de la version (AAAAMMJJhhmmss_v<numéro>). Kobo et ODK
+ * distinguent les versions d'un formulaire par ce champ : à la minute, trois versions
+ * enregistrées dans la même minute portaient la même valeur.
+ */
+function versionDuJour(numero: number): string {
   const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Tunis', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Tunis', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    })
       .formatToParts(new Date())
       .map((x) => [x.type, x.value])
   );
-  return `${p.year}${p.month}${p.day}${p.hour}${p.minute}`;
+  return `${p.year}${p.month}${p.day}${p.hour}${p.minute}${p.second}_v${numero}`;
 }
 
-/** La définition envoyée, mise en forme ; `code` impose l'identifiant (une version d'un formulaire existant). */
-function saisieDe(d: z.infer<typeof definitionEditeeSchema>, code?: string): DefinitionSaisie {
+/**
+ * La définition envoyée, mise en forme ; `numero` est celui que la version recevra (sa
+ * version XLSForm le porte) ; `code` impose l'identifiant (une version d'un formulaire existant).
+ */
+function saisieDe(d: z.infer<typeof definitionEditeeSchema>, numero: number, code?: string): DefinitionSaisie {
   return {
     formulaire: {
       id: code ?? d.formulaire.id,
       titre: { fr: d.formulaire.titre.fr?.trim() || null, ar: d.formulaire.titre.ar?.trim() || null },
-      version: d.formulaire.version?.trim() || versionDuJour(),
+      version: d.formulaire.version?.trim() || versionDuJour(numero),
       langue_defaut: d.formulaire.langue_defaut ?? 'fr',
     },
     questions: lireNoeudsEdites(d.questions),
@@ -207,6 +223,31 @@ function saisieDe(d: z.infer<typeof definitionEditeeSchema>, code?: string): Def
     trace: d.trace ?? null,
   };
 }
+
+/**
+ * Une version XLSForm déjà portée par une autre version du même formulaire : Kobo et ODK
+ * ne distingueraient pas les deux. Lu sous le verrou du formulaire.
+ */
+async function exigerVersionNeuve(client: PoolClient, formulaireId: string, version: string | null, sauf: string | null) {
+  if (!version) return;
+  const autre = (await client.query<{ numero: number }>(
+    'SELECT numero FROM formulaires_terrain_versions WHERE formulaire_id = $1 AND version_xlsform = $2 AND ($3::uuid IS NULL OR id <> $3::uuid) LIMIT 1',
+    [formulaireId, version, sauf]
+  )).rows[0];
+  if (autre) {
+    throw new ApiError(409, `La version XLSForm « ${version} » est déjà celle de la version ${autre.numero} de ce formulaire : Kobo ne distinguerait pas les deux. Changez-la, ou laissez-la vide (SIIPI la date).`);
+  }
+}
+
+/**
+ * Le brouillon qu'un double envoi (deux clics, une requête rejouée) recréerait : la dernière
+ * version du formulaire, brouillon de l'éditeur, à la même définition — version XLSForm
+ * mise à part quand l'éditeur n'en a pas donné (SIIPI la date, elle diffère à chaque envoi).
+ */
+const SQL_DOUBLON = `SELECT id, numero, etat FROM formulaires_terrain_versions
+  WHERE formulaire_id = $1 AND etat = 'brouillon' AND origine = 'editeur'
+    AND numero = (SELECT max(numero) FROM formulaires_terrain_versions WHERE formulaire_id = $1)
+    AND CASE WHEN $3::boolean THEN (definition #- '{formulaire,version}') = ($2::jsonb #- '{formulaire,version}') ELSE definition = $2::jsonb END`;
 
 /** Le refus d'une définition éditée : 422, chaque erreur avec l'élément qu'elle vise. */
 function refuserEdition(res: import('express').Response, r: ResultatEdition) {
@@ -429,7 +470,7 @@ formulairesTerrainRouter.post(
   ...roles,
   asyncHandler(async (req, res) => {
     const d = editeurSchema.parse(req.body);
-    const r = controlerDefinition(saisieDe(d.definition));
+    const r = controlerDefinition(saisieDe(d.definition, 1));
     res.json({ valide: r.valide, erreurs: r.erreurs, avis: r.avis, resume: r.resume, definition: r.definition });
   })
 );
@@ -450,19 +491,27 @@ formulairesTerrainRouter.post(
       const ok = await queryOne<{ ok: boolean }>('SELECT app.peut_emettre_document($1) AS ok', [communeId]);
       if (!ok?.ok) throw new ApiError(404, 'Commune introuvable.');
     }
-    // F1b.8 : parti d'un formulaire type. Les règles sont celles de la copie : une commune
-    // part d'une version publiée d'un formulaire type ; la FNCT, de toute version qu'elle lit.
+    const saisie = saisieDe(d.definition, 1);
+    // F1b.8 : parti d'un formulaire type — pour la commune comme pour la FNCT, la version
+    // publiée d'un formulaire type de la bibliothèque nationale. La provenance n'est
+    // inscrite (copie_de_version_id) que si la définition envoyée garde au moins une
+    // question de cette version : sans ce lien, n'importe quel formulaire se dirait parti
+    // de n'importe quel autre.
     if (d.depuisVersionId) {
-      const src = await queryOne<{ etat: string; commune_id: string | null; est_type: boolean }>(
-        `SELECT v.etat, f.commune_id, f.est_type FROM formulaires_terrain_versions v JOIN formulaires_terrain f ON f.id = v.formulaire_id WHERE v.id = $1`,
+      const src = await queryOne<{ etat: string; commune_id: string | null; est_type: boolean; definition: { questions: NoeudSaisi[] } }>(
+        `SELECT v.etat, f.commune_id, f.est_type, v.definition FROM formulaires_terrain_versions v JOIN formulaires_terrain f ON f.id = v.formulaire_id WHERE v.id = $1`,
         [d.depuisVersionId]
       );
       if (!src) throw new ApiError(404, 'Version de départ introuvable.');
-      if (!estFnct(req) && !(src.commune_id === null && src.est_type && src.etat === 'publie')) {
-        throw new ApiError(403, 'Une commune part de la version publiée d’un formulaire type de la bibliothèque nationale ; celle-ci n’en est pas une.');
+      if (!(src.commune_id === null && src.est_type && src.etat === 'publie')) {
+        throw new ApiError(403, 'Un formulaire part de la version publiée d’un formulaire type de la bibliothèque nationale ; celle-ci n’en est pas une. Retirez depuisVersionId, ou copiez ce formulaire.');
+      }
+      const nomsDe = (noeuds: NoeudSaisi[]): string[] => noeuds.flatMap((q) => [q.nom, ...nomsDe(q.enfants ?? [])]);
+      const depart = new Set(nomsDe(src.definition.questions ?? []));
+      if (!nomsDe(saisie.questions).some((n) => depart.has(n))) {
+        throw new ApiError(409, 'La définition envoyée ne garde aucune question de la version de départ : elle n’en est pas partie. Retirez depuisVersionId, ou partez de cette version.');
       }
     }
-    const saisie = saisieDe(d.definition);
     const r = controlerDefinition(saisie);
     if (!r.valide || !r.definition) return refuserEdition(res, r);
     const def = r.definition;
@@ -596,7 +645,10 @@ formulairesTerrainRouter.get(
 
 // F1b.7 : l'export XLSForm, écrit d'après la définition gardée (pour toute version,
 // quelle que soit son origine), avec les fichiers joints que Kobo demande. Pour une
-// version de l'éditeur, le classeur est son fichier d'origine, à l'octet près.
+// version de l'éditeur, le classeur est son fichier d'origine, à l'octet près. Pour une
+// version téléversée ou copiée, ce n'est qu'une RÉÉCRITURE : ce que la définition ne
+// garde pas (autres langues, ordre des colonnes, feuilles de plus) n'y est pas ; le
+// fichier d'origine se télécharge par /versions/{id}/fichier.
 formulairesTerrainRouter.get(
   '/versions/:id/export',
   ...roles,
@@ -628,13 +680,14 @@ formulairesTerrainRouter.put(
       throw new ApiError(409, `La version ${v.numero} vient ${v.origine === 'copie' ? 'd’une copie' : 'd’un téléversement'} : son fichier ne se réécrit pas. Enregistrez une nouvelle version.`);
     }
     // L'identifiant reste celui du formulaire : le téléphone range un formulaire par lui.
-    const r = controlerDefinition(saisieDe(d.definition, v.code));
+    const r = controlerDefinition(saisieDe(d.definition, v.numero, v.code));
     if (!r.valide || !r.definition) return refuserEdition(res, r);
     const c = classeurEdite(r.octets);
     await conserver(c);
     try {
       const sortie = await withTransaction(async (client) => {
         await client.query(`SELECT pg_advisory_xact_lock(hashtext('formulaire_terrain:' || $1))`, [v.formulaire_id]);
+        await exigerVersionNeuve(client, v.formulaire_id, r.definition!.formulaire.version, v.id);
         const maj = await client.query<{ id: string; numero: number; etat: string }>(
           `UPDATE formulaires_terrain_versions
               SET definition = $2, avis = $3, version_xlsform = $4, fichier_nom = $5, fichier_chemin = $6, fichier_sha256 = $7, fichier_taille = $8
@@ -796,22 +849,49 @@ formulairesTerrainRouter.post(
         ? [{ feuille: 'settings' as const, ligne: null, colonne: 'form_id', element: null,
              message: `Le code envoyé (${d.definition.formulaire.id}) n’est pas celui du formulaire (${form.code}) : la version porte le code du formulaire.` }]
         : [];
-    const r = controlerDefinition(saisieDe(d.definition, form.code));
+    // Le numéro que la version recevra : sa version XLSForm le porte. Il est relu sous le
+    // verrou ; une autre version enregistrée entre-temps donne un 409, rien n'est inscrit.
+    const prevu = (await queryOne<{ n: number }>(
+      'SELECT COALESCE(max(numero), 0) + 1 AS n FROM formulaires_terrain_versions WHERE formulaire_id = $1', [form.id]
+    ))?.n ?? 1;
+    const r = controlerDefinition(saisieDe(d.definition, prevu, form.code));
     if (!r.valide || !r.definition) return refuserEdition(res, r);
     const def = r.definition;
     const avis = [...r.avis, ...avisCode];
+    const paramsDoublon = [form.id, JSON.stringify(def), !d.definition.formulaire.version];
+    const dejaLa = (v: { id: string; numero: number; etat: string }) =>
+      res.json({
+        formulaireId: form.id, version: v, resume: r.resume,
+        avis: [{ feuille: 'settings' as const, ligne: null, colonne: 'version', element: null,
+                 message: `Cette définition est déjà celle du brouillon ${v.numero} : aucune version n’a été ajoutée.` }],
+      });
+    // Le double envoi : vu avant d'écrire le classeur, puis de nouveau sous le verrou (deux envois simultanés).
+    const avant = await queryOne<{ id: string; numero: number; etat: string }>(SQL_DOUBLON, paramsDoublon);
+    if (avant) return dejaLa(avant);
     const c = classeurEdite(r.octets);
     await conserver(c);
     try {
-      const version = await withTransaction((client) =>
-        inscrireVersion(
+      const sortie = await withTransaction(async (client) => {
+        await client.query(`SELECT pg_advisory_xact_lock(hashtext('formulaire_terrain:' || $1))`, [form.id]);
+        const existant = (await client.query<{ id: string; numero: number; etat: string }>(SQL_DOUBLON, paramsDoublon)).rows[0];
+        if (existant) return { existant, version: null };
+        const n = (await client.query<{ n: number }>(
+          'SELECT COALESCE(max(numero), 0) + 1 AS n FROM formulaires_terrain_versions WHERE formulaire_id = $1', [form.id]
+        )).rows[0].n;
+        if (n !== prevu) {
+          throw new ApiError(409, `Une autre version de ce formulaire vient d’être enregistrée (version ${n - 1}) : rouvrez le formulaire, puis enregistrez de nouveau.`);
+        }
+        await exigerVersionNeuve(client, form.id, def.formulaire.version, null);
+        const version = await inscrireVersion(
           client, form.id,
           { nom: `${form.code}.xlsx`, chemin: c.chemin, sha256: c.sha256, taille: c.taille },
           { definition: def, avis, version: def.formulaire.version },
           'editeur', null
-        )
-      );
-      res.status(201).json({ formulaireId: form.id, version, avis, resume: r.resume });
+        );
+        return { existant: null, version };
+      });
+      if (sortie.existant) return dejaLa(sortie.existant);
+      res.status(201).json({ formulaireId: form.id, version: sortie.version, avis, resume: r.resume });
     } catch (err) {
       traduireErreur(err);
     }

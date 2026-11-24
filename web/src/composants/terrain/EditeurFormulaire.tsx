@@ -599,7 +599,10 @@ function PanneauQuestion({
   onChanger: (champs: Partial<NoeudEdite>) => void;
   onListe: (nom: string, choix: Choix[]) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const ar = i18n.language.startsWith('ar');
+  // Les choix d'une condition se lisent dans la langue de l'écran, comme partout ailleurs.
+  const texteChoix = (c: Choix) => (ar ? c.libelle.ar || c.libelle.fr : c.libelle.fr || c.libelle.ar) || c.nom;
   const verrouille = !!q.neutralise;
   const condition = lireCondition(q.relevant);
   const source = condition ? autres.find((x) => x.nom === condition.question) ?? null : null;
@@ -763,13 +766,19 @@ function PanneauQuestion({
                 value={condition?.question ?? ''}
                 disabled={verrouille}
                 aria-label={t('editeurFormulaire.conditionQuestion')}
-                onChange={(e) =>
+                onChange={(e) => {
+                  // L'opérateur suit la question choisie : sur un choix multiple, « = » ne serait
+                  // vrai que pour une seule case cochée, et le menu n'offre que « a coché », qui
+                  // ne déclenche aucun changement quand il est seul.
+                  const nouvelle = autres.find((x) => x.nom === e.target.value) ?? null;
+                  const multiple = nouvelle?.type === 'select_multiple';
+                  const precedent = condition?.operateur ?? '=';
+                  const operateur: Condition['operateur'] = multiple ? 'selected' : precedent === 'selected' ? '=' : precedent;
+                  const numerique = nouvelle?.type === 'integer' || nouvelle?.type === 'decimal';
                   onChanger({
-                    relevant: e.target.value
-                      ? ecrireCondition({ question: e.target.value, operateur: condition?.operateur ?? '=', valeur: condition?.valeur ?? '' }, false)
-                      : null,
-                  })
-                }
+                    relevant: e.target.value ? ecrireCondition({ question: e.target.value, operateur, valeur: condition?.valeur ?? '' }, numerique) : null,
+                  });
+                }}
                 className="min-h-11 rounded-lg border border-ardoise-300 px-2 text-sm"
               >
                 <option value="">{t('editeurFormulaire.toujours')}</option>
@@ -800,7 +809,7 @@ function PanneauQuestion({
                     >
                       <option value="" />
                       {listes[source.liste].map((c) => (
-                        <option key={c.nom} value={c.nom}>{c.libelle.fr ?? c.nom}</option>
+                        <option key={c.nom} value={c.nom}>{texteChoix(c)}</option>
                       ))}
                     </select>
                   ) : (

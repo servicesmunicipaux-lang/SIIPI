@@ -298,6 +298,15 @@ export function telechargerExportFormulaire(versionId: string): Promise<void> {
   return telecharger(`/formulaires-terrain/versions/${encodeURIComponent(versionId)}/export`, 'formulaire_xlsform.zip');
 }
 
+// --- Jalon F, F6 : les relevés de terrain dans le portail ---
+export type LigneReleveTerrain = Reponse<'/releves-terrain', 'get'>[number];
+export type FicheReleveTerrain = Reponse<'/releves-terrain/{id}', 'get'>;
+export type IntegrationReleveTerrain = Reponse<'/releves-terrain/{id}/integration', 'post'>;
+/** Une collecte en GPX, KML ou GeoJSON (F6.7) : la collecte corrigée, comme un circuit. */
+export function telechargerReleveTerrain(id: string, format: FormatFichierCircuit): Promise<void> {
+  return telecharger(`/releves-terrain/${encodeURIComponent(id)}/fichier?format=${format}`, `releve.${format}`);
+}
+
 // --- Jalon G, lot G1 : les listes des assimilés, les grilles tarifaires ---
 export type ListesAssimiles = Reponse<'/listes-assimiles', 'get'>;
 export type ElementListeAssimiles = ListesAssimiles['listes'][number]['elements'][number];
@@ -1473,6 +1482,27 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ definition }),
     }),
+
+  // --- Jalon F, F6 : les relevés de terrain (décisions : le directeur ; la FNCT lit) ---
+  relevesTerrain: (communeId: string, filtre: { etat?: string; du?: string; au?: string } = {}) => {
+    const q = new URLSearchParams({ communeId });
+    for (const [k, v] of Object.entries(filtre)) if (v) q.set(k, v);
+    return requete<LigneReleveTerrain[]>(`/releves-terrain?${q.toString()}`);
+  },
+  releveTerrain: (id: string) => requete<FicheReleveTerrain>(`/releves-terrain/${encodeURIComponent(id)}`),
+  auteurReleveTerrain: (id: string) => requete<{ auteur: string | null; journalise: true }>(`/releves-terrain/${encodeURIComponent(id)}/auteur`),
+  validerReleveTerrain: (id: string) =>
+    requete<unknown>(`/releves-terrain/${encodeURIComponent(id)}/validation`, { method: 'POST', body: '{}' }),
+  rejeterReleveTerrain: (id: string, motif: string) =>
+    requete<unknown>(`/releves-terrain/${encodeURIComponent(id)}/rejet`, { method: 'POST', body: JSON.stringify({ motif }) }),
+  corrigerReleveTerrain: (id: string, saisie: Corps<'/releves-terrain/{id}/corrections', 'post'>) =>
+    requete<unknown>(`/releves-terrain/${encodeURIComponent(id)}/corrections`, { method: 'POST', body: JSON.stringify(saisie) }),
+  integrerReleveTerrain: (id: string, saisie: Corps<'/releves-terrain/{id}/integration', 'post'>) =>
+    requete<IntegrationReleveTerrain>(`/releves-terrain/${encodeURIComponent(id)}/integration`, { method: 'POST', body: JSON.stringify(saisie) }),
+  rattacherObjetLibre: (mediaId: string, saisie: Corps<'/releves-terrain/medias/{id}/rattachement', 'post'>) =>
+    requete<unknown>(`/releves-terrain/medias/${encodeURIComponent(mediaId)}/rattachement`, { method: 'POST', body: JSON.stringify(saisie) }),
+  deciderElementPropose: (elementId: string, saisie: Corps<'/releves-terrain/elements/{id}/decision', 'post'>) =>
+    requete<unknown>(`/releves-terrain/elements/${encodeURIComponent(elementId)}/decision`, { method: 'POST', body: JSON.stringify(saisie) }),
 
   // --- Jalon G, lot G1 : les grilles tarifaires (écriture : le directeur) ---------
   grillesTarifaires: (communeId: string) =>

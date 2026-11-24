@@ -570,6 +570,10 @@ chk "aucune colonne de personne dans la zone de dépôt, hors terrain_sessions.d
     "$(sql "SELECT string_agg(table_name || '.' || column_name, ',') FROM information_schema.columns WHERE table_name LIKE 'terrain\_%' AND (column_name ~ '(user|depos|agent|auteur|compte|par$|nom)')")"
 chk "le déposant est illisible par l'API (privilège de colonne retiré)" 1 \
     "$($PSQL -c "BEGIN; SET LOCAL ROLE siipi_app; SELECT depose_par FROM terrain_sessions LIMIT 1; ROLLBACK;" 2>&1 | grep -c 'permission denied')"
+# Les statistiques d'abord : les 70 000 points de trace viennent d'entrer, et tant que l'autovacuum ne les a
+# pas comptés le planificateur croit la table presque vide ; il joint alors le journal d'audit point par point
+# (boucle imbriquée sous RLS), et la jointure ci-dessous a tourné plus de quarante minutes.
+$PSQL -c "ANALYZE terrain_points_trace; ANALYZE terrain_medias; ANALYZE audit_log;" >/dev/null 2>&1
 # Le journal d'audit, lu comme le lit le directeur de la commune (son identité, sous siipi_app).
 sous_directeur_a() { $PSQL -c "BEGIN; SELECT set_config('app.user_id', gen_random_uuid()::text, true), set_config('app.role', 'admin_commune', true), set_config('app.commune_id', '$A', true); SET LOCAL ROLE siipi_app; $1; ROLLBACK;" 2>/dev/null | grep -E '^[0-9]+$' | tail -1; }
 chk "le directeur lit au journal la réception des collectes et des fichiers de terrain, mais jamais le déposant : ni changed_by d'un agent, ni depose_par" "1|0|0" \
@@ -582,7 +586,7 @@ chk "le journal garde la réception, jamais une position (aucune ligne des point
     "$(sql "SELECT count(*) FROM audit_log WHERE table_name = 'terrain_sessions' AND record_id IN ('$C1','$C2','$C3')")|$(sql "SELECT count(*) FROM audit_log WHERE table_name IN ('terrain_points_trace','terrain_troncons','terrain_points_releves','terrain_reponses','terrain_medias')")"
 chk "les gestes de l'agent sont au journal, mais rien n'est compté comme saisie de la commune (app._saisies_communales : directeur et prestataire seuls)" "1|1" \
     "$(sql "SELECT (count(*) >= 2)::int FROM audit_log WHERE commune_id = '$A' AND changed_by_role = 'agent_terrain'")|$(sql "SELECT ((SELECT count(*) FROM app._saisies_communales() WHERE commune_id = '$A') = (SELECT count(*) FROM audit_log WHERE commune_id = '$A' AND changed_by_role IN ('admin_commune', 'gestionnaire_prestataire')))::int")"
-chk "les huit tables de la zone de dépôt (renvois différents compris) : RLS activée et forcée" "8|8" \
+chk "les onze tables de la zone de dépôt (renvois différents ; décisions, corrections et rattachements de F6 compris) : RLS activée et forcée" "11|11" \
     "$(sql "SELECT count(*) FROM pg_class WHERE relname LIKE 'terrain\_%' AND relkind = 'r' AND relrowsecurity")|$(sql "SELECT count(*) FROM pg_class WHERE relname LIKE 'terrain\_%' AND relkind = 'r' AND relforcerowsecurity")"
 chk "une collecte reçue ne se modifie pas (en base)" 1 \
     "$($PSQL -c "UPDATE terrain_sessions SET voyage = 2 WHERE id = '$C1'" 2>&1 | grep -c TERRAIN_FIGE)"

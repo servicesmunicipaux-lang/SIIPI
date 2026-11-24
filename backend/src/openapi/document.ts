@@ -141,6 +141,7 @@ import {
   retraitVersionSchema,
 } from '../routes/formulairesTerrain.routes.js';
 import { collecteSchema, declarationMediaSchema, LIMITES_TERRAIN, LISTES_SERVIES } from '../routes/terrain.routes.js';
+import { DESCRIPTION_TAG_RELEVES, inscrireRelevesTerrain, TAG_RELEVES } from './relevesTerrain.js';
 import {
   demandeCarteSchema,
   pieceCarteSchema,
@@ -10240,23 +10241,34 @@ registry.registerPath({
   summary: 'Créer un formulaire dans l’éditeur (version 1, brouillon) (F1b)',
   description:
     `${MEME_CONTROLE} La FNCT : un formulaire national (sans communeId) ; le directeur : un formulaire de sa commune. Le code est definition.formulaire.id. ` +
-    'depuisVersionId (F1b.8) : la version du formulaire type dont il est parti — pour une commune, la version publiée d’un formulaire type.',
+    'depuisVersionId (F1b.8) : la version du formulaire type dont il est parti — pour la commune comme pour la FNCT, la version publiée d’un formulaire type (403 sinon) ; ' +
+    'la définition envoyée doit en garder au moins une question (409 sinon). Une question qui n’est ni un groupe ni une répétition ne porte pas d’enfants (400). ' +
+    'Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, suivie du numéro de la version (AAAAMMJJhhmmss_v1).',
   security: SECURISE,
   request: { query: qCommuneFormulaire, body: { content: { 'application/json': { schema: editeurSchema } } } },
   responses: {
     ...REPONSES_COMMUNES,
     201: json(VersionCreee, 'Formulaire et version 1 enregistrés, en brouillon (origine editeur).'),
-    409: json(Erreur, 'Un formulaire de ce code existe déjà dans ce périmètre.'),
+    409: json(Erreur, 'Un formulaire de ce code existe déjà dans ce périmètre, ou la définition ne garde aucune question de la version de départ.'),
     ...REFUS_EDITION,
   },
 });
 registry.registerPath({
   method: 'post', path: '/formulaires-terrain/{id}/editeur', tags: [TAG_FORMULAIRES],
   summary: 'Enregistrer une nouvelle version conçue dans l’éditeur (F1b)',
-  description: `${MEME_CONTROLE} Numérotée à la suite, en brouillon ; elle porte le code du formulaire.`,
+  description:
+    `${MEME_CONTROLE} Numérotée à la suite, en brouillon ; elle porte le code du formulaire. Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, ` +
+    'suivie du numéro de la version (AAAAMMJJhhmmss_v3). Un double envoi ne crée pas de seconde version : quand la dernière version est un brouillon de l’éditeur ' +
+    'à la même définition, elle est rendue (200).',
   security: SECURISE,
   request: { params: pFormulaire, body: { content: { 'application/json': { schema: editeurVersionSchema } } } },
-  responses: { ...REPONSES_COMMUNES, 201: json(VersionCreee, 'Version enregistrée, en brouillon (origine editeur).'), ...REFUS_EDITION },
+  responses: {
+    ...REPONSES_COMMUNES,
+    200: json(VersionCreee, 'Cette définition est déjà celle du dernier brouillon : il est rendu, aucune version n’est ajoutée.'),
+    201: json(VersionCreee, 'Version enregistrée, en brouillon (origine editeur).'),
+    409: json(Erreur, 'Une autre version vient d’être enregistrée, ou la version XLSForm envoyée est déjà celle d’une autre version du formulaire.'),
+    ...REFUS_EDITION,
+  },
 });
 registry.registerPath({
   method: 'put', path: '/formulaires-terrain/versions/{id}/definition', tags: [TAG_FORMULAIRES],
@@ -10273,8 +10285,11 @@ registry.registerPath({
   summary: 'Exporter une version en XLSForm, pour Kobo (F1b.7)',
   description:
     'Une archive zip : le classeur XLSForm écrit d’après la définition gardée, un CSV par fichier joint que le formulaire nomme (ses colonnes, sans ligne : ' +
-    'SIIPI en sert le contenu au téléphone), et un LISEZMOI. Pour une version de l’éditeur, le classeur est son fichier d’origine, à l’octet près. ' +
-    'Les fichiers neutralisés (personnel.csv) ne sont jamais joints.',
+    'SIIPI en sert le contenu au téléphone), et un LISEZMOI. Pour une version de l’éditeur, le classeur est son fichier d’origine, à l’octet près ; ' +
+    'pour une version téléversée ou copiée, ce n’est qu’une réécriture d’après la définition (les langues autres que FR et AR, l’ordre des colonnes, ' +
+    'les feuilles de plus n’y sont pas) : le fichier d’origine se télécharge par /formulaires-terrain/versions/{id}/fichier. ' +
+    'Un fichier que seuls des éléments neutralisés nomment (personnel.csv) est joint vide — ses en-têtes, aucune ligne, aucun nom — pour que Kobo déploie le formulaire. ' +
+    'Le titre arabe n’est pas écrit dans settings (XLSForm ne le lit pas) : il se ressaisit au téléversement.',
   security: SECURISE,
   request: { params: pFormulaire },
   responses: {
@@ -10443,6 +10458,9 @@ registry.registerPath({
   },
 });
 
+// Les relevés de terrain dans le portail (jalon F, F6, migration 110).
+inscrireRelevesTerrain(registry, { SECURISE, json, REPONSES_COMMUNES, Erreur });
+
 // ---------------------------------------------------------------------------
 // Génération
 // ---------------------------------------------------------------------------
@@ -10509,6 +10527,7 @@ export function genererDocumentOpenApi() {
       { name: 'Grilles tarifaires', description: "Les grilles tarifaires des conventions de propreté (jalon G, lot G1) : une par arrêté, applicable seulement approuvée par la tutelle, alors figée. Aucun montant n'y est calculé." },
       { name: 'Formulaires de terrain', description: "Jalon F, F1 : les XLSForm téléversés, contrôlés et convertis en une définition JSON ; leurs versions (brouillon, publiée, retirée), leur affectation et la bibliothèque des formulaires types." },
       { name: 'API terrain', description: "Jalon F, F2 : l'application de collecte (rôle agent_terrain) — formulaires et listes de sa commune, envoi des collectes et de leurs médias par morceaux dans la zone de dépôt. Contrat : docs/specs_metier/jalon_f/API_TERRAIN.md." },
+      { name: TAG_RELEVES, description: DESCRIPTION_TAG_RELEVES },
       { name: 'Supervision', description: "État de santé de l'API." },
     ],
   });

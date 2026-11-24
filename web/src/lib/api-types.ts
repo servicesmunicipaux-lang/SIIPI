@@ -35392,7 +35392,7 @@ export interface paths {
         put?: never;
         /**
          * Créer un formulaire dans l’éditeur (version 1, brouillon) (F1b)
-         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. La FNCT : un formulaire national (sans communeId) ; le directeur : un formulaire de sa commune. Le code est definition.formulaire.id. depuisVersionId (F1b.8) : la version du formulaire type dont il est parti — pour une commune, la version publiée d’un formulaire type.
+         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. La FNCT : un formulaire national (sans communeId) ; le directeur : un formulaire de sa commune. Le code est definition.formulaire.id. depuisVersionId (F1b.8) : la version du formulaire type dont il est parti — pour la commune comme pour la FNCT, la version publiée d’un formulaire type (403 sinon) ; la définition envoyée doit en garder au moins une question (409 sinon). Une question qui n’est ni un groupe ni une répétition ne porte pas d’enfants (400). Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, suivie du numéro de la version (AAAAMMJJhhmmss_v1).
          */
         post: {
             parameters: {
@@ -35513,7 +35513,7 @@ export interface paths {
                         "application/json": components["schemas"]["Erreur"];
                     };
                 };
-                /** @description Un formulaire de ce code existe déjà dans ce périmètre. */
+                /** @description Un formulaire de ce code existe déjà dans ce périmètre, ou la définition ne garde aucune question de la version de départ. */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -35583,7 +35583,7 @@ export interface paths {
         put?: never;
         /**
          * Enregistrer une nouvelle version conçue dans l’éditeur (F1b)
-         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. Numérotée à la suite, en brouillon ; elle porte le code du formulaire.
+         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. Numérotée à la suite, en brouillon ; elle porte le code du formulaire. Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, suivie du numéro de la version (AAAAMMJJhhmmss_v3). Un double envoi ne crée pas de seconde version : quand la dernière version est un brouillon de l’éditeur à la même définition, elle est rendue (200).
          */
         post: {
             parameters: {
@@ -35629,6 +35629,43 @@ export interface paths {
                 };
             };
             responses: {
+                /** @description Cette définition est déjà celle du dernier brouillon : il est rendu, aucune version n’est ajoutée. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            formulaireId: string;
+                            version: {
+                                /** Format: uuid */
+                                id: string;
+                                numero: number;
+                                /** @enum {string} */
+                                etat: "brouillon" | "publie" | "retire";
+                            };
+                            avis?: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                            resume?: {
+                                questions: number;
+                                groupes: number;
+                                repetitions: number;
+                                listes: number;
+                                /** @description Éléments neutralisés : gardés dans la définition, marqués, jamais affichés, collectés ni envoyés (ce qui désigne une personne, DECISIONS_2026-11-12 § 3). */
+                                neutralises: number;
+                                langues: ("fr" | "ar")[];
+                            } | null;
+                        };
+                    };
+                };
                 /** @description Version enregistrée, en brouillon (origine editeur). */
                 201: {
                     headers: {
@@ -35695,6 +35732,15 @@ export interface paths {
                 };
                 /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Une autre version vient d’être enregistrée, ou la version XLSForm envoyée est déjà celle d’une autre version du formulaire. */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -35950,7 +35996,7 @@ export interface paths {
         };
         /**
          * Exporter une version en XLSForm, pour Kobo (F1b.7)
-         * @description Une archive zip : le classeur XLSForm écrit d’après la définition gardée, un CSV par fichier joint que le formulaire nomme (ses colonnes, sans ligne : SIIPI en sert le contenu au téléphone), et un LISEZMOI. Pour une version de l’éditeur, le classeur est son fichier d’origine, à l’octet près. Les fichiers neutralisés (personnel.csv) ne sont jamais joints.
+         * @description Une archive zip : le classeur XLSForm écrit d’après la définition gardée, un CSV par fichier joint que le formulaire nomme (ses colonnes, sans ligne : SIIPI en sert le contenu au téléphone), et un LISEZMOI. Pour une version de l’éditeur, le classeur est son fichier d’origine, à l’octet près ; pour une version téléversée ou copiée, ce n’est qu’une réécriture d’après la définition (les langues autres que FR et AR, l’ordre des colonnes, les feuilles de plus n’y sont pas) : le fichier d’origine se télécharge par /formulaires-terrain/versions/{id}/fichier. Un fichier que seuls des éléments neutralisés nomment (personnel.csv) est joint vide — ses en-têtes, aucune ligne, aucun nom — pour que Kobo déploie le formulaire. Le titre arabe n’est pas écrit dans settings (XLSForm ne le lit pas) : il se ressaisit au téléversement.
          */
         get: {
             parameters: {
@@ -36932,6 +36978,1361 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/releves-terrain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Les collectes reçues d’une commune (F6.1)
+         * @description Par date (jour de Tunis), formulaire et état — jamais par agent : la liste ne connaît pas l’auteur, et n’offre ni colonne, ni filtre, ni tri par auteur (DECISIONS_2026-11-12.md § 3). Directeur et FNCT.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    communeId?: string;
+                    etat?: "recue" | "validee" | "rejetee" | "integree";
+                    formulaireId?: string;
+                    du?: string;
+                    au?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Les collectes, les plus récentes d’abord (500 au plus). */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** @description Jour métier, à Tunis. */
+                            jour_tunis: string;
+                            /** @description Instant ISO 8601 (UTC). */
+                            commence_le: string;
+                            /** @description Instant ISO 8601 (UTC). */
+                            termine_le: string;
+                            /** @description Instant ISO 8601 (UTC). */
+                            recu_le: string;
+                            /** @enum {string} */
+                            etat: "recue" | "validee" | "rejetee" | "integree";
+                            /** Format: uuid */
+                            formulaire_id: string;
+                            formulaire_titre_fr: string;
+                            formulaire_titre_ar: string | null;
+                            formulaire_numero: number;
+                            engin_id: string | null;
+                            engin_immatriculation: string | null;
+                            engin_propose: boolean;
+                            /** Format: uuid */
+                            circuit_id: string | null;
+                            circuit_nom: string | null;
+                            circuit_propose: boolean;
+                            voyage: number | null;
+                            avis: number;
+                            points_trace: number;
+                            troncons: number;
+                            points_releves: number;
+                            objets_libres: number;
+                            elements_en_attente: number;
+                            renvois_differents: number;
+                        }[];
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/releves-terrain/medias/{id}/rattachement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rattacher un objet libre (F6.6)
+         * @description Le seul directeur de la commune de la collecte (admin_commune, son périmètre réel) : la FNCT lit, elle ne décide pas. Un tronçon ou un point relevé de la collecte, ou un arrêt de la commune ; « aucun » le détache. Ajouté, jamais réécrit.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        cible: "troncon" | "point_releve" | "arret" | "aucun";
+                        /** Format: uuid */
+                        id?: string | null;
+                        /** @default false */
+                        propositionSuivie?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Rattaché. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            cible: string;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description L’état de la collecte (ou de l’élément) ne permet pas ce geste : le message dit lequel. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Refusé par la base, avec ce qu’il faut corriger. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/releves-terrain/elements/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Décider d’un élément proposé (F6.5)
+         * @description Le seul directeur de la commune de la collecte (admin_commune, son périmètre réel) : la FNCT lit, elle ne décide pas. Accepté (l’élément entré au registre depuis la proposition), rapproché d’un existant, ou rejeté avec motif. Une décision ne se reprend pas.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        issue: "accepte" | "rapproche" | "rejete";
+                        reference?: string;
+                        motif?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Décidé. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            issue: string;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description L’état de la collecte (ou de l’élément) ne permet pas ce geste : le message dit lequel. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Refusé par la base, avec ce qu’il faut corriger. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/releves-terrain/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * La fiche d’une collecte (F6.2)
+         * @description Trajet (points avec vitesse et précision), tronçons et leur type, points relevés, objets libres et leur proposition de rattachement, réponses, éléments proposés, décisions. La donnée brute et, par-dessus, les corrections de la commune. Jamais le déposant.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description La collecte. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description La session reçue — jamais son déposant. */
+                            session: {
+                                /** Format: uuid */
+                                id: string;
+                                commune_id: string;
+                                formulaire_titre_fr: string;
+                                formulaire_titre_ar: string | null;
+                                formulaire_numero: number;
+                                version_retiree: boolean;
+                                engin_id: string | null;
+                                engin_immatriculation: string | null;
+                                engin_propose: boolean;
+                                /** Format: uuid */
+                                circuit_id: string | null;
+                                circuit_nom: string | null;
+                                circuit_propose: boolean;
+                                voyage: number | null;
+                                /** @description Instant ISO 8601 (UTC). */
+                                commence_le: string;
+                                /** @description Instant ISO 8601 (UTC). */
+                                termine_le: string;
+                                jour_tunis: string;
+                                /** @description Instant ISO 8601 (UTC). */
+                                recu_le: string;
+                                /** @enum {string} */
+                                etat: "recue" | "validee" | "rejetee" | "integree";
+                                avis: string[];
+                            };
+                            reponses: {
+                                question: string;
+                                valeur: string;
+                                saisie_autre: boolean;
+                            }[];
+                            trace: {
+                                numero: number;
+                                /** @description Instant ISO 8601 (UTC). */
+                                horodatage: string;
+                                lat: number;
+                                lng: number;
+                                altitude: number | null;
+                                precision_m: number | null;
+                                vitesse_kmh: number | null;
+                                cap: number | null;
+                                ecarte: boolean;
+                                motif_ecart: string | null;
+                            }[];
+                            troncons: {
+                                /** Format: uuid */
+                                id: string;
+                                numero: number;
+                                rang_debut: number;
+                                rang_fin: number | null;
+                                rang_debut_recu: number;
+                                rang_fin_recu: number | null;
+                                /** @description Instant ISO 8601 (UTC). */
+                                ouvert_le: string;
+                                /** @description Instant ISO 8601 (UTC). */
+                                ferme_le: string | null;
+                                /** @enum {string|null} */
+                                mode_collecte: "porte_a_porte" | "conteneurs" | "mixte" | null;
+                                /** @enum {string|null} */
+                                mode_origine: "correction" | "reponse" | null;
+                                ecarte: boolean;
+                                corrections: string[];
+                                reponses: {
+                                    question: string;
+                                    valeur: string;
+                                    saisie_autre: boolean;
+                                }[];
+                            }[];
+                            points: {
+                                /** Format: uuid */
+                                id: string;
+                                numero: number;
+                                /** Format: uuid */
+                                troncon_id: string | null;
+                                rang_trace: number | null;
+                                /** @description Instant ISO 8601 (UTC). */
+                                horodatage: string | null;
+                                lat: number | null;
+                                lng: number | null;
+                                lat_recue: number | null;
+                                lng_recue: number | null;
+                                precision_m: number | null;
+                                source_position: string | null;
+                                type: string | null;
+                                /** @enum {string|null} */
+                                type_origine: "correction" | "reponse" | null;
+                                types_lus: string[];
+                                ecarte: boolean;
+                                corrections: string[];
+                                reponses: {
+                                    question: string;
+                                    valeur: string;
+                                    saisie_autre: boolean;
+                                }[];
+                            }[];
+                            medias: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                nature: "photo" | "son" | "video" | "note";
+                                libre: boolean;
+                                question: string | null;
+                                /** Format: uuid */
+                                instance_id: string | null;
+                                /** Format: uuid */
+                                troncon_id: string | null;
+                                rang_trace: number | null;
+                                /** @description Instant ISO 8601 (UTC). */
+                                horodatage: string;
+                                lat: number | null;
+                                lng: number | null;
+                                precision_m: number | null;
+                                duree_s: number | null;
+                                texte: string | null;
+                                type_mime: string | null;
+                                etat: string;
+                                motif_refus: string | null;
+                                /** Format: uuid */
+                                fichier_id: string | null;
+                                rattachement: {
+                                    /** @enum {string} */
+                                    cible: "troncon" | "point_releve" | "arret" | "aucun";
+                                    /** Format: uuid */
+                                    id: string | null;
+                                    proposition_suivie: boolean;
+                                    /** @description Instant ISO 8601 (UTC). */
+                                    rattache_le: string;
+                                } | null;
+                                /** @description Ce que SIIPI propose (le plus proche par la position, sinon par l’heure) ; seule la commune rattache. */
+                                proposition: {
+                                    /** @enum {string} */
+                                    cible: "troncon" | "point_releve" | "arret";
+                                    /** Format: uuid */
+                                    id: string;
+                                    distance_m: number | null;
+                                    ecart_s: number | null;
+                                } | null;
+                            }[];
+                            elements: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                nature: "engin" | "circuit" | "point";
+                                liste_siipi: string;
+                                question: string;
+                                /** Format: uuid */
+                                instance_id: string | null;
+                                valeur: string;
+                                /** @enum {string} */
+                                issue: "en_attente" | "accepte" | "rapproche" | "rejete";
+                                registre_id: string | null;
+                                rapproche_de: string | null;
+                                motif: string | null;
+                                /** @description Instant ISO 8601 (UTC). */
+                                decide_le: string | null;
+                            }[];
+                            renvois_differents: {
+                                /** @description Instant ISO 8601 (UTC). */
+                                recu_le: string;
+                                empreinte_envoi: string;
+                            }[];
+                            decisions: {
+                                etat_avant: string;
+                                etat: string;
+                                motif: string | null;
+                                /** Format: uuid */
+                                circuit_id: string | null;
+                                circuit_nom: string | null;
+                                bilan?: unknown;
+                                /** @description Instant ISO 8601 (UTC). */
+                                decide_le: string;
+                            }[];
+                            arrets: {
+                                /** Format: uuid */
+                                id: string;
+                                voyage: number;
+                                ordre: number;
+                                type: string;
+                                lat: number;
+                                lng: number;
+                                heure_observee: string | null;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/releves-terrain/{id}/auteur": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * L’auteur de cette collecte (lecture journalisée)
+         * @description Le seul directeur de la commune, collecte par collecte ; chaque lecture entre au journal des consultations (access_log.terrain_session_ids). Aucune liste ni aucun agrégat par auteur (point ouvert 1, variante B du cadrage).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description L’auteur. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            auteur: string | null;
+                            /** @enum {boolean} */
+                            journalise: true;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/releves-terrain/{id}/fichier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Exporter une collecte en GPX, KML ou GeoJSON (F6.7)
+         * @description La collecte corrigée, comme un circuit : le tracé gardé, les points relevés en arrêts ; le GeoJSON porte aussi chaque tronçon et son type.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    format?: "gpx" | "kml" | "geojson";
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Le fichier, en pièce jointe. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/gpx+xml": string;
+                        "application/vnd.google-earth.kml+xml": string;
+                        "application/geo+json": string;
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/releves-terrain/{id}/validation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Valider une collecte
+         * @description Le seul directeur de la commune de la collecte (admin_commune, son périmètre réel) : la FNCT lit, elle ne décide pas. reçue → validée. Au journal d’audit (F6.8).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Validée. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            session_id: string;
+                            etat_avant: string;
+                            /** @enum {string} */
+                            etat: "recue" | "validee" | "rejetee" | "integree";
+                            motif: string | null;
+                            /** @description Instant ISO 8601 (UTC). */
+                            decide_le: string;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description L’état de la collecte (ou de l’élément) ne permet pas ce geste : le message dit lequel. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/releves-terrain/{id}/rejet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rejeter une collecte
+         * @description Le seul directeur de la commune de la collecte (admin_commune, son périmètre réel) : la FNCT lit, elle ne décide pas. reçue ou validée → rejetée, avec motif. Rien n’est effacé ; au journal d’audit (F6.8).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        motif: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Rejetée. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** Format: uuid */
+                            session_id: string;
+                            etat_avant: string;
+                            /** @enum {string} */
+                            etat: "recue" | "validee" | "rejetee" | "integree";
+                            motif: string | null;
+                            /** @description Instant ISO 8601 (UTC). */
+                            decide_le: string;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description L’état de la collecte (ou de l’élément) ne permet pas ce geste : le message dit lequel. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/releves-terrain/{id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Corriger une collecte (F6.3)
+         * @description Le seul directeur de la commune de la collecte (admin_commune, son périmètre réel) : la FNCT lit, elle ne décide pas. Déplacer un point, changer son type, l’écarter ; corriger les bornes d’un tronçon, son type, l’écarter — à côté de la donnée brute, qui ne change jamais. retourBrut revient à la donnée reçue.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        nature: "position_point";
+                        /** Format: uuid */
+                        objetId: string;
+                        /** @default false */
+                        retourBrut?: boolean;
+                        latitude?: number;
+                        longitude?: number;
+                        motif?: string;
+                    } | {
+                        /** @enum {string} */
+                        nature: "type_point";
+                        /** Format: uuid */
+                        objetId: string;
+                        /** @default false */
+                        retourBrut?: boolean;
+                        /** @enum {string} */
+                        typePoint?: "porte_a_porte" | "point_de_collecte" | "debut_collecte" | "fin_collecte" | "point_noir" | "centre_transfert" | "hors_conteneur" | "parc_municipal" | "autre";
+                        motif?: string;
+                    } | {
+                        /** @enum {string} */
+                        nature: "ecarter_point";
+                        /** Format: uuid */
+                        objetId: string;
+                        /** @default false */
+                        retourBrut?: boolean;
+                        ecarte?: boolean;
+                        motif?: string;
+                    } | {
+                        /** @enum {string} */
+                        nature: "bornes_troncon";
+                        /** Format: uuid */
+                        objetId: string;
+                        /** @default false */
+                        retourBrut?: boolean;
+                        rangDebut?: number;
+                        rangFin?: number;
+                        motif?: string;
+                    } | {
+                        /** @enum {string} */
+                        nature: "type_troncon";
+                        /** Format: uuid */
+                        objetId: string;
+                        /** @default false */
+                        retourBrut?: boolean;
+                        /** @enum {string} */
+                        modeCollecte?: "porte_a_porte" | "conteneurs" | "mixte";
+                        motif?: string;
+                    } | {
+                        /** @enum {string} */
+                        nature: "ecarter_troncon";
+                        /** Format: uuid */
+                        objetId: string;
+                        /** @default false */
+                        retourBrut?: boolean;
+                        ecarte?: boolean;
+                        motif?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Correction inscrite. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            nature: string;
+                            retour_brut: boolean;
+                            corrige_le?: unknown;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description L’état de la collecte (ou de l’élément) ne permet pas ce geste : le message dit lequel. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Refusé par la base, avec ce qu’il faut corriger. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/releves-terrain/{id}/integration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Intégrer une collecte validée dans un circuit (F6.4)
+         * @description Le seul directeur de la commune de la collecte (admin_commune, son périmètre réel) : la FNCT lit, elle ne décide pas. En deux temps, comme l’import d’un fichier : sans « valider », l’aperçu de ce qui serait posé ; avec, les arrêts et l’itinéraire posés par le MÊME service que POST /circuits/{id}/import-kml (provenance releve_terrain), les tronçons et leur type dans troncons_circuits. Un itinéraire prévu n’est jamais remplacé. Refusée tant qu’un élément proposé attend sa décision.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @default false */
+                        valider?: boolean;
+                        /** Format: uuid */
+                        circuitId?: string;
+                        nouveauCircuit?: {
+                            nom: string;
+                            code?: string;
+                            /** @enum {string} */
+                            modeCollecte?: "porte_a_porte" | "conteneurs" | "mixte";
+                        };
+                        /** @default false */
+                        remplacerArrets?: boolean;
+                        voyage?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Aperçu : rien n’a été écrit. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            collecte: string;
+                            /** @enum {string} */
+                            etat: "recue" | "validee" | "rejetee" | "integree";
+                            circuit: {
+                                /** Format: uuid */
+                                id: string | null;
+                                nom: string;
+                                cree: boolean;
+                            } | null;
+                            /** @enum {string|null} */
+                            mode_collecte_releve: "porte_a_porte" | "conteneurs" | "mixte" | null;
+                            voyage: number;
+                            remplacer_arrets: boolean;
+                            arrets: {
+                                voyage: number;
+                                ordre: number;
+                                nom: string | null;
+                                type: string;
+                                lat: number;
+                                lng: number;
+                                precisionM: number | null;
+                                heureObservee: string | null;
+                                observation: string | null;
+                                /** Format: uuid */
+                                point_releve_id: string;
+                            }[];
+                            troncons: {
+                                numero: number;
+                                mode_collecte: string | null;
+                                sommets: number;
+                                /** @description Instant ISO 8601 (UTC). */
+                                debut: string | null;
+                                /** @description Instant ISO 8601 (UTC). */
+                                fin: string | null;
+                            }[];
+                            sommets_itineraire: number;
+                            elements_en_attente: {
+                                /** Format: uuid */
+                                id: string;
+                                nature: string;
+                                valeur: string;
+                            }[];
+                            avis: string[];
+                            ecrit: boolean;
+                            bilan?: {
+                                circuit_cree: boolean;
+                                arrets_crees: number;
+                                arrets_remplaces: number;
+                                troncons_crees: number;
+                                troncons_retires: number;
+                                /** @enum {string} */
+                                itineraire: "pose" | "prevu_garde" | "aucun";
+                                voyage: number;
+                                avis: string[];
+                            };
+                        };
+                    };
+                };
+                /** @description Intégrée. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            collecte: string;
+                            /** @enum {string} */
+                            etat: "recue" | "validee" | "rejetee" | "integree";
+                            circuit: {
+                                /** Format: uuid */
+                                id: string | null;
+                                nom: string;
+                                cree: boolean;
+                            } | null;
+                            /** @enum {string|null} */
+                            mode_collecte_releve: "porte_a_porte" | "conteneurs" | "mixte" | null;
+                            voyage: number;
+                            remplacer_arrets: boolean;
+                            arrets: {
+                                voyage: number;
+                                ordre: number;
+                                nom: string | null;
+                                type: string;
+                                lat: number;
+                                lng: number;
+                                precisionM: number | null;
+                                heureObservee: string | null;
+                                observation: string | null;
+                                /** Format: uuid */
+                                point_releve_id: string;
+                            }[];
+                            troncons: {
+                                numero: number;
+                                mode_collecte: string | null;
+                                sommets: number;
+                                /** @description Instant ISO 8601 (UTC). */
+                                debut: string | null;
+                                /** @description Instant ISO 8601 (UTC). */
+                                fin: string | null;
+                            }[];
+                            sommets_itineraire: number;
+                            elements_en_attente: {
+                                /** Format: uuid */
+                                id: string;
+                                nature: string;
+                                valeur: string;
+                            }[];
+                            avis: string[];
+                            ecrit: boolean;
+                            bilan?: {
+                                circuit_cree: boolean;
+                                arrets_crees: number;
+                                arrets_remplaces: number;
+                                troncons_crees: number;
+                                troncons_retires: number;
+                                /** @enum {string} */
+                                itineraire: "pose" | "prevu_garde" | "aucun";
+                                voyage: number;
+                                avis: string[];
+                            };
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description L’état de la collecte (ou de l’élément) ne permet pas ce geste : le message dit lequel. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Refusé par la base, avec ce qu’il faut corriger. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;

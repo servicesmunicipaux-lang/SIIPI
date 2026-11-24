@@ -359,7 +359,8 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
                 {t(fnct ? 'formulairesTerrain.copierNational' : 'formulairesTerrain.copierCommune')}
               </button>
             )}
-            {ouvert.version_publiee && ((!fnct && ouvert.commune_id === null && ouvert.est_type && communeId) || (fnct && communeId === null)) && (
+            {/* F1b.8 : on part d'un formulaire type, pour la commune comme pour la FNCT (l'API refuse tout autre départ ; la FNCT copie les autres). */}
+            {ouvert.version_publiee && ouvert.commune_id === null && ouvert.est_type && ((!fnct && communeId) || (fnct && communeId === null)) && (
               <button type="button" onClick={() => void editer(ouvert.version_publiee!.id, 'type')} className="min-h-9 rounded-lg border border-siipi-300 px-3 text-xs text-siipi-900">
                 {t('formulairesTerrain.partirDansEditeur')}
               </button>

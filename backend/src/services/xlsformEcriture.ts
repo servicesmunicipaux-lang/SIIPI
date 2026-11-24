@@ -22,7 +22,8 @@
 // UNE FONCTION PURE : une définition en entrée, des octets et la table des lignes
 // en sortie. La même définition donne toujours les mêmes octets (date fixe des
 // entrées du classeur) : l'export d'une version de l'éditeur est son fichier
-// d'origine, à l'octet près.
+// d'origine, à l'octet près. Pour une version téléversée, l'export n'est qu'une
+// réécriture d'après la définition : son fichier d'origine se télécharge à part.
 
 import { classeurTexte, zip } from './export.js';
 import {
@@ -266,11 +267,46 @@ export function versSaisie(def: Definition): DefinitionSaisie {
 }
 
 /**
+ * Les fichiers que nomment les seuls éléments NEUTRALISÉS (personnel.csv) : la
+ * définition ne les compte pas parmi ses fichiers, puisqu'ils ne sont jamais servis.
+ * Kobo exige pourtant chaque fichier qu'un formulaire nomme : sans lui, l'export du
+ * formulaire type de la FNCT ne se déploierait pas. Ils sont joints vides — leurs
+ * en-têtes, aucune ligne, donc aucun nom (DECISIONS_2026-11-12 § 3, point ouvert 2).
+ * Colonnes : name et label, plus celles que lit un pulldata.
+ */
+function fichiersNeutralises(def: Definition): Map<string, Set<string>> {
+  const servis = new Set(def.fichiers.map((f) => f.fichier.toLowerCase()));
+  const vus = new Map<string, Set<string>>();
+  const noter = (fichier: string, colonnes: string[]) => {
+    if (servis.has(fichier.toLowerCase())) return;
+    const c = vus.get(fichier) ?? new Set(['name', 'label']);
+    for (const x of colonnes) if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(x)) c.add(x);
+    vus.set(fichier, c);
+  };
+  const parcourirDef = (noeuds: Definition['questions']) => {
+    for (const q of noeuds) {
+      if (q.neutralise) {
+        if (q.type === 'select_one_from_file' && q.fichier && /\.csv$/i.test(q.fichier)) noter(q.fichier, []);
+        for (const t of [q.calcul, q.relevant, q.contrainte, q.defaut, q.filtre_choix]) {
+          for (const m of (t ?? '').matchAll(/pulldata\s*\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]/g)) {
+            noter(`${m[1]}.csv`, [m[2], m[3]]);
+          }
+        }
+      }
+      if (q.enfants) parcourirDef(q.enfants);
+    }
+  };
+  parcourirDef(def.questions);
+  return vus;
+}
+
+/**
  * L'export d'une version pour Kobo (F1b.7) : le XLSForm, et un CSV par fichier
  * externe que le formulaire nomme, avec ses colonnes et sans ligne — Kobo exige
  * le fichier joint pour déployer ; c'est SIIPI qui sert son contenu à chaque
- * synchronisation, pour la commune de l'agent. Les fichiers neutralisés
- * (personnel.csv) ne sont pas joints : ils ne sont jamais servis.
+ * synchronisation, pour la commune de l'agent. Un fichier que seuls des éléments
+ * neutralisés nomment (personnel.csv) est joint lui aussi, vide : SIIPI ne le
+ * sert jamais.
  */
 export function archiveExport(def: Definition): { octets: Buffer; classeur: Buffer; nomClasseur: string } {
   const classeur = ecrireXlsForm(versSaisie(def)).octets;
@@ -280,6 +316,7 @@ export function archiveExport(def: Definition): { octets: Buffer; classeur: Buff
     // Les colonnes du fichier, dans l'ordre de la table des correspondances (§ 4.1).
     contenu: `${Object.keys(CORRESPONDANCES_FICHIERS[f.fichier.replace(/\.csv$/i, '')]?.colonnes ?? f.colonnes).join(',')}\r\n`,
   }));
+  const vides = [...fichiersNeutralises(def)].map(([nom, colonnes]) => ({ nom, contenu: `${[...colonnes].join(',')}\r\n` }));
   const lisezmoi =
     `${def.formulaire.titre.fr ?? def.formulaire.id} — export XLSForm de SIIPI\r\n\r\n` +
     `${nomClasseur} : le formulaire, au format XLSForm, à téléverser dans Kobo pour le compléter.\r\n` +
@@ -287,11 +324,24 @@ export function archiveExport(def: Definition): { octets: Buffer; classeur: Buff
       ? `${csv.map((c) => c.nom).join(', ')} : les fichiers joints que le formulaire nomme, avec leurs colonnes et sans ligne. ` +
         'Kobo les demande pour déployer le formulaire ; dans SIIPI, leur contenu est servi au téléphone pour la commune de l’agent, à chaque synchronisation.\r\n'
       : '') +
+    (vides.length
+      ? `${vides.map((c) => c.nom).join(', ')} : joint vide (ses en-têtes, aucune ligne). Les questions qui le nomment désignent des agents par leur nom : ` +
+        'SIIPI les garde neutralisées et ne sert jamais ce fichier, tant que la FNCT n’a pas tranché (DECISIONS_2026-11-12 § 3, point ouvert 2). N’y ajoutez aucun nom.\r\n'
+      : '') +
+    'Le titre arabe du formulaire ne s’écrit pas dans la feuille settings (XLSForm ne le lit pas) : ressaisissez-le au téléversement.\r\n' +
+    'Pour une version téléversée dans SIIPI, ce classeur est une réécriture d’après la définition gardée : les langues autres que le français et l’arabe, ' +
+    'l’ordre des colonnes et les feuilles de plus n’y sont pas. Le fichier d’origine se télécharge à part, depuis la version (« fichier d’origine »).\r\n' +
     'Le formulaire revient dans SIIPI par un téléversement (nouvelle version) : il y repasse le même contrôle.\r\n\r\n' +
     `${def.formulaire.titre.ar ?? def.formulaire.titre.fr ?? def.formulaire.id} — تصدير XLSForm من SIIPI\r\n` +
     `${nomClasseur} : الاستمارة بصيغة XLSForm، تُرفع إلى Kobo لاستكمالها.\r\n` +
     (csv.length ? 'الملفات المرفقة بأعمدتها ودون أسطر: يوفّر SIIPI محتواها للهاتف حسب بلدية العون عند كل مزامنة.\r\n' : '') +
+    (vides.length
+      ? `${vides.map((c) => c.nom).join(', ')} : مرفق فارغ (العناوين فقط دون أيّ سطر). الأسئلة التي تذكره تحدّد الأعوان بأسمائهم: يُبقيها SIIPI معطّلة ولا يوفّر هذا الملف أبدًا ` +
+        'في انتظار قرار الجامعة (DECISIONS_2026-11-12 § 3، النقطة المفتوحة 2). لا تُضف إليه أيّ اسم.\r\n'
+      : '') +
+    'لا يُكتب العنوان العربي للاستمارة في ورقة settings: أعد إدخاله عند الرفع.\r\n' +
+    'بالنسبة إلى نسخة مرفوعة في SIIPI، هذا الملف إعادة كتابة انطلاقًا من التعريف المحفوظ؛ يُنزَّل الملف الأصلي على حدة من النسخة.\r\n' +
     'تعود الاستمارة إلى SIIPI برفعها كنسخة جديدة، وتخضع لنفس المراقبة.\r\n';
-  const octets = zip([{ nom: nomClasseur, contenu: classeur }, ...csv, { nom: 'LISEZMOI.txt', contenu: lisezmoi }], DATE_FIXE);
+  const octets = zip([{ nom: nomClasseur, contenu: classeur }, ...csv, ...vides, { nom: 'LISEZMOI.txt', contenu: lisezmoi }], DATE_FIXE);
   return { octets, classeur, nomClasseur };
 }

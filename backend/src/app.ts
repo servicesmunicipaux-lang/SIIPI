@@ -69,6 +69,7 @@ import { importEtablissementsRouter } from './routes/importEtablissements.routes
 import { conventionsRouter } from './routes/conventions.routes.js';
 import { formulairesTerrainRouter } from './routes/formulairesTerrain.routes.js';
 import { lecteurCollecte, lecteurMorceaux, LIMITES_TERRAIN, terrainRouter } from './routes/terrain.routes.js';
+import { relevesTerrainRouter } from './routes/relevesTerrain.routes.js';
 // La couche WaPla : app.ts monte ses routes, et c'est tout ce que SIIPI en connaît.
 import { waplaRouter } from './wapla/routes.js';
 import { courrielRouter } from './routes/courriel.routes.js';
@@ -318,6 +319,8 @@ export const ROUTEURS: Array<[string, Router]> = [
   ['/formulaires-terrain', formulairesTerrainRouter],
   // L'API terrain (jalon F, F2) : l'application de collecte, pour le seul rôle agent_terrain.
   ['/terrain', terrainRouter],
+  // La validation des relevés de terrain par la commune (jalon F, F6).
+  ['/releves-terrain', relevesTerrainRouter],
 ];
 
 for (const [prefixe, routeur] of ROUTEURS) {

@@ -172,7 +172,7 @@ Tenu à jour par Claude Code à la fin de chaque sous-jalon (étape 6 de la mét
 | F3 — Socle mobile | Développé, non essayé sur téléphone ; APK à construire après installation du SDK Android (`mobile/`, critère éprouvé contre un faux serveur) | `jalon-f/developpement` | |
 | F4 — Trace et carte | Développé, non essayé sur téléphone ; APK à construire après installation du SDK Android ; tournée réelle suspendue à la réponse INPDP (point ouvert 3) | `jalon-f/developpement` | |
 | F5 — Objets libres | Développé, non essayé sur téléphone ; APK à construire après installation du SDK Android ; l'arrivée dans SIIPI attend F2 et F6 | `jalon-f/developpement` | |
-| F6 — Validation dans SIIPI | À faire | | |
+| F6 — Validation dans SIIPI | Développé (v0.15.100), non fusionné — GitHub inaccessible. Critère tenu par la campagne `validation-releves` (une collecte mixte envoyée par l'API terrain devient un circuit, ses tronçons par type et ses arrêts). L'auteur d'une collecte se lit dans sa fiche par le seul directeur, lecture journalisée (point ouvert 1, variante B) ; aucun agent proposé (point ouvert 2) ; la correspondance des types de point du formulaire de la FNCT reste à valider par un chef de dépôt (cadrage § 2.2) | `jalon-f/developpement` | |
 | F7 — Essai terrain | Préparé (dossier `docs/recette/jalon_f`), essai à faire : il suppose F2, F6, un APK, une commune de recette et la réponse INPDP | `jalon-f/developpement` | |
 | F8 — Éditeur complet | À faire | | |
 

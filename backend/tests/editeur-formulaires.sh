@@ -4,17 +4,21 @@
 # docs/specs_metier/SPEC_F_releve_terrain.md § F1b ; format :
 # docs/specs_metier/jalon_f/DEFINITION_FORMULAIRE.md.
 #
-# Critère de sortie de F1b : un formulaire de relevé de circuit, avec trajet,
-# tronçon, points et listes d'engins, est créé et publié entièrement dans SIIPI,
-# puis exporté et rouvert dans Kobo sans erreur. « Rouvert dans Kobo » ne se joue
-# pas ici (aucun Kobo sur la pile d'essai) : le fichier exporté est RETÉLÉVERSÉ
-# par la route de F1, qui l'accepte et en tire la même définition. La réouverture
-# dans Kobo reste à faire par une personne. La liste du personnel n'est jamais
-# posée (lignes rouges, DECISIONS_2026-11-12.md § 3) : une question qui la
-# nommerait est neutralisée, et la campagne le prouve.
+# Critère de sortie de F1b, en entier : « Un formulaire de relevé de circuit, avec
+# trajet, tronçon, points et listes d'engins et de personnel, est créé et publié
+# entièrement dans SIIPI, puis exporté et rouvert dans Kobo sans erreur. »
+# ÉCART ASSUMÉ : la liste du personnel est écartée tant que le point ouvert 2
+# (DECISIONS_2026-11-12.md § 3) n'est pas tranché — lignes rouges : aucun nom
+# d'agent servi. Une question qui la nomme est neutralisée, la campagne le prouve,
+# et l'export joint personnel.csv VIDE (ses en-têtes, aucune ligne) pour que Kobo
+# déploie le formulaire. « Rouvert dans Kobo » ne se joue pas ici (aucun Kobo sur
+# la pile d'essai) : le fichier exporté est RETÉLÉVERSÉ par la route de F1, qui
+# l'accepte et en tire la même définition. La réouverture dans Kobo reste à faire
+# par une personne.
 #
 # Elle commence par ce que la plateforme REFUSE : sans compte, un prestataire, un
-# citoyen ; une définition mal formée ; une définition qui sort du sous-ensemble,
+# citoyen, un agent de terrain ; une définition mal formée (des enfants sous une
+# question, une version XLSForm sur deux lignes) ; une définition qui sort du sous-ensemble,
 # refusée PAR LE CONTRÔLE DE F1, avec ses messages, chaque erreur rattachée à la
 # question qu'elle vise (type non lu, vidéo, seconde trace, liste SIIPI inconnue,
 # fonction non lue, renvoi vers une question absente, nom réservé, répétition
@@ -134,7 +138,8 @@ compte_temporaire admin_commune "$B" "Directeur B de l'éditeur"; T_B=$(tok "$CO
 compte_temporaire gestionnaire_prestataire "$A" "Prestataire de l'éditeur"; T_P=$(tok "$COMPTE_EMAIL" "$COMPTE_MDP")
 compte_temporaire citoyen "$A" "Citoyen de l'éditeur"; T_C=$(tok "$COMPTE_EMAIL" "$COMPTE_MDP")
 compte_temporaire super_admin_fnct "" "Agent FNCT de l'éditeur"; T_F=$(tok "$COMPTE_EMAIL" "$COMPTE_MDP")
-[ -n "$T_A" ] && [ -n "$T_B" ] && [ -n "$T_P" ] && [ -n "$T_C" ] && [ -n "$T_F" ] \
+compte_temporaire agent_terrain "$A" "Agent de terrain de l'éditeur"; T_AG=$(tok "$COMPTE_EMAIL" "$COMPTE_MDP")
+[ -n "$T_A" ] && [ -n "$T_B" ] && [ -n "$T_P" ] && [ -n "$T_C" ] && [ -n "$T_F" ] && [ -n "$T_AG" ] \
   || { echo "API injoignable sur $API, ou comptes temporaires refusés" >&2; exit 1; }
 
 # Les définitions, telles que l'éditeur les envoie : un arbre de nœuds (les champs
@@ -206,6 +211,15 @@ def personnes(v):
     v['questions'].insert(10, q('text', 'nom_et_prenom', 'Nom et prénom du chauffeur', 'الاسم واللقب'))
     v['questions'].insert(11, q('username', 'compte'))
 json.dump({'definition': (lambda v: (personnes(v), v)[1])(copy.deepcopy(releve))}, open(f'{d}/personnes.json', 'w'))
+# Des enfants sous une question qui n'est pas un groupe : ils disparaîtraient à l'écriture.
+v = copy.deepcopy(releve); v['questions'][8]['enfants'] = [q('text', 't1', 'T1', 'ت1')]
+json.dump({'definition': v}, open(f'{d}/enfants_hors_groupe.json', 'w'))
+# Une version XLSForm sur deux lignes : elle entrerait telle quelle dans settings.
+v = copy.deepcopy(releve); v['formulaire']['version'] = '1\n2'
+json.dump({'definition': v}, open(f'{d}/version_deux_lignes.json', 'w'))
+# Un formulaire qui ne garde aucune question de son départ annoncé.
+json.dump({'definition': {'formulaire': {'id': 'test_f1b_sans_lien', 'titre': L('TEST sans lien', 'اختبار')},
+                          'questions': [q('text', 'test_seule', 'Seule', 'وحيدة')]}}, open(f'{d}/sans_lien.json', 'w'))
 # Mal formées : refusées par le schéma, avant tout contrôle.
 json.dump({'definition': {'formulaire': releve['formulaire'], 'questions': 'trajet'}}, open(f'{d}/pas_une_liste.json', 'w'))
 v = copy.deepcopy(releve); v['questions'][10]['enfants'][0]['liste'] = 'etat or_other'
@@ -226,6 +240,10 @@ echo "2. Une définition mal formée : refusée par le schéma, en mots"
 chk "questions qui ne sont pas une liste : 400" 400 "$(envoyer POST /formulaires-terrain/editeur/controle "$T_A" "$T/pas_une_liste.json")"
 chk "un nom de liste qui glisserait « or_other » dans la ligne de type : 400, la question nommée" "400|1" \
     "$(envoyer POST /formulaires-terrain/editeur/controle "$T_A" "$T/liste_detournee.json")|$(val "int('etat_troncon' in d['error'])")"
+chk "des enfants sous une question qui n'est pas un groupe : 400, la question nommée, rien d'inscrit" "400|1|0" \
+    "$(envoyer POST "/formulaires-terrain/editeur?communeId=$A" "$T_A" "$T/enfants_hors_groupe.json")|$(val "int('heure_depart' in d['error'] and 'groupe' in d['error'])")|$(sql "SELECT count(*) FROM formulaires_terrain WHERE commune_id = '$A'")"
+chk "une version XLSForm sur deux lignes : 400" "400|1" \
+    "$(envoyer POST /formulaires-terrain/editeur/controle "$T_A" "$T/version_deux_lignes.json")|$(val "int('version' in json.dumps(d, ensure_ascii=False).lower())")"
 
 echo
 echo "3. Hors du sous-ensemble : refusée par LE CONTRÔLE DE F1, la question nommée"
@@ -266,8 +284,8 @@ cp "$T/r.json" "$T/controle_releve.json"
 chk "création par le directeur de A : 201, version 1 en brouillon" "201|1|brouillon" \
     "$(envoyer POST "/formulaires-terrain/editeur?communeId=$A" "$T_A" "$T/releve.json")|$(val "d['version']['numero']")|$(val "d['version']['etat']")"
 F_R=$(val "d['formulaireId']"); V1=$(val "d['version']['id']")
-chk "en base : origine editeur, le classeur nommé d'après le code, la version XLSForm datée du jour de Tunis" "editeur|test_f1b_releve.xlsx|$(node -e "console.log(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Tunis'}).format(new Date()).replace(/-/g,''))")" \
-    "$(sql "SELECT origine FROM formulaires_terrain_versions WHERE id = '$V1'")|$(sql "SELECT fichier_nom FROM formulaires_terrain_versions WHERE id = '$V1'")|$(sql "SELECT left(version_xlsform, 8) FROM formulaires_terrain_versions WHERE id = '$V1'")"
+chk "en base : origine editeur, le classeur nommé d'après le code, la version XLSForm datée du jour de Tunis, à la seconde, numérotée" "editeur|test_f1b_releve.xlsx|$(node -e "console.log(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Tunis'}).format(new Date()).replace(/-/g,''))")|1" \
+    "$(sql "SELECT origine FROM formulaires_terrain_versions WHERE id = '$V1'")|$(sql "SELECT fichier_nom FROM formulaires_terrain_versions WHERE id = '$V1'")|$(sql "SELECT left(version_xlsform, 8) FROM formulaires_terrain_versions WHERE id = '$V1'")|$(sql "SELECT (version_xlsform ~ '^[0-9]{14}_v1$')::int FROM formulaires_terrain_versions WHERE id = '$V1'")"
 CHEMIN_V1=$(sql "SELECT fichier_chemin FROM formulaires_terrain_versions WHERE id = '$V1'"); echo "$CHEMIN_V1" >> "$T/chemins_essai"
 chk "le classeur est sur le volume, et son empreinte est celle de la version" "$(sql "SELECT fichier_sha256 FROM formulaires_terrain_versions WHERE id = '$V1'")" \
     "$(sha256sum "$DOSSIER/$CHEMIN_V1" 2>/dev/null | cut -d' ' -f1)"
@@ -318,6 +336,10 @@ chk "l'archive : le classeur, les trois listes SIIPI, un LISEZMOI — aucune lis
     "$(python3 -c "import json;print(','.join(json.load(open('$T/archive.json'))['noms']))")"
 chk "les CSV portent les colonnes servies, sans ligne (aucun nom de chauffeur)" "name,label,immatriculation,type,classe_collecte,capacite_m3|name,label,circuit_id,voyage,ordre,type,lat,lng" \
     "$(python3 -c "import json;a=json.load(open('$T/archive.json'));print(a['engins']+'|'+a['points'])")"
+chk "l'export de A : introuvable pour B (404), refusé au prestataire, au citoyen et à l'agent de terrain (403)" "404|403|403|403" \
+    "$(recevoir "/formulaires-terrain/versions/$V1/export" "$T_B" "$T/x.zip")|$(recevoir "/formulaires-terrain/versions/$V1/export" "$T_P" "$T/x.zip")|$(recevoir "/formulaires-terrain/versions/$V1/export" "$T_C" "$T/x.zip")|$(recevoir "/formulaires-terrain/versions/$V1/export" "$T_AG" "$T/x.zip")"
+chk "l'agent de terrain (rôle du téléphone) : 403 au contrôle, à la création, à la nouvelle version, au réenregistrement" "403|403|403|403" \
+    "$(envoyer POST /formulaires-terrain/editeur/controle "$T_AG" "$T/releve.json")|$(envoyer POST "/formulaires-terrain/editeur?communeId=$A" "$T_AG" "$T/releve.json")|$(envoyer POST "/formulaires-terrain/$F_R/editeur" "$T_AG" "$T/releve.json")|$(envoyer PUT "/formulaires-terrain/versions/$V1/definition" "$T_AG" "$T/releve.json")"
 chk "le classeur exporté est le fichier d'origine de la version, à l'octet près" "$(sql "SELECT fichier_sha256 FROM formulaires_terrain_versions WHERE id = '$V1'")" \
     "$(sha256sum "$T/export.xlsx" | cut -d' ' -f1)"
 corps_fichier "$T/export.xlsx"
@@ -341,6 +363,16 @@ chk "B (404) et la FNCT (403) n'y ajoutent rien" "404|403|3" \
     "$(envoyer POST "/formulaires-terrain/$F_R/editeur" "$T_B" "$T/releve.json")|$(envoyer POST "/formulaires-terrain/$F_R/editeur" "$T_F" "$T/releve.json")|$(sql "SELECT count(*) FROM formulaires_terrain_versions WHERE formulaire_id = '$F_R'")"
 chk "une version hors du sous-ensemble : 422, aucune version de plus" "422|3" \
     "$(envoyer POST "/formulaires-terrain/$F_R/editeur" "$T_A" "$T/video.json")|$(sql "SELECT count(*) FROM formulaires_terrain_versions WHERE formulaire_id = '$F_R'")"
+chk "un double envoi : 200, le brouillon 3 rendu, aucune version de plus" "200|3|3" \
+    "$(envoyer POST "/formulaires-terrain/$F_R/editeur" "$T_A" "$T/releve_modifie.json")|$(val "d['version']['numero']")|$(sql "SELECT count(*) FROM formulaires_terrain_versions WHERE formulaire_id = '$F_R'")"
+chk "la version XLSForm de la version 3 porte son numéro, et n'est pas celle de la version 1" "1|1" \
+    "$(sql "SELECT (version_xlsform ~ '^[0-9]{14}_v3$')::int FROM formulaires_terrain_versions WHERE formulaire_id = '$F_R' AND numero = 3")|$(sql "SELECT (a.version_xlsform <> b.version_xlsform)::int FROM formulaires_terrain_versions a, formulaires_terrain_versions b WHERE a.formulaire_id = '$F_R' AND a.numero = 1 AND b.formulaire_id = '$F_R' AND b.numero = 3")"
+python3 -c "
+import json; d = json.load(open('$T/releve.json'))
+d['definition']['formulaire']['version'] = '$(sql "SELECT version_xlsform FROM formulaires_terrain_versions WHERE id = '$V1'")'
+json.dump(d, open('$T/version_prise.json', 'w'))"
+chk "une version XLSForm déjà portée par la version 1 : 409, aucune version de plus" "409|1|3" \
+    "$(envoyer POST "/formulaires-terrain/$F_R/editeur" "$T_A" "$T/version_prise.json")|$(val "int('version 1' in d['error'])")|$(sql "SELECT count(*) FROM formulaires_terrain_versions WHERE formulaire_id = '$F_R'")"
 
 echo
 echo "11. Partir d'un formulaire type (F1b.8) : le formulaire de la FNCT, inchangé"
@@ -358,6 +390,11 @@ json.dump({'neutralises': len(d['neutralises']), 'intervalle': d['trace']['inter
 "
 chk "une commune ne part pas d'un formulaire qui n'est pas un type (403)" 403 \
     "$(envoyer POST "/formulaires-terrain/editeur?communeId=$A" "$T_A" "$T/depuis_non_type.json")"
+chk "la FNCT non plus : un formulaire de commune n'est pas un départ (403), rien d'inscrit" "403|0" \
+    "$(envoyer POST /formulaires-terrain/editeur "$T_F" "$T/depuis_non_type.json")|$(sql "SELECT count(*) FROM formulaires_terrain WHERE commune_id IS NULL AND code = 'test_f1b_collecte_a'")"
+chk "une définition qui ne garde aucune question du formulaire type ne s'en dit pas partie (409)" "409|0" \
+    "$(python3 -c "
+import json; d = json.load(open('$T/sans_lien.json')); d['depuisVersionId'] = '$VT'; json.dump(d, open('$T/sans_lien_depuis.json', 'w'))"; envoyer POST "/formulaires-terrain/editeur?communeId=$A" "$T_A" "$T/sans_lien_depuis.json")|$(sql "SELECT count(*) FROM formulaires_terrain WHERE commune_id = '$A' AND code = 'test_f1b_sans_lien'")"
 chk "A part du formulaire type : 201, la copie dit d'où elle vient" "201|$VT|editeur" \
     "$(envoyer POST "/formulaires-terrain/editeur?communeId=$A" "$T_A" "$T/depuis_type.json")|$(sql "SELECT copie_de_version_id FROM formulaires_terrain WHERE commune_id = '$A' AND code = 'test_f1b_collecte_a'")|$(sql "SELECT v.origine FROM formulaires_terrain_versions v JOIN formulaires_terrain f ON f.id = v.formulaire_id WHERE f.commune_id = '$A' AND f.code = 'test_f1b_collecte_a'")"
 VC=$(val "d['version']['id']")
@@ -371,8 +408,19 @@ a = json.load(open('$T/r.json'))['definition']; b = json.load(open('$T/depuis_ty
 for x in (a, b): x['formulaire']['version'] = None
 sans = lambda x: json.loads(json.dumps(x), object_hook=lambda o: {k: v for k, v in o.items() if k != 'ligne'})
 print(int(sans(a) == sans(b)))")"
-chk "son export joint engins.csv avec les colonnes du formulaire de la FNCT, jamais personnel.csv" "200|name,label,matricule,id_commune,type_engin|0" \
-    "$(recevoir "/formulaires-terrain/versions/$VC/export" "$T_A" "$T/export_type.zip")|$(python3 -c "import zipfile;print(zipfile.ZipFile('$T/export_type.zip').read('engins.csv').decode().strip())")|$(python3 -c "import zipfile;print(sum(1 for n in zipfile.ZipFile('$T/export_type.zip').namelist() if 'personnel' in n))")"
+chk "son export joint engins.csv avec les colonnes du formulaire de la FNCT, et personnel.csv VIDE (ses en-têtes, aucune ligne, aucun nom), que Kobo exige" "200|name,label,matricule,id_commune,type_engin|name,label|1" \
+    "$(recevoir "/formulaires-terrain/versions/$VC/export" "$T_A" "$T/export_type.zip")|$(python3 -c "import zipfile;print(zipfile.ZipFile('$T/export_type.zip').read('engins.csv').decode().strip())")|$(python3 -c "import zipfile;print(zipfile.ZipFile('$T/export_type.zip').read('personnel.csv').decode().strip())")|$(python3 -c "import zipfile;print(len(zipfile.ZipFile('$T/export_type.zip').read('personnel.csv').decode().strip().splitlines()))")"
+python3 - "$T/export_type.zip" > "$T/joints.txt" <<'PYEOF'
+import sys, zipfile, re, io
+z = zipfile.ZipFile(sys.argv[1]); noms = set(z.namelist())
+classeur = zipfile.ZipFile(io.BytesIO(z.read([n for n in noms if n.endswith('.xlsx')][0])))
+texte = ' '.join(classeur.read(n).decode('utf-8', 'replace') for n in classeur.namelist() if n.endswith('.xml'))
+nommes = set(re.findall(r'select_one_from_file ([A-Za-z0-9_.-]+\.csv)', texte))
+nommes |= {f + '.csv' for f in re.findall(r'pulldata\(\s*(?:&apos;|&quot;|[\'"])(\w+)', texte)}
+print(f"{int('personnel.csv' in nommes)}|{int(bool(nommes) and nommes <= noms)}")
+PYEOF
+chk "chaque fichier que nomme le classeur exporté (personnel.csv compris) est joint ; le LISEZMOI dit pourquoi personnel.csv est vide" "1|1|1" \
+    "$(cat "$T/joints.txt")|$(python3 -c "import zipfile;t=zipfile.ZipFile('$T/export_type.zip').read('LISEZMOI.txt').decode();print(int('personnel.csv : joint vide' in t and 'point ouvert 2' in t))")"
 
 echo
 echo "12. La FNCT conçoit un formulaire national, et l'enregistre comme formulaire type"

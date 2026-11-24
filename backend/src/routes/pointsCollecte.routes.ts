@@ -17,6 +17,7 @@ import { exportable } from '../services/export.js';
 import { JEU_POINTS, jeuPointsAvecChamps } from '../services/jeuxExport.js';
 import { champsDeCommune } from './attributsPoints.routes.js';
 import { lireKml } from '../services/kml.js';
+import { poserReleve } from '../services/poseReleve.js';
 import {
   FORMATS_FICHIER,
   TYPES_MIME,
@@ -552,84 +553,22 @@ pointsRouter.post(
       );
     }
 
+    // Le même service que l'intégration d'un relevé de terrain (jalon F, F6.4) :
+    // arrêts et itinéraire se posent d'une seule façon (services/poseReleve.ts).
     const resultat = await withTransaction(async (client) => {
-      let remplaces = 0;
-      if (d.remplacer && posePoints) {
-        const r = await client.query(
-          `UPDATE points_collecte SET deleted_at = now(), deleted_by = $1
-            WHERE circuit_id = $2 AND deleted_at IS NULL`,
-          [req.user!.sub, req.params.id]
-        );
-        remplaces = r.rowCount ?? 0;
-      }
-
-      // En mode complément, les nouveaux points prennent la suite.
-      const depart = d.remplacer
-        ? 0
-        : Number(
-            (
-              await client.query(
-                `SELECT COALESCE(max(ordre), 0) AS m FROM points_collecte
-                  WHERE circuit_id = $1 AND deleted_at IS NULL`,
-                [req.params.id]
-              )
-            ).rows[0].m
-          );
-
-      for (const p of posePoints ? lu.points : []) {
-        await client.query(
-          `INSERT INTO points_collecte
-             (circuit_id, commune_id, voyage, ordre, nom, type, geom, precision_m,
-              heure_observee, observation, source)
-           VALUES ($1,$2,$3,$4,$5,$6, ST_SetSRID(ST_MakePoint($7,$8),4326), $9, $10::time, $11, 'import_kml')`,
-          [
-            req.params.id,
-            circuit.commune_id,
-            p.voyage,
-            depart + p.ordre,
-            p.nom,
-            p.type,
-            p.lng,
-            p.lat,
-            p.precisionM,
-            p.heureObservee,
-            p.observation,
-          ]
-        );
-      }
-
-      // Le tracé ne porte aucune logique métier : c'est un fond de plan. Sa
-      // provenance est conservée pour qu'on ne confonde jamais un itinéraire
-      // dessiné avec un trajet relevé au GPS.
-      if (poseTrace) {
-        const wkt = `LINESTRING(${lu.trace.map(([x, y]) => `${x} ${y}`).join(',')})`;
-        await client.query(
-          `UPDATE circuits
-              SET trace = ST_Multi(ST_SetSRID(ST_GeomFromText($1), 4326)),
-                  trace_source = $2,
-                  trace_importee_le = now(),
-                  trace_fichier = $3,
-                  updated_at = now()
-            WHERE id = $4`,
-          [
-            wkt,
-            lu.famille === 'itineraire_dessine' || lu.famille === 'geojson' ? 'kmz_prevu' : 'gps_observe',
-            d.nomFichier,
-            req.params.id,
-          ]
-        );
-      }
-      if (posePoints) {
-        // « Arrêts importés le 3 mai depuis GPSWpts.kml » vaut mieux que deux
-        // cases vides identiques six mois plus tard.
-        await client.query(
-          `UPDATE circuits SET points_importes_le = now(), points_fichier = $1, updated_at = now()
-            WHERE id = $2`,
-          [d.nomFichier, req.params.id]
-        );
-      }
-
-      return { remplaces, crees: posePoints ? lu.points.length : 0 };
+      const r = await poserReleve(client, {
+        circuitId: req.params.id,
+        communeId: circuit.commune_id,
+        auteur: req.user!.sub,
+        arrets: posePoints ? lu.points : [],
+        sourceArrets: 'import_kml',
+        remplacer: d.remplacer,
+        lignes: poseTrace ? [lu.trace] : [],
+        traceSource: lu.famille === 'itineraire_dessine' || lu.famille === 'geojson' ? 'kmz_prevu' : 'gps_observe',
+        fichier: d.nomFichier,
+        garderItinerairePrevu: false,
+      });
+      return { remplaces: r.remplaces, crees: r.crees };
     });
 
     res.status(201).json({ ...apercu, ecrit: true, ...resultat });

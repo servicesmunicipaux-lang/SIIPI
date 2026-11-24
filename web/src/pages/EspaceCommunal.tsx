@@ -52,9 +52,10 @@ import { GrillesTarifaires } from '../composants/communal/GrillesTarifaires';
 import { Etablissements } from '../composants/communal/Etablissements';
 import { Conventions } from '../composants/communal/Conventions';
 import { FormulairesTerrain } from '../composants/terrain/FormulairesTerrain';
+import { RelevesTerrain } from '../composants/terrain/RelevesTerrain';
 import type { EcranAjout } from '../composants/ajout/registre';
 
-type Onglet = 'accueil' | 'constat' | 'carte' | 'decoupage' | 'reclamations' | 'suggestions' | 'preuve' | 'indicateurs' | 'maCommune' | 'coutComplet' | 'coutCollecte' | 'grillesTarifaires' | 'etablissements' | 'conventions' | 'wapla' | 'circuits' | 'formulairesTerrain' | 'points' | 'registres' | 'parc' | 'gps' | 'carburant' | 'declassement' | 'documents' | 'personnel' | 'pesees' | 'acteursInformels' | 'communication' | 'rapports' | 'references' | 'contacts' | 'comptes';
+type Onglet = 'accueil' | 'constat' | 'carte' | 'decoupage' | 'reclamations' | 'suggestions' | 'preuve' | 'indicateurs' | 'maCommune' | 'coutComplet' | 'coutCollecte' | 'grillesTarifaires' | 'etablissements' | 'conventions' | 'wapla' | 'circuits' | 'formulairesTerrain' | 'relevesTerrain' | 'points' | 'registres' | 'parc' | 'gps' | 'carburant' | 'declassement' | 'documents' | 'personnel' | 'pesees' | 'acteursInformels' | 'communication' | 'rapports' | 'references' | 'contacts' | 'comptes';
 
 // LES CINQ PÔLES, ET CE QUI DÉCIDE DE L'AFFECTATION.
 //
@@ -78,6 +79,8 @@ const ENTREES: EntreeNavigation<Onglet>[] = [
   { cle: 'points',        pole: 'terrain' },
   // Les formulaires de terrain (jalon F, F1) : ceux de la commune, les formulaires types, les nationaux affectés.
   { cle: 'formulairesTerrain', pole: 'terrain' },
+  // Les collectes reçues du terrain, contrôlées puis intégrées par la commune (jalon F, F6).
+  { cle: 'relevesTerrain', pole: 'terrain' },
   { cle: 'pesees',        pole: 'terrain' },
   { cle: 'acteursInformels', pole: 'terrain' },
   { cle: 'preuve',        pole: 'terrain' },
@@ -351,6 +354,7 @@ export function EspaceCommunal({
         {onglet === 'circuits' && <Circuits communeId={communeId} />}
         {onglet === 'points' && <TableauPoints communeId={communeId} />}
         {onglet === 'formulairesTerrain' && <FormulairesTerrain communeId={communeId} fnct={estFnct} />}
+        {onglet === 'relevesTerrain' && <RelevesTerrain communeId={communeId} fnct={estFnct} />}
         {onglet === 'registres' && <Registres communeId={communeId} />}
         {onglet === 'parc' && <Parc communeId={communeId} />}
         {onglet === 'gps' && <IntegrationGps communeId={communeId} fnct={estFnct} />}
