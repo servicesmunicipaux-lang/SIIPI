@@ -28,6 +28,8 @@ export interface ArretAPoser {
   /** Heure locale « HH:MM:SS », telle que relevée. */
   heureObservee: string | null;
   observation: string | null;
+  /** Les attributs de l'arrêt (points_collecte.attributs) ; absents : un objet vide. */
+  attributs?: object;
 }
 
 export interface PoseReleve {
@@ -52,6 +54,13 @@ export interface PoseReleve {
    * d'un fichier garde son comportement : déposé comme itinéraire, il le pose.
    */
   garderItinerairePrevu: boolean;
+  /**
+   * En complément, un tracé déjà en place (relevé ou importé) n'est pas
+   * remplacé par le seul nouveau relevé : les tronçons s'ajoutent à la suite,
+   * et le tracé ne dirait plus que la dernière collecte. Vrai pour une
+   * intégration qui complète ; l'import d'un fichier garde son comportement.
+   */
+  garderTraceExistante: boolean;
 }
 
 export interface ResultatPose {
@@ -61,6 +70,8 @@ export interface ResultatPose {
   tracePosee: boolean;
   /** L'itinéraire prévu du circuit a été gardé (sa provenance), sinon null. */
   itinerairePrevuGarde: string | null;
+  /** Le tracé déjà en place a été gardé (complément), sa provenance ; sinon null. */
+  traceExistanteGardee: string | null;
 }
 
 /** Provenances d'un tracé qui disent un itinéraire PRÉVU, jamais remplacé par un relevé. */
@@ -95,8 +106,8 @@ export async function poserReleve(client: pg.PoolClient, p: PoseReleve): Promise
     await client.query(
       `INSERT INTO points_collecte
          (circuit_id, commune_id, voyage, ordre, nom, type, geom, precision_m,
-          heure_observee, observation, source)
-       VALUES ($1,$2,$3,$4,$5,$6, ST_SetSRID(ST_MakePoint($7,$8),4326), $9, $10::time, $11, $12)`,
+          heure_observee, observation, source, attributs)
+       VALUES ($1,$2,$3,$4,$5,$6, ST_SetSRID(ST_MakePoint($7,$8),4326), $9, $10::time, $11, $12, $13::jsonb)`,
       [
         p.circuitId,
         p.communeId,
@@ -110,6 +121,7 @@ export async function poserReleve(client: pg.PoolClient, p: PoseReleve): Promise
         a.heureObservee,
         a.observation,
         p.sourceArrets,
+        JSON.stringify(a.attributs ?? {}),
       ]
     );
   }
@@ -120,6 +132,7 @@ export async function poserReleve(client: pg.PoolClient, p: PoseReleve): Promise
   const lignes = p.lignes.filter((l) => l.length >= 2);
   let tracePosee = false;
   let itinerairePrevuGarde: string | null = null;
+  let traceExistanteGardee: string | null = null;
   if (lignes.length > 0) {
     const actuelle = (
       await client.query<{ trace_source: string | null; a_trace: boolean }>(
@@ -129,6 +142,8 @@ export async function poserReleve(client: pg.PoolClient, p: PoseReleve): Promise
     ).rows[0];
     if (p.garderItinerairePrevu && actuelle?.a_trace && ITINERAIRES_PREVUS.includes(actuelle.trace_source ?? '')) {
       itinerairePrevuGarde = actuelle.trace_source;
+    } else if (p.garderTraceExistante && actuelle?.a_trace) {
+      traceExistanteGardee = actuelle.trace_source ?? 'inconnue';
     } else {
       const wkt = `MULTILINESTRING(${lignes.map((l) => `(${l.map(([x, y]) => `${x} ${y}`).join(',')})`).join(',')})`;
       await client.query(
@@ -154,5 +169,5 @@ export async function poserReleve(client: pg.PoolClient, p: PoseReleve): Promise
     );
   }
 
-  return { remplaces, crees: p.arrets.length, tracePosee, itinerairePrevuGarde };
+  return { remplaces, crees: p.arrets.length, tracePosee, itinerairePrevuGarde, traceExistanteGardee };
 }

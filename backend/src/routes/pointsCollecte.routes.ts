@@ -211,6 +211,59 @@ pointsRouter.get(
   })
 );
 
+// --- Les tronçons du circuit (jalon F, F6.4) --------------------------------
+//
+// Nés de l'intégration d'un relevé de terrain, avec leur type de collecte. Quand
+// l'itinéraire prévu du circuit est gardé, le trajet relevé n'existe QUE là :
+// sans cette lecture, il serait en base et invisible. La RLS de troncons_circuits
+// (migration 111) est celle des arrêts : le prestataire ne lit que ses circuits.
+
+export interface TronconCircuit {
+  id: string;
+  /** Le rang du tronçon dans le circuit, rendu « numero » : un ordre de passage, pas un classement. */
+  numero: number;
+  mode_collecte: string | null;
+  longueur_m: number;
+  debut: string | null;
+  fin: string | null;
+  terrain_session_id: string | null;
+  sommets: [number, number][];
+}
+
+async function tronconsDuCircuit(circuitId: string) {
+  const lignes = await query<{ rang: number; mode_collecte: string | null; debut: Date | null; fin: Date | null; geom: { coordinates: [number, number][] } }>(
+    `SELECT rang, mode_collecte, debut, fin, ST_AsGeoJSON(geom)::json AS geom
+       FROM troncons_circuits WHERE circuit_id = $1 AND deleted_at IS NULL ORDER BY rang`,
+    [circuitId]
+  );
+  return lignes.map((t) => ({
+    numero: t.rang, mode_collecte: t.mode_collecte, sommets: t.geom.coordinates,
+    debut: t.debut ? new Date(t.debut).toISOString() : null, fin: t.fin ? new Date(t.fin).toISOString() : null,
+  }));
+}
+
+pointsRouter.get(
+  '/:id/troncons',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    if (!z.string().uuid().safeParse(req.params.id).success) throw new ApiError(404, 'Circuit introuvable.');
+    const circuit = await queryOne<{ id: string }>('SELECT id FROM circuits WHERE id = $1 AND deleted_at IS NULL', [req.params.id]);
+    if (!circuit) throw new ApiError(404, 'Circuit introuvable.');
+    const lignes = await query<Omit<TronconCircuit, 'sommets'> & { geom: { coordinates: [number, number][] } }>(
+      `SELECT id, rang AS numero, mode_collecte, longueur_m::float8 AS longueur_m, debut, fin, terrain_session_id, ST_AsGeoJSON(geom)::json AS geom
+         FROM troncons_circuits WHERE circuit_id = $1 AND deleted_at IS NULL ORDER BY rang`,
+      [req.params.id]
+    );
+    const troncons: TronconCircuit[] = lignes.map(({ geom, debut, fin, ...t }) => ({
+      ...t,
+      debut: debut ? new Date(debut).toISOString() : null,
+      fin: fin ? new Date(fin).toISOString() : null,
+      sommets: geom.coordinates,
+    }));
+    res.json(troncons);
+  })
+);
+
 // --- Saisie manuelle d'un point -------------------------------------------
 
 const pointSchema = z.object({
@@ -567,6 +620,7 @@ pointsRouter.post(
         traceSource: lu.famille === 'itineraire_dessine' || lu.famille === 'geojson' ? 'kmz_prevu' : 'gps_observe',
         fichier: d.nomFichier,
         garderItinerairePrevu: false,
+        garderTraceExistante: false,
       });
       return { remplaces: r.remplaces, crees: r.crees };
     });
@@ -678,7 +732,7 @@ pointsRouter.get(
     }));
 
     const contenu =
-      format === 'gpx' ? versGpx(c, arrets) : format === 'kml' ? versKml(c, arrets) : versGeoJson(c, arrets);
+      format === 'gpx' ? versGpx(c, arrets) : format === 'kml' ? versKml(c, arrets) : versGeoJson(c, arrets, await tronconsDuCircuit(req.params.id));
     const nom = nomFichier(c, format);
     res.setHeader('Content-Type', `${TYPES_MIME[format]}; charset=utf-8`);
     res.setHeader(

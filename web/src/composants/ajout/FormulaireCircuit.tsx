@@ -18,20 +18,23 @@ import { Erreur } from '../Elements';
 
 const JOURS = [1, 2, 3, 4, 5, 6, 7];
 
-export type CircuitCree = { circuit: Circuit; avecFichiers: boolean; avis: string[] };
+export type CircuitCree = { id: string; circuit: Circuit; avecFichiers: boolean; avis: string[] };
 
 export function FormulaireCircuit({
   communeId,
   onAnnuler,
   onFait,
+  prerempli,
 }: {
   communeId: string;
   onAnnuler: () => void;
+  /** Une proposition du terrain acceptée (F6.5) : le nom que l'agent a saisi. */
+  prerempli?: { nom?: string };
   /** Le circuit créé : l'écran des circuits ouvre sa fiche ; le catalogue n'en a pas besoin. */
   onFait: (cree?: CircuitCree) => void | Promise<void>;
 }) {
   const { t } = useTranslation();
-  const [nom, setNom] = useState('');
+  const [nom, setNom] = useState(prerempli?.nom ?? '');
   const [jours, setJours] = useState<number[]>([]);
   const [typeDechet, setTypeDechet] = useState('menager');
   const [modeCollecte, setModeCollecte] = useState<'porte_a_porte' | 'conteneurs' | 'mixte'>('porte_a_porte');
@@ -89,7 +92,7 @@ export function FormulaireCircuit({
       const frais = avecFichiers
         ? ((await api.circuits(communeId).catch(() => [])).find((x) => x.id === cree.id) ?? cree)
         : cree;
-      await onFait({ circuit: frais, avecFichiers, avis });
+      await onFait({ id: cree.id, circuit: frais, avecFichiers, avis });
     } catch (err) {
       setErreur(err instanceof ErreurApi ? err.message : t('commun.erreur'));
     } finally {

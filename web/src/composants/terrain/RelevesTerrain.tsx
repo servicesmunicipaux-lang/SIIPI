@@ -27,16 +27,19 @@ import {
   ErreurApi,
   lireOctetsFichier,
   telechargerReleveTerrain,
+  type AvisReleveTerrain,
   type Circuit,
   type FicheReleveTerrain,
   type IntegrationReleveTerrain,
-  type LigneReleveTerrain,
+  type PageRelevesTerrain,
   type Vehicule,
 } from '../../lib/api';
 import { useFormats } from '../../lib/formats';
 import { Chargement, Erreur, PhotoDeposee } from '../Elements';
 import { FondsDeCarte } from '../carte/FondsDeCarte';
 import { Pastille, type TonPastille } from '../ui/Pastille';
+import { useAjoutEnLigne } from '../ajout/useAjoutEnLigne';
+import type { Prerempli } from '../ajout/registre';
 
 type Fiche = FicheReleveTerrain;
 type Media = Fiche['medias'][number];
@@ -47,6 +50,31 @@ const COULEUR_MODE: Record<string, string> = { porte_a_porte: '#15803d', contene
 const TYPES_POINT = ['porte_a_porte', 'point_de_collecte', 'debut_collecte', 'fin_collecte', 'point_noir', 'centre_transfert', 'hors_conteneur', 'parc_municipal', 'autre'] as const;
 const MODES = ['porte_a_porte', 'conteneurs', 'mixte'] as const;
 
+const PAGE = 100;
+
+// Un avis de l'API est un code et ses valeurs : il se dit dans la langue de
+// l'écran. Les valeurs qui sont elles-mêmes des codes (un type de collecte, une
+// provenance de tracé) sont traduites aussi ; le code « texte » porte un avis
+// que l'API n'a pas su coder, montré tel quel.
+function useTexteAvis() {
+  const { t } = useTranslation();
+  return (a: AvisReleveTerrain): string => {
+    if (a.code === 'texte') return String(a.valeurs.texte ?? '');
+    const v: Record<string, string | number> = { ...a.valeurs };
+    for (const cle of ['declare', 'releve', 'retenu'] as const) {
+      if (typeof v[cle] === 'string') {
+        const code = String(v[cle]);
+        v[cle] = cle === 'retenu' ? t(`relevesTerrain.typesPoint.${code}`, { defaultValue: code }) : t(`relevesTerrain.modes.${code}`, { defaultValue: code });
+      }
+    }
+    if (typeof v.types === 'string') {
+      v.types = String(v.types).split(', ').map((x) => t(`relevesTerrain.typesPoint.${x}`, { defaultValue: x })).join(', ');
+    }
+    if (typeof v.source === 'string') v.source = t(`relevesTerrain.sourcesTrace.${v.source}`, { defaultValue: String(v.source) });
+    return t(`relevesTerrain.avisCodes.${a.code}`, v);
+  };
+}
+
 const champ = 'min-h-11 rounded-lg border border-ardoise-300 bg-white px-3 text-sm';
 const bouton = 'min-h-11 rounded-lg border border-ardoise-300 bg-white px-3 text-sm font-medium text-ardoise-800 hover:bg-ardoise-50 disabled:opacity-50';
 const boutonPrincipal = 'min-h-11 rounded-lg bg-siipi-600 px-4 text-sm font-medium text-white disabled:opacity-50';
@@ -54,14 +82,16 @@ const boutonPrincipal = 'min-h-11 rounded-lg bg-siipi-600 px-4 text-sm font-medi
 export function RelevesTerrain({ communeId, fnct }: { communeId: string; fnct: boolean }) {
   const { t } = useTranslation();
   const f = useFormats();
-  const [lignes, setLignes] = useState<LigneReleveTerrain[] | null>(null);
+  const [page, setPage] = useState<PageRelevesTerrain | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [filtre, setFiltre] = useState<{ etat: string; du: string; au: string }>({ etat: '', du: '', au: '' });
+  const [decalage, setDecalage] = useState(0);
   const [ouverte, setOuverte] = useState<string | null>(null);
+  const lignes = page?.collectes ?? null;
 
   const charger = async () => {
     try {
-      setLignes(await api.relevesTerrain(communeId, filtre));
+      setPage(await api.relevesTerrain(communeId, { ...filtre, limite: PAGE, decalage }));
       setErreur(null);
     } catch (err) {
       setErreur(err instanceof ErreurApi ? err.message : t('commun.erreur'));
@@ -70,7 +100,12 @@ export function RelevesTerrain({ communeId, fnct }: { communeId: string; fnct: b
   useEffect(() => {
     void charger();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [communeId, filtre.etat, filtre.du, filtre.au]);
+  }, [communeId, filtre.etat, filtre.du, filtre.au, decalage]);
+  // Un filtre changé repart de la première page.
+  const filtrer = (f: typeof filtre) => {
+    setDecalage(0);
+    setFiltre(f);
+  };
 
   if (ouverte) {
     return <FicheReleve id={ouverte} communeId={communeId} fnct={fnct} onRetour={() => { setOuverte(null); void charger(); }} />;
@@ -86,7 +121,7 @@ export function RelevesTerrain({ communeId, fnct }: { communeId: string; fnct: b
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm">
           <span className="block text-ardoise-600">{t('relevesTerrain.filtreEtat')}</span>
-          <select className={champ} value={filtre.etat} onChange={(e) => setFiltre({ ...filtre, etat: e.target.value })}>
+          <select className={champ} value={filtre.etat} onChange={(e) => filtrer({ ...filtre, etat: e.target.value })}>
             <option value="">{t('relevesTerrain.tousEtats')}</option>
             {(['recue', 'validee', 'rejetee', 'integree'] as const).map((e) => (
               <option key={e} value={e}>{t(`relevesTerrain.etats.${e}`)}</option>
@@ -95,11 +130,11 @@ export function RelevesTerrain({ communeId, fnct }: { communeId: string; fnct: b
         </label>
         <label className="text-sm">
           <span className="block text-ardoise-600">{t('relevesTerrain.du')}</span>
-          <input type="date" className={champ} value={filtre.du} onChange={(e) => setFiltre({ ...filtre, du: e.target.value })} />
+          <input type="date" className={champ} value={filtre.du} onChange={(e) => filtrer({ ...filtre, du: e.target.value })} />
         </label>
         <label className="text-sm">
           <span className="block text-ardoise-600">{t('relevesTerrain.au')}</span>
-          <input type="date" className={champ} value={filtre.au} onChange={(e) => setFiltre({ ...filtre, au: e.target.value })} />
+          <input type="date" className={champ} value={filtre.au} onChange={(e) => filtrer({ ...filtre, au: e.target.value })} />
         </label>
       </div>
 
@@ -148,6 +183,23 @@ export function RelevesTerrain({ communeId, fnct }: { communeId: string; fnct: b
           </table>
         </div>
       )}
+      {page && page.total > 0 && (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-ardoise-700">
+          <span role="status">
+            {t('relevesTerrain.pagination', { du: page.decalage + 1, au: page.decalage + page.collectes.length, total: page.total })}
+          </span>
+          {page.decalage > 0 && (
+            <button type="button" className={bouton} onClick={() => setDecalage(Math.max(0, page.decalage - PAGE))}>
+              {t('relevesTerrain.pagePrecedente')}
+            </button>
+          )}
+          {page.tronque && (
+            <button type="button" className={bouton} onClick={() => setDecalage(page.decalage + PAGE)}>
+              {t('relevesTerrain.pageSuivante')}
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -167,6 +219,7 @@ function FicheReleve({ id, communeId, fnct, onRetour }: { id: string; communeId:
   const [motifRejet, setMotifRejet] = useState('');
   const [deplace, setDeplace] = useState<string | null>(null);
   const decide = !fnct;
+  const texteAvis = useTexteAvis();
 
   const charger = async () => {
     try {
@@ -264,7 +317,7 @@ function FicheReleve({ id, communeId, fnct, onRetour }: { id: string; communeId:
           <p className="font-semibold">{t('relevesTerrain.avis')}</p>
           <ul className="mt-1 list-disc space-y-1 ps-5">
             {s.version_retiree && <li>{t('relevesTerrain.versionRetiree')}</li>}
-            {s.avis.map((a, i) => <li key={i}>{a}</li>)}
+            {s.avis.map((a, i) => <li key={i}>{texteAvis(a)}</li>)}
             {fiche.renvois_differents.map((r) => (
               <li key={r.empreinte_envoi}>{t('relevesTerrain.renvoiDifferent', { quand: f.date(r.recu_le, { heure: true }) })}</li>
             ))}
@@ -590,7 +643,7 @@ function Points({ fiche, modifiable, enCours, corriger, deplace, setDeplace }: {
             </span>
             {p.reponses.length > 0 && (
               <span className="w-full text-xs text-ardoise-600">
-                {p.reponses.map((r) => `${r.question}${r.saisie_autre ? ' (autre)' : ''} : ${r.valeur}`).join(' · ')}
+                {p.reponses.map((r) => `${r.question}${r.saisie_autre ? ` (${t('relevesTerrain.saisieAutre')})` : ''} : ${r.valeur}`).join(' · ')}
               </span>
             )}
           </li>
@@ -723,6 +776,15 @@ function Elements({ fiche, communeId, decide, enCours, decider }: {
       <ul className="mt-2 divide-y divide-ardoise-100">
         {fiche.elements.map((e) => {
           const s = saisie[e.id] ?? { reference: '', motif: '' };
+          const pointReleve = e.instance_id ? fiche.points.find((p) => p.id === e.instance_id) : undefined;
+          const prerempli: Prerempli =
+            e.nature === 'engin' ? { immatriculation: e.valeur }
+              : e.nature === 'circuit' ? { nom: e.valeur }
+                : {
+                    nom: e.valeur,
+                    circuitId: fiche.session.circuit_id ?? undefined,
+                    position: pointReleve && pointReleve.lat !== null && pointReleve.lng !== null ? { lat: pointReleve.lat, lng: pointReleve.lng } : undefined,
+                  };
           const candidats = e.nature === 'engin'
             ? engins.map((v) => ({ id: v.id, l: v.registration }))
             : e.nature === 'circuit'
@@ -745,13 +807,15 @@ function Elements({ fiche, communeId, decide, enCours, decider }: {
                   </select>
                   <button type="button" className={bouton} disabled={enCours || !s.reference}
                     onClick={() => void decider(e.id, { issue: 'rapproche', reference: s.reference })}>{t('relevesTerrain.rapprocher')}</button>
-                  <button type="button" className={bouton} disabled={enCours || !s.reference} title={t('relevesTerrain.accepterAide')}
-                    onClick={() => void decider(e.id, { issue: 'accepte', reference: s.reference })}>{t('relevesTerrain.accepter')}</button>
                   <input className={champ} placeholder={t('relevesTerrain.motifRejet')} value={s.motif} maxLength={2000}
                     onChange={(x) => setSaisie({ ...saisie, [e.id]: { ...s, motif: x.target.value } })} />
                   <button type="button" className={bouton} disabled={enCours || s.motif.trim().length < 3}
                     onClick={() => void decider(e.id, { issue: 'rejete', motif: s.motif.trim() })}>{t('relevesTerrain.rejeter')}</button>
                 </span>
+              )}
+              {decide && e.issue === 'en_attente' && (
+                <AccepterElement nature={e.nature} communeId={communeId} prerempli={prerempli}
+                  onCree={(id) => decider(e.id, { issue: 'accepte', reference: id })} />
               )}
             </li>
           );
@@ -761,7 +825,30 @@ function Elements({ fiche, communeId, decide, enCours, decider }: {
   );
 }
 
+// Accepter, c'est ENTRER la proposition au registre (F6.5) : le formulaire du
+// registre s'ouvre, rempli avec la saisie de l'agent, et la décision prend
+// l'élément que la commune vient de créer. La base refuse d'« accepter » un
+// élément plus ancien que la collecte : celui-là se rapproche.
+function AccepterElement({ nature, communeId, prerempli, onCree }: {
+  nature: 'engin' | 'circuit' | 'point'; communeId: string; prerempli: Prerempli; onCree: (id: string) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const ajout = useAjoutEnLigne(nature, communeId, t('relevesTerrain.accepter'), async (cree) => {
+    if (cree) await onCree(cree.id);
+  }, prerempli);
+  return (
+    <div className="space-y-2">
+      <span className="flex flex-wrap items-center gap-2">
+        {ajout.bouton}
+        <span className="text-xs text-ardoise-600">{t('relevesTerrain.accepterAide')}</span>
+      </span>
+      {ajout.formulaire}
+    </div>
+  );
+}
+
 function Reponses({ titre, reponses }: { titre: string; reponses: Fiche['reponses'] }) {
+  const { t } = useTranslation();
   if (reponses.length === 0) return null;
   return (
     <div className="rounded-lg border border-ardoise-200 bg-white p-4 text-sm">
@@ -769,7 +856,7 @@ function Reponses({ titre, reponses }: { titre: string; reponses: Fiche['reponse
       <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-2">
         {reponses.map((r, i) => (
           <div key={i} className="flex gap-2">
-            <dt className="font-mono text-xs text-ardoise-500">{r.question}{r.saisie_autre ? ' (autre)' : ''}</dt>
+            <dt className="font-mono text-xs text-ardoise-500">{r.question}{r.saisie_autre ? ` (${t('relevesTerrain.saisieAutre')})` : ''}</dt>
             <dd className="break-all">{r.valeur}</dd>
           </div>
         ))}
@@ -786,7 +873,9 @@ function Integration({ fiche, communeId, onFait }: { fiche: Fiche; communeId: st
   const [cible, setCible] = useState<string>(fiche.session.circuit_id ?? '');
   const [nom, setNom] = useState('');
   const [mode, setMode] = useState<string>('');
-  const [remplacer, setRemplacer] = useState(false);
+  // Aucun défaut : remplacer ou compléter est le choix de la commune.
+  const [choix, setChoix] = useState<'' | 'remplacer' | 'completer'>('');
+  const texteAvis = useTexteAvis();
   const [apercu, setApercu] = useState<IntegrationReleveTerrain | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
@@ -796,7 +885,7 @@ function Integration({ fiche, communeId, onFait }: { fiche: Fiche; communeId: st
 
   const saisie = (valider: boolean): Parameters<typeof api.integrerReleveTerrain>[1] => ({
     valider,
-    remplacerArrets: remplacer,
+    ...(choix ? { remplacerArrets: choix === 'remplacer' } : {}),
     ...(cible === 'nouveau'
       ? { nouveauCircuit: { nom: nom.trim(), ...(mode ? { modeCollecte: mode as (typeof MODES)[number] } : {}) } }
       : cible ? { circuitId: cible } : {}),
@@ -843,10 +932,17 @@ function Integration({ fiche, communeId, onFait }: { fiche: Fiche; communeId: st
             </label>
           </>
         )}
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" checked={remplacer} onChange={(e) => { setRemplacer(e.target.checked); setApercu(null); }} />
-          {t('relevesTerrain.remplacerArrets')}
-        </label>
+        <fieldset className="text-sm">
+          <legend className="text-ardoise-600">{t('relevesTerrain.choixArrets')}</legend>
+          <span className="flex flex-wrap gap-3">
+            {(['completer', 'remplacer'] as const).map((c) => (
+              <label key={c} className="flex min-h-11 items-center gap-2">
+                <input type="radio" name="choix-arrets" checked={choix === c} onChange={() => setChoix(c)} />
+                {t(`relevesTerrain.choix.${c}`)}
+              </label>
+            ))}
+          </span>
+        </fieldset>
         <button type="button" className={bouton} disabled={enCours || (cible === 'nouveau' && nom.trim().length < 2)} onClick={() => void lancer(false)}>
           {t('relevesTerrain.apercu')}
         </button>
@@ -866,12 +962,55 @@ function Integration({ fiche, communeId, onFait }: { fiche: Fiche; communeId: st
               <li key={tr.numero}>{t('relevesTerrain.tronconN', { n: tr.numero })} — {t(`relevesTerrain.modes.${tr.mode_collecte ?? 'aucun'}`)}</li>
             ))}
           </ul>
+          {apercu.circuit && !apercu.circuit.cree && (
+            <div className="rounded-lg border border-ardoise-200 bg-white p-3">
+              <p>
+                {t('relevesTerrain.circuitActuel', {
+                  arrets: apercu.circuit_actuel.arrets,
+                  troncons: apercu.circuit_actuel.troncons,
+                  trace: apercu.circuit_actuel.trace_source
+                    ? t(`relevesTerrain.sourcesTrace.${apercu.circuit_actuel.trace_source}`, { defaultValue: apercu.circuit_actuel.trace_source })
+                    : t('relevesTerrain.sansTrace'),
+                })}
+              </p>
+              <ul className="mt-1 list-disc ps-5">
+                {(['completer', 'remplacer'] as const).map((c) => (
+                  <li key={c} className={choix === c ? 'font-medium' : ''}>
+                    {t(`relevesTerrain.choix.${c}`)} : {t('relevesTerrain.selonChoix', {
+                      arrets: apercu.selon_choix[c].arrets_retires,
+                      troncons: apercu.selon_choix[c].troncons_retires,
+                      itineraire: t(`relevesTerrain.itineraires.${apercu.selon_choix[c].itineraire}`),
+                    })}
+                  </li>
+                ))}
+              </ul>
+              {apercu.doublons_probables.length > 0 && (
+                <div className="mt-2">
+                  <p className="text-amber-900">{t('relevesTerrain.doublonsProbables', { n: apercu.doublons_probables.length })}</p>
+                  <ul className="list-disc ps-5 text-xs text-ardoise-700">
+                    {apercu.doublons_probables.map((x) => (
+                      <li key={`${x.ordre}-${x.arret_id}`}>
+                        {t('relevesTerrain.doublon', {
+                          ordre: x.ordre, voyage: x.arret_voyage, arret: x.arret_ordre,
+                          type: t(`relevesTerrain.typesPoint.${x.type}`, { defaultValue: x.type }), m: x.distance_m,
+                        })}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
           {apercu.avis.length > 0 && (
             <ul className="list-disc rounded-lg bg-amber-50 p-3 ps-8 text-amber-900">
-              {apercu.avis.map((a, i) => <li key={i}>{a}</li>)}
+              {apercu.avis.map((a, i) => <li key={i}>{texteAvis(a)}</li>)}
             </ul>
           )}
-          <button type="button" className={boutonPrincipal} disabled={enCours} onClick={() => void lancer(true)}>
+          {apercu.points_sans_type.length > 0 && (
+            <p className="rounded-lg bg-red-50 p-3 text-red-900">{t('relevesTerrain.pointsSansType', { points: apercu.points_sans_type.join(', ') })}</p>
+          )}
+          {!choix && <p className="text-xs text-ardoise-600">{t('relevesTerrain.choisirAvantIntegrer')}</p>}
+          <button type="button" className={boutonPrincipal} disabled={enCours || !choix || apercu.points_sans_type.length > 0} onClick={() => void lancer(true)}>
             {t('relevesTerrain.integrer')}
           </button>
         </div>

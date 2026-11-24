@@ -37003,6 +37003,8 @@ export interface paths {
                     formulaireId?: string;
                     du?: string;
                     au?: string;
+                    limite?: number;
+                    decalage?: number | null;
                 };
                 header?: never;
                 path?: never;
@@ -37010,46 +37012,53 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Les collectes, les plus récentes d’abord (500 au plus). */
+                /** @description Une page de collectes, les plus récentes d’abord, avec le total. */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            /** Format: uuid */
-                            id: string;
-                            /** @description Jour métier, à Tunis. */
-                            jour_tunis: string;
-                            /** @description Instant ISO 8601 (UTC). */
-                            commence_le: string;
-                            /** @description Instant ISO 8601 (UTC). */
-                            termine_le: string;
-                            /** @description Instant ISO 8601 (UTC). */
-                            recu_le: string;
-                            /** @enum {string} */
-                            etat: "recue" | "validee" | "rejetee" | "integree";
-                            /** Format: uuid */
-                            formulaire_id: string;
-                            formulaire_titre_fr: string;
-                            formulaire_titre_ar: string | null;
-                            formulaire_numero: number;
-                            engin_id: string | null;
-                            engin_immatriculation: string | null;
-                            engin_propose: boolean;
-                            /** Format: uuid */
-                            circuit_id: string | null;
-                            circuit_nom: string | null;
-                            circuit_propose: boolean;
-                            voyage: number | null;
-                            avis: number;
-                            points_trace: number;
-                            troncons: number;
-                            points_releves: number;
-                            objets_libres: number;
-                            elements_en_attente: number;
-                            renvois_differents: number;
-                        }[];
+                            collectes: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @description Jour métier, à Tunis. */
+                                jour_tunis: string;
+                                /** @description Instant ISO 8601 (UTC). */
+                                commence_le: string;
+                                /** @description Instant ISO 8601 (UTC). */
+                                termine_le: string;
+                                /** @description Instant ISO 8601 (UTC). */
+                                recu_le: string;
+                                /** @enum {string} */
+                                etat: "recue" | "validee" | "rejetee" | "integree";
+                                /** Format: uuid */
+                                formulaire_id: string;
+                                formulaire_titre_fr: string;
+                                formulaire_titre_ar: string | null;
+                                formulaire_numero: number;
+                                engin_id: string | null;
+                                engin_immatriculation: string | null;
+                                engin_propose: boolean;
+                                /** Format: uuid */
+                                circuit_id: string | null;
+                                circuit_nom: string | null;
+                                circuit_propose: boolean;
+                                voyage: number | null;
+                                avis: number;
+                                points_trace: number;
+                                troncons: number;
+                                points_releves: number;
+                                objets_libres: number;
+                                elements_en_attente: number;
+                                renvois_differents: number;
+                            }[];
+                            total: number;
+                            limite: number;
+                            decalage: number;
+                            /** @description Vrai si d’autres collectes suivent cette page : rien ne disparaît en silence. */
+                            tronque: boolean;
+                        };
                     };
                 };
                 /** @description Requête invalide — le détail indique les champs en cause. */
@@ -37371,7 +37380,12 @@ export interface paths {
                                 recu_le: string;
                                 /** @enum {string} */
                                 etat: "recue" | "validee" | "rejetee" | "integree";
-                                avis: string[];
+                                avis: {
+                                    code: string;
+                                    valeurs: {
+                                        [key: string]: string | number;
+                                    };
+                                }[];
                             };
                             reponses: {
                                 question: string;
@@ -38138,7 +38152,6 @@ export interface paths {
                             /** @enum {string} */
                             modeCollecte?: "porte_a_porte" | "conteneurs" | "mixte";
                         };
-                        /** @default false */
                         remplacerArrets?: boolean;
                         voyage?: number;
                     };
@@ -38165,20 +38178,31 @@ export interface paths {
                             /** @enum {string|null} */
                             mode_collecte_releve: "porte_a_porte" | "conteneurs" | "mixte" | null;
                             voyage: number;
-                            remplacer_arrets: boolean;
+                            /** @description Le choix de la commune ; null dans un aperçu demandé sans lui. */
+                            remplacer_arrets: boolean | null;
                             arrets: {
                                 voyage: number;
                                 ordre: number;
                                 nom: string | null;
-                                type: string;
+                                /** @description null : le type n’a pas été relevé ; l’intégration est refusée tant que la commune ne l’a pas choisi. */
+                                type: string | null;
                                 lat: number;
                                 lng: number;
                                 precisionM: number | null;
                                 heureObservee: string | null;
                                 observation: string | null;
+                                /** @description Gardé dans points_collecte.attributs : le contenant choisi (cadrage F0 § 2.2) et les réponses du point. */
+                                attributs: {
+                                    contenant?: string;
+                                    reponses_releve?: {
+                                        [key: string]: string;
+                                    };
+                                };
                                 /** Format: uuid */
                                 point_releve_id: string;
                             }[];
+                            /** @description Les numéros des points sans type : l’intégration les refuse (422). */
+                            points_sans_type: number[];
                             troncons: {
                                 numero: number;
                                 mode_collecte: string | null;
@@ -38189,13 +38213,49 @@ export interface paths {
                                 fin: string | null;
                             }[];
                             sommets_itineraire: number;
+                            /** @description Ce que le circuit porte déjà. */
+                            circuit_actuel: {
+                                arrets: number;
+                                troncons: number;
+                                trace_source: string | null;
+                            };
+                            /** @description Arrêts du circuit de même type à moins de 10 m d’un arrêt à poser : constatés, jamais fusionnés. */
+                            doublons_probables: {
+                                ordre: number;
+                                /** Format: uuid */
+                                arret_id: string;
+                                arret_voyage: number;
+                                arret_ordre: number;
+                                type: string;
+                                distance_m: number;
+                            }[];
+                            /** @description Ce que deviendrait le circuit selon le choix de la commune : remplacer ses arrêts, ou les compléter à la suite. */
+                            selon_choix: {
+                                remplacer: {
+                                    arrets_retires: number;
+                                    troncons_retires: number;
+                                    /** @enum {string} */
+                                    itineraire: "pose" | "remplace" | "prevu_garde" | "existant_garde" | "aucun";
+                                };
+                                completer: {
+                                    arrets_retires: number;
+                                    troncons_retires: number;
+                                    /** @enum {string} */
+                                    itineraire: "pose" | "remplace" | "prevu_garde" | "existant_garde" | "aucun";
+                                };
+                            };
                             elements_en_attente: {
                                 /** Format: uuid */
                                 id: string;
                                 nature: string;
                                 valeur: string;
                             }[];
-                            avis: string[];
+                            avis: {
+                                code: string;
+                                valeurs: {
+                                    [key: string]: string | number;
+                                };
+                            }[];
                             ecrit: boolean;
                             bilan?: {
                                 circuit_cree: boolean;
@@ -38204,9 +38264,14 @@ export interface paths {
                                 troncons_crees: number;
                                 troncons_retires: number;
                                 /** @enum {string} */
-                                itineraire: "pose" | "prevu_garde" | "aucun";
+                                itineraire: "pose" | "remplace" | "prevu_garde" | "existant_garde" | "aucun";
                                 voyage: number;
-                                avis: string[];
+                                avis: {
+                                    code: string;
+                                    valeurs: {
+                                        [key: string]: string | number;
+                                    };
+                                }[];
                             };
                         };
                     };
@@ -38231,20 +38296,31 @@ export interface paths {
                             /** @enum {string|null} */
                             mode_collecte_releve: "porte_a_porte" | "conteneurs" | "mixte" | null;
                             voyage: number;
-                            remplacer_arrets: boolean;
+                            /** @description Le choix de la commune ; null dans un aperçu demandé sans lui. */
+                            remplacer_arrets: boolean | null;
                             arrets: {
                                 voyage: number;
                                 ordre: number;
                                 nom: string | null;
-                                type: string;
+                                /** @description null : le type n’a pas été relevé ; l’intégration est refusée tant que la commune ne l’a pas choisi. */
+                                type: string | null;
                                 lat: number;
                                 lng: number;
                                 precisionM: number | null;
                                 heureObservee: string | null;
                                 observation: string | null;
+                                /** @description Gardé dans points_collecte.attributs : le contenant choisi (cadrage F0 § 2.2) et les réponses du point. */
+                                attributs: {
+                                    contenant?: string;
+                                    reponses_releve?: {
+                                        [key: string]: string;
+                                    };
+                                };
                                 /** Format: uuid */
                                 point_releve_id: string;
                             }[];
+                            /** @description Les numéros des points sans type : l’intégration les refuse (422). */
+                            points_sans_type: number[];
                             troncons: {
                                 numero: number;
                                 mode_collecte: string | null;
@@ -38255,13 +38331,49 @@ export interface paths {
                                 fin: string | null;
                             }[];
                             sommets_itineraire: number;
+                            /** @description Ce que le circuit porte déjà. */
+                            circuit_actuel: {
+                                arrets: number;
+                                troncons: number;
+                                trace_source: string | null;
+                            };
+                            /** @description Arrêts du circuit de même type à moins de 10 m d’un arrêt à poser : constatés, jamais fusionnés. */
+                            doublons_probables: {
+                                ordre: number;
+                                /** Format: uuid */
+                                arret_id: string;
+                                arret_voyage: number;
+                                arret_ordre: number;
+                                type: string;
+                                distance_m: number;
+                            }[];
+                            /** @description Ce que deviendrait le circuit selon le choix de la commune : remplacer ses arrêts, ou les compléter à la suite. */
+                            selon_choix: {
+                                remplacer: {
+                                    arrets_retires: number;
+                                    troncons_retires: number;
+                                    /** @enum {string} */
+                                    itineraire: "pose" | "remplace" | "prevu_garde" | "existant_garde" | "aucun";
+                                };
+                                completer: {
+                                    arrets_retires: number;
+                                    troncons_retires: number;
+                                    /** @enum {string} */
+                                    itineraire: "pose" | "remplace" | "prevu_garde" | "existant_garde" | "aucun";
+                                };
+                            };
                             elements_en_attente: {
                                 /** Format: uuid */
                                 id: string;
                                 nature: string;
                                 valeur: string;
                             }[];
-                            avis: string[];
+                            avis: {
+                                code: string;
+                                valeurs: {
+                                    [key: string]: string | number;
+                                };
+                            }[];
                             ecrit: boolean;
                             bilan?: {
                                 circuit_cree: boolean;
@@ -38270,9 +38382,14 @@ export interface paths {
                                 troncons_crees: number;
                                 troncons_retires: number;
                                 /** @enum {string} */
-                                itineraire: "pose" | "prevu_garde" | "aucun";
+                                itineraire: "pose" | "remplace" | "prevu_garde" | "existant_garde" | "aucun";
                                 voyage: number;
-                                avis: string[];
+                                avis: {
+                                    code: string;
+                                    valeurs: {
+                                        [key: string]: string | number;
+                                    };
+                                }[];
                             };
                         };
                     };
@@ -38333,6 +38450,101 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/circuits/{id}/troncons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Les tronçons d’un circuit et leur type de collecte (F6.4)
+         * @description Nés de l’intégration d’un relevé de terrain. Quand l’itinéraire prévu du circuit est gardé, le trajet relevé n’existe que là. Lus comme les arrêts : la commune et la FNCT, le prestataire pour ses seuls circuits.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Les tronçons, dans l’ordre. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            numero: number;
+                            /** @enum {string|null} */
+                            mode_collecte: "porte_a_porte" | "conteneurs" | "mixte" | null;
+                            longueur_m: number;
+                            /** @description Instant ISO 8601 (UTC). */
+                            debut: string | null;
+                            /** @description Instant ISO 8601 (UTC). */
+                            fin: string | null;
+                            /** Format: uuid */
+                            terrain_session_id: string | null;
+                            /** @description [lng, lat] dans l’ordre. */
+                            sommets: [
+                                number,
+                                number
+                            ][];
+                        }[];
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;

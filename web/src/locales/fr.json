@@ -1305,7 +1305,11 @@
         "aucunPoint": "Aucun point de collecte n’est enregistré sur ce circuit. Importez un relevé, ou ajoutez les points un par un.",
         "heureObservee": "Passage relevé à",
         "heureEstimee": "Passage estimé à",
-        "precision": "Relevé à ±{{m}} m"
+        "precision": "Relevé à ±{{m}} m",
+        "tronconN": "Tronçon {{n}}",
+        "longueur": "{{m}} m",
+        "legendeTroncons": "Légende des tronçons relevés",
+        "tronconsReleves": "{{n}} tronçon(s) relevé(s), par type de collecte :"
       },
       "import": {
         "titre": "Importer un relevé",
@@ -5300,7 +5304,7 @@
     "rattacher": "Rattacher",
     "rattache": "Rattachement inscrit.",
     "elements": "Éléments proposés par le terrain",
-    "elementsAide": "Saisis hors liste par l'agent. Rapprochez-les d'un élément du registre, acceptez celui que vous venez d'y entrer depuis cette proposition (écrans Parc ou Circuits), ou rejetez-les avec un motif. Une décision ne se reprend pas.",
+    "elementsAide": "Saisis hors liste par l’agent. Rapprochez-les d’un élément déjà au registre, acceptez-les en les entrant au registre (le formulaire s’ouvre, rempli avec la saisie), ou rejetez-les avec un motif. Une décision ne se reprend pas.",
     "naturesElement": {
       "engin": "Engin",
       "circuit": "Circuit",
@@ -5315,7 +5319,7 @@
     "elementRegistre": "Élément du registre",
     "rapprocher": "Rapprocher",
     "accepter": "Accepter (entré au registre)",
-    "accepterAide": "Choisissez l'élément que vous venez d'entrer au registre depuis cette proposition.",
+    "accepterAide": "Ouvre le formulaire du registre, rempli avec la saisie de l’agent ; la proposition est acceptée quand l’élément est enregistré.",
     "elementDecide": "Décision inscrite.",
     "reponses": "Réponses de la collecte",
     "integration": "Intégrer dans un circuit",
@@ -5326,13 +5330,66 @@
     "nomCircuit": "Nom du nouveau circuit",
     "modeCircuit": "Mode de collecte",
     "modeDesTroncons": "Celui des tronçons",
-    "remplacerArrets": "Remplacer les arrêts existants (sinon, les compléter)",
     "apercu": "Voir l'aperçu",
     "apercuResume": "{{arrets}} arrêt(s) et {{troncons}} tronçon(s) seront posés dans « {{circuit}} ».",
     "integrer": "Intégrer",
     "integreeAnnonce": "Collecte intégrée dans « {{nom}} ».",
     "historique": "Décisions de la commune",
     "dansCircuit": "dans « {{nom}} »",
-    "journal": "Validation, rejet et intégration sont aussi inscrits au journal d'audit."
+    "journal": "Validation, rejet et intégration sont aussi inscrits au journal d'audit.",
+    "saisieAutre": "autre",
+    "pagination": "Collectes {{du}} à {{au}} sur {{total}}",
+    "pagePrecedente": "Page précédente",
+    "pageSuivante": "Collectes suivantes",
+    "choixArrets": "Les arrêts déjà sur le circuit",
+    "choix": {
+      "completer": "Les compléter à la suite",
+      "remplacer": "Les remplacer"
+    },
+    "choisirAvantIntegrer": "Choisissez d’abord ce que deviennent les arrêts déjà sur le circuit : aucun choix n’est fait à votre place.",
+    "circuitActuel": "Le circuit porte aujourd’hui {{arrets}} arrêt(s) et {{troncons}} tronçon(s) relevé(s) ; tracé : {{trace}}.",
+    "sansTrace": "aucun",
+    "selonChoix": "{{arrets}} arrêt(s) et {{troncons}} tronçon(s) retirés ; itinéraire : {{itineraire}}",
+    "itineraires": {
+      "pose": "posé depuis le relevé",
+      "remplace": "remplacé par le relevé",
+      "prevu_garde": "l’itinéraire prévu est gardé (le trajet relevé entre en tronçons)",
+      "existant_garde": "le tracé en place est gardé (le trajet relevé entre en tronçons)",
+      "aucun": "aucun tracé dans le relevé"
+    },
+    "sourcesTrace": {
+      "kmz_prevu": "itinéraire prévu (dessiné)",
+      "saisie": "itinéraire saisi",
+      "gps_observe": "relevé GPS importé",
+      "releve_terrain": "relevé de terrain",
+      "inconnue": "provenance inconnue"
+    },
+    "doublonsProbables": "{{n}} doublon(s) probable(s) si vous complétez — même type à moins de 10 m — constatés, jamais fusionnés :",
+    "doublon": "arrêt à poser n° {{ordre}} : l’arrêt {{voyage}}.{{arret}} du circuit ({{type}}) est à {{m}} m",
+    "pointsSansType": "Le type de ces points n’a pas été relevé : {{points}}. Choisissez-le dans la liste des points (ou écartez le point) : SIIPI ne le devine pas, et l’intégration attend.",
+    "avisCodes": {
+      "horloge_anterieure": "{{champ}} ({{valeur}}) est antérieur à 2020 : l’horloge du téléphone est à vérifier. Gardé tel quel.",
+      "horloge_posterieure": "{{champ}} ({{valeur}}) est postérieur de plus de 10 minutes à la réception : l’horloge du téléphone est à vérifier. Gardé tel quel.",
+      "fin_avant_debut": "La fin de la collecte est antérieure à son début : l’horloge du téléphone a changé pendant la collecte. Gardé tel quel.",
+      "version_retiree": "La version du formulaire a été retirée depuis : la collecte, commencée sous elle, est acceptée et marquée.",
+      "engin_hors_commune": "L’engin « {{valeur}} » (question {{question}}) n’est pas de la commune : la réponse est gardée et proposée, la collecte n’y est pas rattachée.",
+      "circuit_hors_commune": "Le circuit « {{valeur}} » (question {{question}}) n’est pas de la commune : la réponse est gardée et proposée, la collecte n’y est pas rattachée.",
+      "voyage_invalide": "Le voyage « {{valeur}} » n’est pas un numéro de 1 à 20 : la réponse est gardée, la collecte n’a pas de voyage.",
+      "trace_hors_tunisie": "{{n}} point(s) de la trace hors de Tunisie : gardé(s) tel(s) quel(s), à vérifier.",
+      "troncon_ecarte": "Le tronçon {{numero}} est écarté : il n’entre pas dans le circuit.",
+      "troncon_trop_court": "Le tronçon {{numero}} a moins de deux points de trace gardés : il n’entre pas dans le circuit.",
+      "troncon_sans_type": "Le tronçon {{numero}} n’a pas de type de collecte : il entre « non renseigné » (corrigez-le pour le typer).",
+      "trace_sans_troncon": "La trace n’est pas découpée en tronçons : elle entre comme itinéraire seul, sans tronçon.",
+      "points_trace_ecartes": "{{n}} point(s) de trace écarté(s) pour leur précision ne sont pas tracés.",
+      "point_ecarte": "Le point {{numero}} est écarté : il n’entre pas dans le circuit.",
+      "point_sans_position": "Le point {{numero}} n’a pas de position : il n’entre pas dans le circuit (déplacez-le sur la carte pour lui en donner une).",
+      "point_sans_type": "Le point {{numero}} n’a pas de type relevé : choisissez-le avant d’intégrer.",
+      "point_plusieurs_types": "Le point {{numero}} porte plusieurs types ({{types}}) : « {{retenu}} » est retenu (corrigez son type au besoin).",
+      "reponses_recopiees": "Les réponses de {{n}} point(s) (contenant, état, remarques…) sont gardées dans les attributs de leur arrêt.",
+      "mode_circuit_different": "Le circuit est déclaré « {{declare}} », le relevé dit « {{releve}} » : rien n’est changé, la commune arbitre.",
+      "engin_different": "L’engin de la collecte n’est pas celui du circuit : rien n’est changé, la commune arbitre.",
+      "itineraire_prevu_garde": "L’itinéraire prévu du circuit ({{source}}) est gardé : le trajet relevé est dans ses tronçons.",
+      "trace_existante_gardee": "Le tracé en place ({{source}}) est gardé, puisque vous complétez : le trajet relevé est dans les tronçons."
+    }
   }
 }

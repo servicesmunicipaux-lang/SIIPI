@@ -47,6 +47,47 @@ const CHOIX_TYPE_POINT: Record<string, TypePoint> = {
   point_de_signalisation: 'autre',
 };
 
+// Le cadrage F0 § 2.2 : ces choix sont un point de collecte AVEC SON CONTENANT.
+// Le type de SIIPI ne dit pas le contenant ; il est gardé à côté, dans les
+// attributs de l'arrêt intégré, tel que l'agent l'a choisi.
+export const CONTENANTS = ['conteneur', 'poubelle', 'conteneur_priv', 'demi_f_t'] as const;
+
+/**
+ * Un avis de la fiche ou de l'intégration : un code et ses valeurs, que l'écran
+ * dit en français ou en arabe (relevesTerrain.avisCodes.<code>). Un texte qui
+ * n'a pas de code (un avis de la zone de dépôt que la lecture ne reconnaît pas)
+ * passe sous le code « texte », tel quel : rien ne se traduit à moitié.
+ */
+export interface Avis {
+  code: string;
+  valeurs: Record<string, string | number>;
+}
+export const avis = (code: string, valeurs: Record<string, string | number> = {}): Avis => ({ code, valeurs });
+
+// Les avis que la zone de dépôt (F2, terrain.routes.ts) écrit en français dans
+// terrain_sessions.avis, reconnus pour être dits dans la langue de l'écran. Un
+// avis qui change de texte là-bas sans changer ici tombe sous « texte » : il
+// reste lisible, en français.
+const AVIS_DEPOT: [RegExp, string, string[]][] = [
+  [/^(.+) \((.+)\) est antérieur à 2020 : /, 'horloge_anterieure', ['champ', 'valeur']],
+  [/^(.+) \((.+)\) est postérieur de plus de 10 minutes à la réception : /, 'horloge_posterieure', ['champ', 'valeur']],
+  [/^termine_le est antérieur à commence_le : /, 'fin_avant_debut', []],
+  [/^La version du formulaire a été retirée depuis : /, 'version_retiree', []],
+  [/^L’engin « (.+) » \(question (.+)\) n’est pas de la commune /, 'engin_hors_commune', ['valeur', 'question']],
+  [/^Le circuit « (.+) » \(question (.+)\) n’est pas de la commune /, 'circuit_hors_commune', ['valeur', 'question']],
+  [/^Le voyage « (.+) » n’est pas un numéro de 1 à 20 : /, 'voyage_invalide', ['valeur']],
+  [/^(\d+) points? de la trace hors de Tunisie : /, 'trace_hors_tunisie', ['n']],
+];
+
+/** Un avis de la zone de dépôt, en code et valeurs. */
+export function coderAvisDepot(texte: string): Avis {
+  for (const [motif, code, noms] of AVIS_DEPOT) {
+    const m = motif.exec(texte);
+    if (m) return avis(code, Object.fromEntries(noms.map((n, i) => [n, n === 'n' ? Number(m[i + 1]) : m[i + 1]])));
+  }
+  return avis('texte', { texte });
+}
+
 type Requete = Pick<pg.PoolClient, 'query'>;
 
 export interface Reponse {
@@ -183,7 +224,7 @@ export interface Session {
   trace_arretee_le: string | null;
   trace_pauses: unknown;
   trace_batterie: unknown;
-  avis: string[];
+  avis: Avis[];
 }
 
 export interface Releve {
@@ -476,7 +517,7 @@ export async function chargerReleve(client: Requete, id: string): Promise<Releve
       ...s,
       commence_le: iso(s.commence_le)!, termine_le: iso(s.termine_le)!, recu_le: iso(s.recu_le)!,
       trace_commencee_le: iso(s.trace_commencee_le), trace_arretee_le: iso(s.trace_arretee_le),
-      avis: Array.isArray(s.avis) ? s.avis : [],
+      avis: (Array.isArray(s.avis) ? s.avis : []).map((a: unknown) => coderAvisDepot(String(a))),
     },
     reponses: reponsesDe((r) => r.porteur === 'session'),
     trace: traceLue,
@@ -499,12 +540,15 @@ export interface PlanIntegration {
     voyage: number;
     ordre: number;
     nom: string | null;
-    type: TypePoint;
+    /** null : non renseigné. L'intégration est alors refusée, jamais devinée. */
+    type: TypePoint | null;
     lat: number;
     lng: number;
     precisionM: number | null;
     heureObservee: string | null;
     observation: string | null;
+    /** Le contenant choisi (cadrage § 2.2) et les réponses du point, gardés dans points_collecte.attributs. */
+    attributs: AttributsArret;
     point_releve_id: string;
   }[];
   troncons: {
@@ -515,11 +559,23 @@ export interface PlanIntegration {
     debut: string | null;
     fin: string | null;
   }[];
-  /** Le tracé du circuit : les tronçons gardés, ou toute la trace s'il n'y a pas de tronçon. */
+  /**
+   * L'itinéraire : la trace gardée, d'un seul tenant, coupée seulement là où la
+   * commune a écarté un tronçon. Faite des seuls sommets des tronçons, elle
+   * laissait un trou entre deux tronçons contigus (le pas du rang 6 au rang 7).
+   */
   lignes: [number, number][][];
   /** Le type de collecte que porteraient les tronçons : un seul, mixte, ou aucun. */
   mode_releve: ModeCollecte | null;
-  avis: string[];
+  /** Les points qui entreraient sans type : l'intégration les refuse tant que la commune ne les a pas typés. */
+  points_sans_type: number[];
+  avis: Avis[];
+}
+
+export interface AttributsArret {
+  contenant?: (typeof CONTENANTS)[number];
+  /** Les réponses du point relevé, question → valeur (« question@autre » pour une saisie hors liste). */
+  reponses_releve?: Record<string, string>;
 }
 
 /** L'heure de Tunis d'un instant, « HH:MM:SS » (règle d'or 1.3 : jamais l'heure du serveur). */
@@ -529,35 +585,57 @@ export function heureTunis(instant: string | null): string | null {
     .format(new Date(instant));
 }
 
+/** Le contenant lu dans les réponses d'un point : le premier choix qui en nomme un. */
+export function contenantLu(reponses: Reponse[]): (typeof CONTENANTS)[number] | null {
+  for (const r of reponses) {
+    if (r.saisie_autre) continue;
+    for (const jeton of r.valeur.split(/\s+/)) {
+      if ((CONTENANTS as readonly string[]).includes(jeton)) return jeton as (typeof CONTENANTS)[number];
+    }
+  }
+  return null;
+}
+
 export function planifierIntegration(r: Releve, voyage: number): PlanIntegration {
-  const avis: string[] = [];
+  const lesAvis: Avis[] = [];
   const troncons: PlanIntegration['troncons'] = [];
   for (const t of r.troncons) {
     if (t.ecarte) {
-      avis.push(`Le tronçon ${t.numero} est écarté : il n’entre pas dans le circuit.`);
+      lesAvis.push(avis('troncon_ecarte', { numero: t.numero }));
       continue;
     }
     const sommets = sommetsTroncon(t, r.trace);
     if (sommets.length < 2) {
-      avis.push(`Le tronçon ${t.numero} a moins de deux points de trace gardés : il n’entre pas dans le circuit.`);
+      lesAvis.push(avis('troncon_trop_court', { numero: t.numero }));
       continue;
     }
-    if (!t.mode_collecte) avis.push(`Le tronçon ${t.numero} n’a pas de type de collecte : il entre « non renseigné » (corrigez-le pour le typer).`);
+    if (!t.mode_collecte) lesAvis.push(avis('troncon_sans_type', { numero: t.numero }));
     troncons.push({
       terrain_troncon_id: t.id, numero: troncons.length + 1, mode_collecte: t.mode_collecte,
       sommets: sommets.map((p) => [p.lng, p.lat]), debut: sommets[0].horodatage, fin: sommets[sommets.length - 1].horodatage,
     });
   }
-  let lignes = troncons.map((t) => t.sommets);
-  if (r.troncons.length === 0) {
-    const gardes = r.trace.filter((p) => !p.ecarte);
-    if (gardes.length >= 2) {
-      lignes = [gardes.map((p) => [p.lng, p.lat] as [number, number])];
-      avis.push('La trace n’est pas découpée en tronçons : elle entre comme itinéraire seul, sans tronçon.');
+
+  // L'itinéraire, depuis la trace complète : un point écarté pour sa précision
+  // est sauté (la ligne continue), un tronçon écarté par la commune coupe la
+  // ligne (il n'entre pas dans le circuit).
+  const dansEcarte = (n: number) => r.troncons.some((t) => t.ecarte && n >= t.rang_debut && n <= (t.rang_fin ?? Infinity));
+  const lignes: [number, number][][] = [];
+  let courante: [number, number][] = [];
+  for (const p of r.trace) {
+    if (dansEcarte(p.numero)) {
+      if (courante.length) lignes.push(courante);
+      courante = [];
+      continue;
     }
+    if (p.ecarte) continue;
+    courante.push([p.lng, p.lat]);
   }
+  if (courante.length) lignes.push(courante);
+  const itineraire = lignes.filter((l) => l.length >= 2);
+  if (r.troncons.length === 0 && itineraire.length) lesAvis.push(avis('trace_sans_troncon'));
   const ecartes = r.trace.filter((p) => p.ecarte).length;
-  if (ecartes) avis.push(`${ecartes} point(s) de trace écarté(s) pour leur précision ne sont pas tracés.`);
+  if (ecartes) lesAvis.push(avis('points_trace_ecartes', { n: ecartes }));
 
   const modes = [...new Set(troncons.map((t) => t.mode_collecte).filter((m): m is ModeCollecte => !!m))];
   const mode_releve = modes.length === 0 ? null : modes.length === 1 ? modes[0] : 'mixte';
@@ -565,11 +643,11 @@ export function planifierIntegration(r: Releve, voyage: number): PlanIntegration
   // Les arrêts : dans l'ordre de la trace (rang posé), sinon de l'heure, sinon du rang de saisie.
   const candidats = r.points.filter((p) => {
     if (p.ecarte) {
-      avis.push(`Le point ${p.numero} est écarté : il n’entre pas dans le circuit.`);
+      lesAvis.push(avis('point_ecarte', { numero: p.numero }));
       return false;
     }
     if (p.lat === null || p.lng === null) {
-      avis.push(`Le point ${p.numero} n’a pas de position : il n’entre pas dans le circuit (déplacez-le sur la carte pour lui en donner une).`);
+      lesAvis.push(avis('point_sans_position', { numero: p.numero }));
       return false;
     }
     return true;
@@ -580,14 +658,31 @@ export function planifierIntegration(r: Releve, voyage: number): PlanIntegration
       (a.horodatage ? Date.parse(a.horodatage) : Infinity) - (b.horodatage ? Date.parse(b.horodatage) : Infinity) ||
       a.numero - b.numero
   );
+  const points_sans_type: number[] = [];
+  let avecReponses = 0;
   const arrets = candidats.map((p, i) => {
-    if (!p.type) avis.push(`Le point ${p.numero} n’a pas de type lu dans ses réponses : il entre comme « autre » (corrigez son type).`);
-    else if (p.type_origine === 'reponse' && p.types_lus.length > 1)
-      avis.push(`Le point ${p.numero} porte plusieurs types (${p.types_lus.join(', ')}) : « ${p.type} » est retenu (corrigez son type au besoin).`);
+    if (!p.type) {
+      points_sans_type.push(p.numero);
+      lesAvis.push(avis('point_sans_type', { numero: p.numero }));
+    } else if (p.type_origine === 'reponse' && p.types_lus.length > 1) {
+      lesAvis.push(avis('point_plusieurs_types', { numero: p.numero, types: p.types_lus.join(', '), retenu: p.type }));
+    }
+    // Rien de ce que l'agent a relevé sur le point ne se perd à l'intégration :
+    // le contenant (cadrage § 2.2) et toutes ses réponses vont dans les attributs.
+    const attributs: AttributsArret = {};
+    const contenant = contenantLu(p.reponses);
+    if (contenant) attributs.contenant = contenant;
+    if (p.reponses.length) {
+      avecReponses++;
+      attributs.reponses_releve = Object.fromEntries(
+        p.reponses.map((x) => [x.saisie_autre ? `${x.question}@autre` : x.question, x.valeur])
+      );
+    }
     return {
-      voyage, ordre: i + 1, nom: null, type: p.type ?? 'autre', lat: p.lat!, lng: p.lng!, precisionM: p.precision_m,
-      heureObservee: heureTunis(p.horodatage), observation: null, point_releve_id: p.id,
+      voyage, ordre: i + 1, nom: null, type: p.type, lat: p.lat!, lng: p.lng!, precisionM: p.precision_m,
+      heureObservee: heureTunis(p.horodatage), observation: null, attributs, point_releve_id: p.id,
     };
   });
-  return { arrets, troncons, lignes, mode_releve, avis };
+  if (avecReponses) lesAvis.push(avis('reponses_recopiees', { n: avecReponses }));
+  return { arrets, troncons, lignes: itineraire, mode_releve, points_sans_type, avis: lesAvis };
 }

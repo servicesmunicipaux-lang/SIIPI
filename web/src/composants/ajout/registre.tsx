@@ -53,10 +53,27 @@ export type TypeEcran = 'pesee' | 'action-planifiee' | 'campagne-nettoyage' | 's
 
 export type TypeAjout = TypeFormulaire | TypeEcran;
 
+/**
+ * Ce qu'un écran sait déjà de l'objet à créer : une proposition du terrain
+ * acceptée (jalon F, F6.5) ouvre le formulaire rempli avec la saisie de
+ * l'agent. Le formulaire reste celui du registre ; la commune corrige avant
+ * d'enregistrer.
+ */
+export type Prerempli = {
+  nom?: string;
+  immatriculation?: string;
+  circuitId?: string;
+  position?: { lat: number; lng: number };
+};
+
+/** L'objet créé, rendu à l'écran qui a ouvert le formulaire (il en a besoin pour s'y référer). */
+export type ObjetCree = { id: string };
+
 export type PropsFormulaireAjout = {
   communeId: string;
-  onFait: () => void | Promise<void>;
+  onFait: (cree?: ObjetCree) => void | Promise<void>;
   onAnnuler: () => void;
+  prerempli?: Prerempli;
 };
 
 type Commun = {

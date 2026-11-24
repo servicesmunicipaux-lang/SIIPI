@@ -37,6 +37,13 @@ interface Outils {
 const ETAT = z.enum(['recue', 'validee', 'rejetee', 'integree']);
 const instant = z.string().openapi({ description: 'Instant ISO 8601 (UTC).' });
 const Reponse = z.object({ question: z.string(), valeur: z.string(), saisie_autre: z.boolean() });
+const Avis = z
+  .object({ code: z.string(), valeurs: z.record(z.union([z.string(), z.number()])) })
+  .openapi({
+    description:
+      'Un avis codé, que l’écran dit en français ou en arabe (relevesTerrain.avisCodes.<code>). Le code « texte » porte un avis de la zone de dépôt que la lecture ne reconnaît pas, tel quel (valeurs.texte).',
+  });
+const ITINERAIRE = z.enum(['pose', 'remplace', 'prevu_garde', 'existant_garde', 'aucun']);
 
 const LigneReleve = z.object({
   id: z.string().uuid(),
@@ -86,7 +93,7 @@ const FicheReleve = z.object({
       jour_tunis: z.string(),
       recu_le: instant,
       etat: ETAT,
-      avis: z.array(z.string()),
+      avis: z.array(Avis),
     })
     .passthrough()
     .openapi({ description: 'La session reçue — jamais son déposant.' }),
@@ -156,24 +163,48 @@ const Integration = z.object({
   circuit: z.object({ id: z.string().uuid().nullable(), nom: z.string(), cree: z.boolean() }).nullable(),
   mode_collecte_releve: z.enum(['porte_a_porte', 'conteneurs', 'mixte']).nullable(),
   voyage: z.number().int(),
-  remplacer_arrets: z.boolean(),
+  remplacer_arrets: z.boolean().nullable().openapi({ description: 'Le choix de la commune ; null dans un aperçu demandé sans lui.' }),
   arrets: z.array(
     z.object({
-      voyage: z.number().int(), ordre: z.number().int(), nom: z.string().nullable(), type: z.string(), lat: z.number(), lng: z.number(),
-      precisionM: z.number().nullable(), heureObservee: z.string().nullable(), observation: z.string().nullable(), point_releve_id: z.string().uuid(),
+      voyage: z.number().int(), ordre: z.number().int(), nom: z.string().nullable(),
+      type: z.string().nullable().openapi({ description: 'null : le type n’a pas été relevé ; l’intégration est refusée tant que la commune ne l’a pas choisi.' }),
+      lat: z.number(), lng: z.number(),
+      precisionM: z.number().nullable(), heureObservee: z.string().nullable(), observation: z.string().nullable(),
+      attributs: z
+        .object({ contenant: z.string().optional(), reponses_releve: z.record(z.string()).optional() })
+        .openapi({ description: 'Gardé dans points_collecte.attributs : le contenant choisi (cadrage F0 § 2.2) et les réponses du point.' }),
+      point_releve_id: z.string().uuid(),
     })
   ),
+  points_sans_type: z.array(z.number().int()).openapi({ description: 'Les numéros des points sans type : l’intégration les refuse (422).' }),
   troncons: z.array(
     z.object({ numero: z.number().int(), mode_collecte: z.string().nullable(), sommets: z.number().int(), debut: instant.nullable(), fin: instant.nullable() })
   ),
   sommets_itineraire: z.number().int(),
+  circuit_actuel: z
+    .object({ arrets: z.number().int(), troncons: z.number().int(), trace_source: z.string().nullable() })
+    .openapi({ description: 'Ce que le circuit porte déjà.' }),
+  doublons_probables: z
+    .array(
+      z.object({
+        ordre: z.number().int(), arret_id: z.string().uuid(), arret_voyage: z.number().int(), arret_ordre: z.number().int(),
+        type: z.string(), distance_m: z.number(),
+      })
+    )
+    .openapi({ description: 'Arrêts du circuit de même type à moins de 10 m d’un arrêt à poser : constatés, jamais fusionnés.' }),
+  selon_choix: z
+    .object({
+      remplacer: z.object({ arrets_retires: z.number().int(), troncons_retires: z.number().int(), itineraire: ITINERAIRE }),
+      completer: z.object({ arrets_retires: z.number().int(), troncons_retires: z.number().int(), itineraire: ITINERAIRE }),
+    })
+    .openapi({ description: 'Ce que deviendrait le circuit selon le choix de la commune : remplacer ses arrêts, ou les compléter à la suite.' }),
   elements_en_attente: z.array(z.object({ id: z.string().uuid(), nature: z.string(), valeur: z.string() })),
-  avis: z.array(z.string()),
+  avis: z.array(Avis),
   ecrit: z.boolean(),
   bilan: z
     .object({
       circuit_cree: z.boolean(), arrets_crees: z.number().int(), arrets_remplaces: z.number().int(), troncons_crees: z.number().int(),
-      troncons_retires: z.number().int(), itineraire: z.enum(['pose', 'prevu_garde', 'aucun']), voyage: z.number().int(), avis: z.array(z.string()),
+      troncons_retires: z.number().int(), itineraire: ITINERAIRE, voyage: z.number().int(), avis: z.array(Avis),
     })
     .optional(),
 });
@@ -195,7 +226,19 @@ export function inscrireRelevesTerrain(registry: OpenAPIRegistry, o: Outils): vo
     description:
       'Par date (jour de Tunis), formulaire et état — jamais par agent : la liste ne connaît pas l’auteur, et n’offre ni colonne, ni filtre, ni tri par auteur (DECISIONS_2026-11-12.md § 3). Directeur et FNCT.',
     request: { query: qRelevesSchema },
-    responses: { 200: json(z.array(LigneReleve), 'Les collectes, les plus récentes d’abord (500 au plus).'), ...REPONSES_COMMUNES },
+    responses: {
+      200: json(
+        z.object({
+          collectes: z.array(LigneReleve),
+          total: z.number().int(),
+          limite: z.number().int(),
+          decalage: z.number().int(),
+          tronque: z.boolean().openapi({ description: 'Vrai si d’autres collectes suivent cette page : rien ne disparaît en silence.' }),
+        }),
+        'Une page de collectes, les plus récentes d’abord, avec le total.'
+      ),
+      ...REPONSES_COMMUNES,
+    },
   });
   registry.registerPath({
     method: 'post', path: '/releves-terrain/medias/{id}/rattachement', tags: [TAG_RELEVES], security: SECURISE,
@@ -275,5 +318,25 @@ export function inscrireRelevesTerrain(registry: OpenAPIRegistry, o: Outils): vo
       `${DIRECTEUR} En deux temps, comme l’import d’un fichier : sans « valider », l’aperçu de ce qui serait posé ; avec, les arrêts et l’itinéraire posés par le MÊME service que POST /circuits/{id}/import-kml (provenance releve_terrain), les tronçons et leur type dans troncons_circuits. Un itinéraire prévu n’est jamais remplacé. Refusée tant qu’un élément proposé attend sa décision.`,
     request: { params: pId, body: { content: { 'application/json': { schema: integrationSchema } } } },
     responses: { 200: json(Integration, 'Aperçu : rien n’a été écrit.'), 201: json(Integration, 'Intégrée.'), ...REPONSES_COMMUNES, ...conflit, ...refus },
+  });
+  registry.registerPath({
+    method: 'get', path: '/circuits/{id}/troncons', tags: ['Circuits et contrôle terrain'], security: SECURISE,
+    summary: 'Les tronçons d’un circuit et leur type de collecte (F6.4)',
+    description:
+      'Nés de l’intégration d’un relevé de terrain. Quand l’itinéraire prévu du circuit est gardé, le trajet relevé n’existe que là. Lus comme les arrêts : la commune et la FNCT, le prestataire pour ses seuls circuits.',
+    request: { params: pId },
+    responses: {
+      200: json(
+        z.array(
+          z.object({
+            id: z.string().uuid(), numero: z.number().int(), mode_collecte: z.enum(['porte_a_porte', 'conteneurs', 'mixte']).nullable(),
+            longueur_m: z.number(), debut: instant.nullable(), fin: instant.nullable(), terrain_session_id: z.string().uuid().nullable(),
+            sommets: z.array(z.tuple([z.number(), z.number()])).openapi({ description: '[lng, lat] dans l’ordre.' }),
+          })
+        ),
+        'Les tronçons, dans l’ordre.'
+      ),
+      ...REPONSES_COMMUNES,
+    },
   });
 }

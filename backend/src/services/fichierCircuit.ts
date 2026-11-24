@@ -41,7 +41,8 @@ export interface PointFichier {
   voyage: number;
   ordre: number;
   nom: string | null;
-  type: string;
+  /** null : non renseigné (un point relevé sans type) — écrit tel, jamais « autre ». */
+  type: string | null;
   lat: number;
   lng: number;
   precision_m: number | string | null;
@@ -103,7 +104,7 @@ export function versGpx(c: CircuitFichier, points: PointFichier[]): string {
       (quand ? `    <time>${quand}</time>\n` : '') +
       `    <name>${xml(p.nom ?? `Arrêt ${p.voyage}.${p.ordre}`)}</name>\n` +
       (p.observation ? `    <desc>${xml(observation(p))}</desc>\n` : '') +
-      `    <type>${xml(LIBELLE_TYPE[p.type] ?? p.type)}</type>\n` +
+      (p.type ? `    <type>${xml(LIBELLE_TYPE[p.type] ?? p.type)}</type>\n` : '') +
       `  </wpt>`
     );
   });
@@ -130,7 +131,7 @@ export function versKml(c: CircuitFichier, points: PointFichier[]): string {
     // Waypoints » que le lecteur de SIIPI attend (voir services/kml.ts).
     const quand = h ? `${c.dateReference ?? '1970-01-01'}T${h}Z` : null;
     const donnees = [
-      ['tags', LIBELLE_TYPE[p.type] ?? p.type],
+      ['tags', p.type ? LIBELLE_TYPE[p.type] ?? p.type : null],
       ['voyage', p.voyage],
       ['ordre', p.ordre],
       ['accuracy', p.precision_m ?? ''],
@@ -163,7 +164,17 @@ export function versKml(c: CircuitFichier, points: PointFichier[]): string {
   );
 }
 
-export function versGeoJson(c: CircuitFichier, points: PointFichier[]): string {
+/** Un tronçon d'un circuit et son type de collecte (jalon F, F6 : troncons_circuits). */
+export interface TronconFichier {
+  numero: number;
+  mode_collecte: string | null;
+  /** [lng, lat][] */
+  sommets: [number, number][];
+  debut: string | null;
+  fin: string | null;
+}
+
+export function versGeoJson(c: CircuitFichier, points: PointFichier[], troncons: TronconFichier[] = []): string {
   const entites: unknown[] = [];
   if (c.lignes.length) {
     entites.push({
@@ -190,6 +201,16 @@ export function versGeoJson(c: CircuitFichier, points: PointFichier[]): string {
         etiquettes: p.etiquettes,
         ...p.champs,
       },
+    });
+  }
+  // Chaque tronçon et son type : ce qu'un relevé de terrain ajoute à un circuit.
+  // Seul le GeoJSON les porte : un GPX ou un KML réimporté les lirait comme un
+  // second tracé.
+  for (const t of troncons) {
+    entites.push({
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates: t.sommets },
+      properties: { circuit: c.nom, element: 'troncon', numero: t.numero, mode_collecte: t.mode_collecte, debut: t.debut, fin: t.fin },
     });
   }
   return JSON.stringify({ type: 'FeatureCollection', name: c.nom, features: entites }, null, 1);

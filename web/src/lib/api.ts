@@ -299,7 +299,11 @@ export function telechargerExportFormulaire(versionId: string): Promise<void> {
 }
 
 // --- Jalon F, F6 : les relevés de terrain dans le portail ---
-export type LigneReleveTerrain = Reponse<'/releves-terrain', 'get'>[number];
+export type PageRelevesTerrain = Reponse<'/releves-terrain', 'get'>;
+export type LigneReleveTerrain = PageRelevesTerrain['collectes'][number];
+export type AvisReleveTerrain = FicheReleveTerrain['session']['avis'][number];
+/** Les tronçons d'un circuit et leur type, nés d'un relevé de terrain intégré (F6.4). */
+export type TronconCircuit = Reponse<'/circuits/{id}/troncons', 'get'>[number];
 export type FicheReleveTerrain = Reponse<'/releves-terrain/{id}', 'get'>;
 export type IntegrationReleveTerrain = Reponse<'/releves-terrain/{id}/integration', 'post'>;
 /** Une collecte en GPX, KML ou GeoJSON (F6.7) : la collecte corrigée, comme un circuit. */
@@ -1484,11 +1488,12 @@ export const api = {
     }),
 
   // --- Jalon F, F6 : les relevés de terrain (décisions : le directeur ; la FNCT lit) ---
-  relevesTerrain: (communeId: string, filtre: { etat?: string; du?: string; au?: string } = {}) => {
+  relevesTerrain: (communeId: string, filtre: { etat?: string; du?: string; au?: string; limite?: number; decalage?: number } = {}) => {
     const q = new URLSearchParams({ communeId });
-    for (const [k, v] of Object.entries(filtre)) if (v) q.set(k, v);
-    return requete<LigneReleveTerrain[]>(`/releves-terrain?${q.toString()}`);
+    for (const [k, v] of Object.entries(filtre)) if (v !== undefined && v !== '') q.set(k, String(v));
+    return requete<PageRelevesTerrain>(`/releves-terrain?${q.toString()}`);
   },
+  tronconsCircuit: (circuitId: string) => requete<TronconCircuit[]>(`/circuits/${encodeURIComponent(circuitId)}/troncons`),
   releveTerrain: (id: string) => requete<FicheReleveTerrain>(`/releves-terrain/${encodeURIComponent(id)}`),
   auteurReleveTerrain: (id: string) => requete<{ auteur: string | null; journalise: true }>(`/releves-terrain/${encodeURIComponent(id)}/auteur`),
   validerReleveTerrain: (id: string) =>

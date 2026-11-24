@@ -55,7 +55,7 @@ agent** ; le directeur lit l'auteur d'UNE collecte, dans sa fiche, et chaque lec
   confirmer ou un autre élément à choisir ; éléments proposés à rapprocher, accepter ou rejeter ; réponses ; l'auteur
   par un geste exprès, qui dit qu'il est journalisé ; l'intégration avec son aperçu ; l'historique des décisions. La
   FNCT, dans le portail d'une commune, lit sans gestes. Clés `relevesTerrain.*` en français et en arabe.
-- **La campagne `validation-releves`** (61 contrôles), inscrite dans `npm test`.
+- **La campagne `validation-releves`**, inscrite dans `npm test` (85 contrôles après la relecture).
 
 ### Corrigé
 - **La campagne `api-terrain`** compte les onze tables `terrain_*` (RLS activée et forcée), celles de F6 comprises ;
@@ -66,6 +66,51 @@ agent** ; le directeur lit l'auteur d'UNE collecte, dans sa fiche, et chaque lec
   pendant le développement : elle est rendue telle quelle, et F6 a sa propre campagne, `validation-releves`.
 - Les réponses de `/releves-terrain` numérotent points de trace, tronçons et points relevés par **`numero`**, jamais
   `rang` : la campagne `wapla-agregats` refuse toute clé `rang` rendue par une route (aucun classement).
+
+### Corrigé à la relecture (migration 111, `111_releves_terrain_relecture.sql`)
+- **Un prestataire lisait en base tous les tronçons de sa commune**, géométrie comprise, sans voir aucun circuit : la
+  politique de `troncons_circuits` reposait sur `app.can_read_commune()`. Elle est désormais celle des arrêts — la
+  commune et la FNCT, le prestataire pour ses seuls circuits (`app.mes_circuits()`), **jamais une ligne supprimée**.
+- **Les tronçons intégrés étaient en base et invisibles** (aucune route, aucun écran, aucun export ne les lisait ; le pire
+  quand l'itinéraire prévu est gardé, le trajet relevé n'existant que là) : **`GET /circuits/{id}/troncons`**, l'export
+  GeoJSON du circuit (`GET /circuits/{id}/fichier`) les porte avec leur type, et la carte de la fiche du circuit les
+  trace, colorés par type, avec leur légende en mots.
+- **Un point sans type entrait au registre comme « autre »** (un type deviné) : l'intégration est **refusée (422) en
+  nommant les points**, tant que la commune ne les a pas typés ou écartés ; l'aperçu les liste. Un export laisse un
+  type absent absent (ni `<type>` GPX ni `tags` KML), jamais « autre ».
+- **Le contenant était perdu** (cadrage § 2.2 : `conteneur`, `poubelle`, `conteneur_priv`, `demi_f_t` → point de
+  collecte **avec son contenant**) et **les autres réponses d'un point aussi** : l'arrêt intégré les garde dans
+  `points_collecte.attributs` (`contenant`, `reponses_releve`), l'aperçu le dit.
+- **« Accepter » un élément proposé ne se distinguait pas de « rapprocher »** : « Accepter » ouvre désormais le
+  formulaire du registre (`useAjoutEnLigne`, engin, circuit ou point), **rempli avec la saisie de l'agent**, et décide
+  avec l'élément créé ; **la base exige un élément créé après la réception de la collecte** (circuit et point :
+  `created_at` ; engin : sa ligne `INSERT` au journal d'audit) — un élément plus ancien se rapproche. Les formulaires du
+  registre rendent l'objet créé (`onFait({ id })`) et acceptent un `prerempli`.
+- **En complément, le tracé d'un circuit déjà relevé était remplacé par le seul nouveau relevé** pendant que les
+  tronçons s'accumulaient : un tracé en place est gardé (`trace_existante_gardee`, `itineraire: existant_garde`), il
+  n'est remplacé que si la commune remplace les arrêts.
+- **Les arrêts se dupliquaient sans avertissement** (`remplacerArrets` valait `false` par défaut) : **aucun défaut**,
+  l'intégration exige le choix (400 sinon) ; l'aperçu dit ce que porte le circuit (arrêts, tronçons, provenance du
+  tracé), ce que donnerait chaque choix (`selon_choix`), et les **doublons probables** — même type à moins de 10 m —
+  constatés, jamais fusionnés. L'écran demande le choix (aucun bouton coché d'avance).
+- **L'itinéraire intégré avait un trou entre deux tronçons contigus** (fait des seuls sommets des tronçons) : il est posé
+  depuis la trace gardée, d'un seul tenant, coupé seulement par un tronçon écarté.
+- **Avis en français seulement, affichés tels quels en arabe** : la fiche, l'aperçu et le bilan rendent des **avis codés**
+  (`{code, valeurs}`), dits par l'écran avec `relevesTerrain.avisCodes.*` en français et en arabe ; les avis de la zone de
+  dépôt (écrits par F2 en français) sont reconnus à la lecture et codés de même — un texte non reconnu passe sous
+  « texte », tel quel. « (autre) » passe par `t()`.
+- **La liste était tronquée à 500 lignes sans le dire** : elle est paginée (`limite`, `decalage`) et rend `total` et
+  `tronque` ; l'écran le dit et pagine. **Une date bien formée mais impossible** (`2026-02-30`) donnait 500 : 400, avec le
+  format attendu.
+- **Revenir à la donnée reçue était impossible pour un dernier tronçon reçu sans `rang_fin`** : il court jusqu'au bout
+  de la trace, et seul un empiètement sur un voisin corrigé entre-temps reste refusé.
+- **Deux règles que seule l'API tenait passent dans la base** : `app.releve_corriger` refuse un point déplacé hors de
+  Tunisie (`RELEVE_POSITION`), `app.releve_decider_element` refuse de décider d'un élément sur une collecte rejetée ou
+  intégrée (`RELEVE_ETAT`).
+- `req.user!.sub` (interdit par CLAUDE.md § 5) : la route d'intégration lit le compte sans le forcer, 401 sans lui.
+- La campagne `validation-releves` éprouve chacun de ces points (une quatrième collecte intégrée en complément, un
+  élément accepté après sa création par l'API du parc, un tronçon reçu sans `rang_fin`, un point sans type, la RLS des
+  tronçons sous l'identité du prestataire, en base et par l'API).
 
 ### Ce que la campagne `validation-releves` éprouve
 Elle commence par les refus : sans jeton ; l'agent de terrain (`COMPTE_TERRAIN`), le prestataire, le citoyen ; le

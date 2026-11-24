@@ -19,14 +19,14 @@ const TYPES = [
   'centre_transfert', 'hors_conteneur', 'parc_municipal', 'autre',
 ] as const;
 
-export function FormulairePoint({ communeId, onFait, onAnnuler }: PropsFormulaireAjout) {
+export function FormulairePoint({ communeId, onFait, onAnnuler, prerempli }: PropsFormulaireAjout) {
   const { t } = useTranslation();
   const [circuits, setCircuits] = useState<Circuit[] | null>(null);
-  const [circuitId, setCircuitId] = useState('');
-  const [nom, setNom] = useState('');
+  const [circuitId, setCircuitId] = useState(prerempli?.circuitId ?? '');
+  const [nom, setNom] = useState(prerempli?.nom ?? '');
   const [type, setType] = useState<(typeof TYPES)[number]>('point_de_collecte');
   const [voyage, setVoyage] = useState(1);
-  const [position, setPosition] = useState<Position | null>(null);
+  const [position, setPosition] = useState<Position | null>(prerempli?.position ?? null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
 
@@ -39,8 +39,8 @@ export function FormulairePoint({ communeId, onFait, onAnnuler }: PropsFormulair
     setEnvoi(true);
     setErreur(null);
     try {
-      await api.ajouterPoint(circuitId, { nom: nom.trim() || undefined, type, voyage, lat: position.lat, lng: position.lng });
-      await onFait();
+      const cree = await api.ajouterPoint(circuitId, { nom: nom.trim() || undefined, type, voyage, lat: position.lat, lng: position.lng });
+      await onFait({ id: cree.id });
     } catch (err) {
       setErreur(err instanceof ErreurApi ? err.message : t('commun.erreur'));
     } finally {
