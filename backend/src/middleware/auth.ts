@@ -4,7 +4,8 @@ import { config } from '../config.js';
 import { queryOne } from '../db.js';
 
 // Rôles RBAC officiels — cahier des charges FNCT/ANGeD §5 (matrice de permissions).
-export type UserRole = 'super_admin_fnct' | 'admin_commune' | 'gestionnaire_prestataire' | 'citoyen';
+// « agent_terrain » (jalon F, migration 107) : l'application de collecte, et rien d'autre.
+export type UserRole = 'super_admin_fnct' | 'admin_commune' | 'gestionnaire_prestataire' | 'citoyen' | 'agent_terrain';
 
 export interface AuthTokenPayload {
   sub: string;       // user id

@@ -67,16 +67,16 @@ function entree(entrees: Map<string, Buffer>, nom: string): string | null {
 
 export const estXlsx = (octets: Buffer) => estZip(octets);
 
-/**
- * Les rangées de la première feuille, en texte. `feuille` nomme la feuille lue ;
- * `autresFeuilles` dit combien ont été laissées, pour que l'écran le dise.
- */
-export function lireXlsx(octets: Buffer): {
-  rangees: Array<{ cellules: string[]; ligne: number; numeriques: boolean[] }>;
-  feuille: string;
-  autresFeuilles: number;
+type Rangee = { cellules: string[]; ligne: number; numeriques: boolean[] };
+type Classeur = {
+  feuilles: Array<{ nom: string; chemin: string }>;
+  entrees: Map<string, Buffer>;
+  partagees: string[];
   calendrier1904: boolean;
-} {
+};
+
+/** Le classeur ouvert : ses feuilles dans l'ordre du classeur, chacune avec le chemin que sa relation nomme. */
+function ouvrirClasseur(octets: Buffer): Classeur {
   let fichiers;
   try {
     fichiers = lireZip(octets);
@@ -88,45 +88,49 @@ export function lireXlsx(octets: Buffer): {
   const classeur = entree(entrees, 'xl/workbook.xml');
   if (!classeur) throw new ErreurXlsx("Ce fichier n'est pas un classeur Excel (.xlsx) : enregistrez-le au format Excel ou en CSV.");
   const racine = (lecteur.parse(classeur) as Noeud).workbook as Noeud | undefined;
-  const feuilles = racine?.sheets as Noeud | undefined;
+  const feuillesXml = racine?.sheets as Noeud | undefined;
   // Excel ancien pour Mac compte depuis 1904 : le même numéro y tombe quatre ans et un jour plus tard.
   const date1904 = String(((racine?.workbookPr as Noeud | undefined) ?? {})['@date1904'] ?? '').toLowerCase();
   const calendrier1904 = date1904 === '1' || date1904 === 'true';
-  const liste = (feuilles?.sheet as Noeud[] | undefined) ?? [];
+  const liste = (feuillesXml?.sheet as Noeud[] | undefined) ?? [];
   if (liste.length === 0) throw new ErreurXlsx('Le classeur ne contient aucune feuille.');
-  const premiere = liste[0];
-  // « r:id » devient « id » une fois les préfixes retirés.
-  const idRelation = String(premiere['@id'] ?? premiere['@r:id'] ?? '');
 
-  // La feuille se trouve par la relation que le classeur nomme, pas par son
+  // Une feuille se trouve par la relation que le classeur nomme, pas par son
   // numéro : une feuille supprimée puis recréée s'appelle « sheet3.xml ».
-  let chemin = 'xl/worksheets/sheet1.xml';
   let cheminTextes = 'xl/sharedStrings.xml';
   const relations = entree(entrees, 'xl/_rels/workbook.xml.rels');
   const versChemin = (cible: string) => (cible.startsWith('/') ? cible.slice(1) : `xl/${cible.replace(/^\.\//, '')}`);
-  if (relations) {
-    const liens = (((lecteur.parse(relations) as Noeud).Relationships as Noeud | undefined)?.Relationship as Noeud[] | undefined) ?? [];
-    const feuilleLiee = idRelation ? liens.find((r) => r['@Id'] === idRelation) : undefined;
-    if (feuilleLiee?.['@Target']) chemin = versChemin(String(feuilleLiee['@Target']));
-    // Les textes partagés se trouvent eux aussi par leur relation, pas par leur nom habituel.
-    const textes = liens.find((r) => String(r['@Type'] ?? '').endsWith('/sharedStrings'));
-    if (textes?.['@Target']) cheminTextes = versChemin(String(textes['@Target']));
-  }
-  const feuille = entree(entrees, chemin);
-  if (!feuille) throw new ErreurXlsx('La première feuille du classeur est introuvable.');
+  const liens = relations
+    ? ((((lecteur.parse(relations) as Noeud).Relationships as Noeud | undefined)?.Relationship as Noeud[] | undefined) ?? [])
+    : [];
+  // Les textes partagés se trouvent eux aussi par leur relation, pas par leur nom habituel.
+  const textes = liens.find((r) => String(r['@Type'] ?? '').endsWith('/sharedStrings'));
+  if (textes?.['@Target']) cheminTextes = versChemin(String(textes['@Target']));
+
+  const feuilles = liste.map((f, i) => {
+    // « r:id » devient « id » une fois les préfixes retirés.
+    const idRelation = String(f['@id'] ?? f['@r:id'] ?? '');
+    const liee = idRelation ? liens.find((r) => r['@Id'] === idRelation) : undefined;
+    return { nom: String(f['@name'] ?? ''), chemin: liee?.['@Target'] ? versChemin(String(liee['@Target'])) : `xl/worksheets/sheet${i + 1}.xml` };
+  });
 
   const partagees: string[] = [];
   const sst = entree(entrees, cheminTextes) ?? entree(entrees, 'xl/sharedStrings.xml');
   if (sst) {
     for (const si of (((lecteur.parse(sst) as Noeud).sst as Noeud | undefined)?.si as Noeud[] | undefined) ?? []) partagees.push(chainePartagee(si));
   }
+  return { feuilles, entrees, partagees, calendrier1904 };
+}
 
+function lireRangees(c: Classeur, chemin: string): Rangee[] {
+  const feuille = entree(c.entrees, chemin);
+  if (feuille == null) throw new ErreurXlsx('Une feuille du classeur est introuvable.');
   const lignesXml = ((((lecteur.parse(feuille) as Noeud).worksheet as Noeud | undefined)?.sheetData as Noeud | undefined)?.row as
     | Noeud[]
     | undefined) ?? [];
   if (lignesXml.length > MAX_LIGNES) throw new ErreurXlsx(`La feuille compte ${lignesXml.length} lignes : ${MAX_LIGNES} au plus.`);
 
-  const rangees: Array<{ cellules: string[]; ligne: number; numeriques: boolean[] }> = [];
+  const rangees: Rangee[] = [];
   let numero = 0;
   for (const ligne of lignesXml) {
     // Le numéro du tableur (« r »), qui compte les lignes vides qu'Excel n'écrit pas.
@@ -136,23 +140,48 @@ export function lireXlsx(octets: Buffer): {
     // y vaut 2,375 sans ambiguïté, alors que le même texte, dans un CSV, ne se lit pas.
     const numeriques: boolean[] = [];
     let suivante = 0;
-    for (const c of (ligne.c as Noeud[] | undefined) ?? []) {
-      const ref = String(c['@r'] ?? '');
+    for (const cel of (ligne.c as Noeud[] | undefined) ?? []) {
+      const ref = String(cel['@r'] ?? '');
       const i = ref ? indiceColonne(ref) : suivante;
       suivante = i + 1;
       if (i < 0 || i >= MAX_COLONNES) continue;
-      const type = String(c['@t'] ?? 'n');
+      const type = String(cel['@t'] ?? 'n');
       let v: string;
-      if (type === 's') v = partagees[Number(texte(c.v))] ?? '';
-      else if (type === 'inlineStr') v = chainePartagee((c.is as Noeud | undefined) ?? {});
-      else if (type === 'b') v = texte(c.v) === '1' ? 'oui' : 'non';
+      if (type === 's') v = c.partagees[Number(texte(cel.v))] ?? '';
+      else if (type === 'inlineStr') v = chainePartagee((cel.is as Noeud | undefined) ?? {});
+      else if (type === 'b') v = texte(cel.v) === '1' ? 'oui' : 'non';
       else if (type === 'e') v = '';
-      else v = texte(c.v);
+      else v = texte(cel.v);
       while (valeurs.length < i) valeurs.push('');
       valeurs[i] = v;
       numeriques[i] = type === 'n' && v.trim() !== '';
     }
     if (valeurs.some((v) => v.trim() !== '')) rangees.push({ cellules: valeurs, ligne: numero, numeriques });
   }
-  return { rangees, feuille: String(premiere['@name'] ?? ''), autresFeuilles: liste.length - 1, calendrier1904 };
+  return rangees;
+}
+
+/**
+ * Les rangées de la première feuille, en texte. `feuille` nomme la feuille lue ;
+ * `autresFeuilles` dit combien ont été laissées, pour que l'écran le dise.
+ */
+export function lireXlsx(octets: Buffer): { rangees: Rangee[]; feuille: string; autresFeuilles: number; calendrier1904: boolean } {
+  const c = ouvrirClasseur(octets);
+  const premiere = c.feuilles[0];
+  return {
+    rangees: lireRangees(c, premiere.chemin),
+    feuille: premiere.nom,
+    autresFeuilles: c.feuilles.length - 1,
+    calendrier1904: c.calendrier1904,
+  };
+}
+
+/**
+ * Toutes les feuilles, par leur nom (jalon F, F1 : un XLSForm porte ses questions,
+ * ses choix et ses réglages sur trois feuilles nommées). Une case booléenne se lit
+ * « oui » ou « non », comme dans `lireXlsx`.
+ */
+export function lireFeuillesXlsx(octets: Buffer): Array<{ nom: string; rangees: Rangee[] }> {
+  const c = ouvrirClasseur(octets);
+  return c.feuilles.map((f) => ({ nom: f.nom, rangees: lireRangees(c, f.chemin) }));
 }

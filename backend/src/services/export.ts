@@ -271,6 +271,70 @@ export function versXlsx(jeu: JeuExport, lignes: Record<string, unknown>[], lang
   ]);
 }
 
+/**
+ * Un classeur de plusieurs feuilles, toutes ses cellules en texte (jalon F, F1b :
+ * le XLSForm écrit d'après une définition — survey, choices, settings). Une case
+ * vide n'est pas écrite. La première rangée de chaque feuille est en gras.
+ */
+export function classeurTexte(feuilles: Array<{ nom: string; rangees: string[][] }>, date?: Date): Buffer {
+  const cellule = (ref: string, s: string, style: number) =>
+    `<c r="${ref}" t="inlineStr"${style ? ` s="${style}"` : ''}><is><t xml:space="preserve">${xml(s)}</t></is></c>`;
+  const xmlFeuille = (rangees: string[][]) =>
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+    rangees
+      .map((r, n) => `<row r="${n + 1}">${r.map((v, i) => (v === '' ? '' : cellule(`${lettreColonne(i)}${n + 1}`, v, n === 0 ? 1 : 0))).join('')}</row>`)
+      .join('') +
+    '</sheetData></worksheet>';
+  const ct = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
+  return zip(
+    [
+      {
+        nom: '[Content_Types].xml',
+        contenu:
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="xml" ContentType="application/xml"/>' +
+          `<Override PartName="/xl/workbook.xml" ContentType="${ct}.sheet.main+xml"/>` +
+          feuilles.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${ct}.worksheet+xml"/>`).join('') +
+          `<Override PartName="/xl/styles.xml" ContentType="${ct}.styles+xml"/>` +
+          '</Types>',
+      },
+      {
+        nom: '_rels/.rels',
+        contenu:
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+          '</Relationships>',
+      },
+      {
+        nom: 'xl/workbook.xml',
+        contenu:
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' +
+          feuilles.map((f, i) => `<sheet name="${xml(f.nom.replace(/[[\]:*?/\\]/g, ' ').slice(0, 31))}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') +
+          '</sheets></workbook>',
+      },
+      {
+        nom: 'xl/_rels/workbook.xml.rels',
+        contenu:
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          feuilles
+            .map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`)
+            .join('') +
+          `<Relationship Id="rId${feuilles.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
+          '</Relationships>',
+      },
+      { nom: 'xl/styles.xml', contenu: STYLES },
+      ...feuilles.map((f, i) => ({ nom: `xl/worksheets/sheet${i + 1}.xml`, contenu: xmlFeuille(f.rangees) })),
+    ],
+    date
+  );
+}
+
 // ---------------------------------------------------------------------------
 // ZIP — le strict nécessaire à un XLSX : entrées dégonflées, un répertoire
 // central, aucune option.
@@ -292,8 +356,13 @@ function crc32(b: Buffer): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-function zip(fichiers: Array<{ nom: string; contenu: string }>): Buffer {
-  const maintenant = new Date();
+/**
+ * `date` fixe l'horodatage des entrées : sans elle, l'heure courante. Un classeur
+ * écrit d'après une définition (F1b) reçoit une date fixe, pour que la même
+ * définition donne toujours les mêmes octets, donc la même empreinte.
+ */
+export function zip(fichiers: Array<{ nom: string; contenu: string | Buffer }>, date?: Date): Buffer {
+  const maintenant = date ?? new Date();
   const heure = (maintenant.getHours() << 11) | (maintenant.getMinutes() << 5) | (maintenant.getSeconds() >> 1);
   const jour = ((maintenant.getFullYear() - 1980) << 9) | ((maintenant.getMonth() + 1) << 5) | maintenant.getDate();
 
@@ -303,7 +372,7 @@ function zip(fichiers: Array<{ nom: string; contenu: string }>): Buffer {
 
   for (const f of fichiers) {
     const nom = Buffer.from(f.nom, 'utf-8');
-    const brut = Buffer.from(f.contenu, 'utf-8');
+    const brut = typeof f.contenu === 'string' ? Buffer.from(f.contenu, 'utf-8') : f.contenu;
     const compresse = deflateRawSync(brut);
     const crc = crc32(brut);
 

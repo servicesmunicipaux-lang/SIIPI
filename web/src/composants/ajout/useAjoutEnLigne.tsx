@@ -11,9 +11,15 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../lib/auth';
-import { formulaireAjout, type TypeFormulaire } from './registre';
+import { formulaireAjout, type ObjetCree, type Prerempli, type TypeFormulaire } from './registre';
 
-export function useAjoutEnLigne(type: TypeFormulaire, communeId: string, libelle: string, onFait: () => void | Promise<void>) {
+export function useAjoutEnLigne(
+  type: TypeFormulaire,
+  communeId: string,
+  libelle: string,
+  onFait: (cree?: ObjetCree) => void | Promise<void>,
+  prerempli?: Prerempli
+) {
   const { t } = useTranslation();
   const { utilisateur } = useAuth();
   const [ouvert, setOuvert] = useState(false);
@@ -37,9 +43,10 @@ export function useAjoutEnLigne(type: TypeFormulaire, communeId: string, libelle
       <Formulaire
         communeId={communeId}
         onAnnuler={() => setOuvert(false)}
-        onFait={async () => {
+        prerempli={prerempli}
+        onFait={async (cree) => {
           setOuvert(false);
-          await onFait();
+          await onFait(cree);
         }}
       />
     ) : null;

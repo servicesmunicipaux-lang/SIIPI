@@ -71,6 +71,9 @@ import { dessertesRouter } from './routes/dessertes.routes.js';
 import { leveesRouter } from './routes/levees.routes.js';
 import { campagnesPeseeRouter, densitesAssimilesRouter } from './routes/campagnesPesee.routes.js';
 import { constatsAssimilesRouter } from './routes/constatsAssimiles.routes.js';
+import { formulairesTerrainRouter } from './routes/formulairesTerrain.routes.js';
+import { lecteurCollecte, lecteurMorceaux, LIMITES_TERRAIN, terrainRouter } from './routes/terrain.routes.js';
+import { relevesTerrainRouter } from './routes/relevesTerrain.routes.js';
 // La couche WaPla : app.ts monte ses routes, et c'est tout ce que SIIPI en connaît.
 import { waplaRouter } from './wapla/routes.js';
 import { courrielRouter } from './routes/courriel.routes.js';
@@ -157,6 +160,20 @@ app.use(morgan(config.isProduction ? 'combined' : 'dev'));
 // re-signe pas à l'identique. 1 Mo : quelques milliers de positions.
 app.use('/gps/webhook', express.raw({ type: () => true, limit: '1mb' }));
 app.use('/fichiers', express.json({ limit: '70mb' }));
+// Les médias de terrain (jalon F, F2.3) arrivent par morceaux bruts d'au plus
+// 1 Mo (cadrage F0 § 6), avec leur Content-Range : ni base64 ni JSON, et un
+// morceau perdu se renvoie seul. La déclaration (POST /terrain/medias) reste en JSON.
+app.use(
+  '/terrain/medias',
+  lecteurMorceaux(express.raw({ type: 'application/octet-stream', limit: 1024 * 1024 }) as never)
+);
+// Une collecte entière (F2.3) : sa trace dépasse vite les 12 Mo du lecteur
+// général (200 000 points au plus). Plafond dédié, à ce seul chemin, publié
+// dans /terrain/contexte (limites.corps_collecte_octets).
+app.use(
+  '/terrain/collectes',
+  lecteurCollecte(express.json({ limit: LIMITES_TERRAIN.corps_collecte_octets }) as never)
+);
 // 12 Mo pour tout le reste : le plafond d'un fichier ordinaire est de 8 Mo
 // une fois DÉCODÉ, et l'encodage base64 l'alourdit d'un tiers — 8 Mo
 // deviennent 10,7 Mo sur le fil. Une limite calée sur les 8 Mo aurait refusé,
@@ -310,6 +327,12 @@ export const ROUTEURS: Array<[string, Router]> = [
   ['/volumetrie', volumetrieRouter],
   // Le coût de collecte, par circuit et par engin (lot C).
   ['/cout-collecte', coutCollecteRouter],
+  // Les formulaires de terrain (jalon F, F1) : téléversement, contrôle, versions, affectation.
+  ['/formulaires-terrain', formulairesTerrainRouter],
+  // L'API terrain (jalon F, F2) : l'application de collecte, pour le seul rôle agent_terrain.
+  ['/terrain', terrainRouter],
+  // La validation des relevés de terrain par la commune (jalon F, F6).
+  ['/releves-terrain', relevesTerrainRouter],
 ];
 
 for (const [prefixe, routeur] of ROUTEURS) {

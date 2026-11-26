@@ -23,9 +23,9 @@ const TYPES = [
 /** « 12,5 » ou « 12.5 » → 12.5 ; vide → null (champ non renseigné, pas zéro). */
 const nombre = (s: string) => (s.trim() === '' ? null : Number(s.trim().replace(/\s/g, '').replace(',', '.')));
 
-export function FormulaireEngin({ communeId, onFait, onAnnuler }: PropsFormulaireAjout) {
+export function FormulaireEngin({ communeId, onFait, onAnnuler, prerempli }: PropsFormulaireAjout) {
   const { t } = useTranslation();
-  const [immatriculation, setImmatriculation] = useState('');
+  const [immatriculation, setImmatriculation] = useState(prerempli?.immatriculation ?? '');
   const [type, setType] = useState<(typeof TYPES)[number]>('benne_tasseuse');
   const [marque, setMarque] = useState('');
   const [miseEnCirculation, setMiseEnCirculation] = useState('');
@@ -56,7 +56,7 @@ export function FormulaireEngin({ communeId, onFait, onAnnuler }: PropsFormulair
     setEnvoi(true);
     setErreur(null);
     try {
-      await api.creerEngin(communeId, {
+      const cree = await api.creerEngin(communeId, {
         registration: immatriculation.trim(),
         type,
         marque: marque.trim() || null,
@@ -68,7 +68,7 @@ export function FormulaireEngin({ communeId, onFait, onAnnuler }: PropsFormulair
         valeurAchatTnd: nombres[1],
         acquisParDon: don,
       });
-      await onFait();
+      await onFait({ id: cree.id });
     } catch (err) {
       setErreur(err instanceof ErreurApi ? err.message : t('commun.erreur'));
     } finally {

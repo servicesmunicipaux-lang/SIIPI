@@ -21,6 +21,7 @@ import { EtatExploitation } from '../composants/national/EtatExploitation';
 import { Pastille } from '../composants/ui/Pastille';
 import { IndicateursCommune } from '../composants/kpi/IndicateursCommune';
 import { BarreLaterale, type EntreeNavigation } from '../composants/BarreLaterale';
+import { FormulairesTerrain } from '../composants/terrain/FormulairesTerrain';
 import {
   BadgeProvenance,
   BadgeStatut,
@@ -89,7 +90,7 @@ function sansAccent(texte: string): string {
 // performance, tableau par gouvernorat, puis l'annuaire des 350 communes tout en
 // bas. Même défaut que les dix-sept onglets du portail communal — ce qu'on ne
 // voit pas, on ne sait pas que ça existe — et même remède : la barre latérale.
-type OngletNational = 'synthese' | 'communes' | 'performance' | 'bibliotheque' | 'deploiement' | 'wapla' | 'informel' | 'exploitation' | 'parametres' | 'conservation' | 'demo';
+type OngletNational = 'synthese' | 'communes' | 'performance' | 'bibliotheque' | 'deploiement' | 'wapla' | 'informel' | 'exploitation' | 'parametres' | 'formulaires' | 'conservation' | 'demo';
 
 const ENTREES_NATIONAL: EntreeNavigation<OngletNational>[] = [
   { cle: 'synthese',    pole: 'cockpit' },
@@ -110,6 +111,8 @@ const ENTREES_NATIONAL: EntreeNavigation<OngletNational>[] = [
   // Le jumeau numérique (lot S1) : un outil de la FNCT, pas une donnée nationale.
   // Les paramètres nationaux datés (lot 17.3) : redevance ANGeD, en-têtes.
   { cle: 'parametres',  pole: 'administration' },
+  // Les formulaires de terrain (jalon F, F1) : la bibliothèque nationale, ses versions et ses affectations.
+  { cle: 'formulaires', pole: 'administration' },
   // La conservation des photos (D-FNCT-4) : passages de la tâche, restaurations.
   { cle: 'conservation', pole: 'administration' },
   { cle: 'demo',        pole: 'administration' },
@@ -360,6 +363,7 @@ export function TableauDeBordNational() {
       {onglet === 'exploitation' && <EtatExploitation />}
       {onglet === 'demo' && <ModeDemo />}
       {onglet === 'parametres' && <ParametresNationaux />}
+      {onglet === 'formulaires' && <FormulairesTerrain communeId={null} fnct />}
       {onglet === 'wapla' && <AgregatsWapla />}
       {onglet === 'informel' && <SecteurInformelNational />}
       {onglet === 'conservation' && <ConservationPhotos />}

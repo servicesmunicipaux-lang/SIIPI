@@ -54,9 +54,11 @@ import { Conventions } from '../composants/communal/Conventions';
 import { Levees } from '../composants/communal/Levees';
 import { CampagnesPesee } from '../composants/communal/CampagnesPesee';
 import { ManquementsAssimiles } from '../composants/communal/ManquementsAssimiles';
+import { FormulairesTerrain } from '../composants/terrain/FormulairesTerrain';
+import { RelevesTerrain } from '../composants/terrain/RelevesTerrain';
 import type { EcranAjout } from '../composants/ajout/registre';
 
-type Onglet = 'accueil' | 'constat' | 'carte' | 'decoupage' | 'reclamations' | 'suggestions' | 'preuve' | 'indicateurs' | 'maCommune' | 'coutComplet' | 'coutCollecte' | 'grillesTarifaires' | 'etablissements' | 'conventions' | 'wapla' | 'circuits' | 'points' | 'registres' | 'parc' | 'gps' | 'carburant' | 'declassement' | 'documents' | 'personnel' | 'pesees' | 'levees' | 'campagnesPesee' | 'manquements' | 'acteursInformels' | 'communication' | 'rapports' | 'references' | 'contacts' | 'comptes';
+type Onglet = 'accueil' | 'constat' | 'carte' | 'decoupage' | 'reclamations' | 'suggestions' | 'preuve' | 'indicateurs' | 'maCommune' | 'coutComplet' | 'coutCollecte' | 'grillesTarifaires' | 'etablissements' | 'conventions' | 'wapla' | 'circuits' | 'formulairesTerrain' | 'relevesTerrain' | 'points' | 'registres' | 'parc' | 'gps' | 'carburant' | 'declassement' | 'documents' | 'personnel' | 'pesees' | 'levees' | 'campagnesPesee' | 'manquements' | 'acteursInformels' | 'communication' | 'rapports' | 'references' | 'contacts' | 'comptes';
 
 // LES CINQ PÔLES, ET CE QUI DÉCIDE DE L'AFFECTATION.
 //
@@ -78,6 +80,10 @@ const ENTREES: EntreeNavigation<Onglet>[] = [
   { cle: 'carte',         pole: 'terrain' },
   { cle: 'circuits',      pole: 'terrain' },
   { cle: 'points',        pole: 'terrain' },
+  // Les formulaires de terrain (jalon F, F1) : ceux de la commune, les formulaires types, les nationaux affectés.
+  { cle: 'formulairesTerrain', pole: 'terrain' },
+  // Les collectes reçues du terrain, contrôlées puis intégrées par la commune (jalon F, F6).
+  { cle: 'relevesTerrain', pole: 'terrain' },
   { cle: 'pesees',        pole: 'terrain' },
   // Les levées des établissements sous convention (jalon G, lot G5a) : elles se cochent le soir de la tournée, comme une pesée.
   { cle: 'levees',        pole: 'terrain' },
@@ -369,6 +375,8 @@ export function EspaceCommunal({
         )}
         {onglet === 'circuits' && <Circuits communeId={communeId} />}
         {onglet === 'points' && <TableauPoints communeId={communeId} />}
+        {onglet === 'formulairesTerrain' && <FormulairesTerrain communeId={communeId} fnct={estFnct} />}
+        {onglet === 'relevesTerrain' && <RelevesTerrain communeId={communeId} fnct={estFnct} />}
         {onglet === 'registres' && <Registres communeId={communeId} />}
         {onglet === 'parc' && <Parc communeId={communeId} />}
         {onglet === 'gps' && <IntegrationGps communeId={communeId} fnct={estFnct} />}

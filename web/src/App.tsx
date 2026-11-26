@@ -55,7 +55,24 @@ export function App() {
         {utilisateur.role === 'citoyen' && <EspaceCitoyen />}
         {utilisateur.role === 'admin_commune' && <EspaceCommunal />}
         {utilisateur.role === 'gestionnaire_prestataire' && <EspacePrestataire />}
+        {utilisateur.role === 'agent_terrain' && <CompteTerrain />}
       </main>
+    </div>
+  );
+}
+
+/**
+ * L'agent de terrain (jalon F, F2.1) n'a pas d'espace dans le portail : l'API
+ * lui ferme toute route hors de /terrain, et la base toute table de SIIPI. Lui
+ * montrer un écran vide le laisserait croire à une panne ; on lui dit à quoi
+ * sert son compte.
+ */
+function CompteTerrain() {
+  const { t } = useTranslation();
+  return (
+    <div className="mx-auto max-w-xl px-4 py-12 sm:px-6">
+      <h1 className="text-lg font-semibold text-ardoise-900">{t('terrain.compteTerrain.titre')}</h1>
+      <p className="mt-3 text-sm text-ardoise-700">{t('terrain.compteTerrain.texte')}</p>
     </div>
   );
 }

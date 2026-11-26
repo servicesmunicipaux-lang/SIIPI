@@ -296,6 +296,52 @@ export type AccompagnementActeur = Reponse<'/periode-transitoire/acteurs/{id}', 
 export type ConversionInformel = Reponse<'/periode-transitoire/conversion', 'get'>;
 export type SecteurInformelNational = Reponse<'/periode-transitoire/national', 'get'>;
 export type ElementListeNationale = ReglesInformel['listes'][number]['elements'][number];
+// --- Jalon F, F1 : les formulaires de terrain ---
+export type FormulaireTerrain = Reponse<'/formulaires-terrain/{id}', 'put'>;
+export type FormulaireTerrainDetail = Reponse<'/formulaires-terrain/{id}', 'get'>;
+export type VersionFormulaireTerrain = FormulaireTerrainDetail['versions_liste'][number];
+export type VersionFormulaireAvecDefinition = Reponse<'/formulaires-terrain/versions/{id}', 'get'>;
+export type ControleFormulaireTerrain = Reponse<'/formulaires-terrain/controle', 'post'>;
+export type ConstatFormulaireTerrain = ControleFormulaireTerrain['erreurs'][number];
+export type FormulaireEnService = Reponse<'/formulaires-terrain/en-service', 'get'>[number];
+export type VersionFormulaireCreee = ReponseCreee<'/formulaires-terrain', 'post'>;
+
+/** Le fichier d'origine d'une version (XLSForm), pour le rouvrir dans Kobo. */
+export function telechargerFormulaireOrigine(versionId: string): Promise<void> {
+  return telecharger(`/formulaires-terrain/versions/${encodeURIComponent(versionId)}/fichier`, 'formulaire.xlsx');
+}
+// --- Jalon F, F1b : l'éditeur simple ---
+export type ControleEditionFormulaire = Reponse<'/formulaires-terrain/editeur/controle', 'post'>;
+export type ConstatEditionFormulaire = ControleEditionFormulaire['erreurs'][number];
+export type SaisieEditeurFormulaire = Corps<'/formulaires-terrain/editeur', 'post'>;
+export type DefinitionEditee = SaisieEditeurFormulaire['definition'];
+// --- Jalon F, F8 : la logique avancée et l'import dans l'éditeur ---
+export type DemandeExpressionEditeur = Corps<'/formulaires-terrain/editeur/expression', 'post'>;
+export type LogiqueEditeur = NonNullable<DemandeExpressionEditeur['logique']>;
+export type ColonneLogique = DemandeExpressionEditeur['colonne'];
+export type ExpressionEditeur = Reponse<'/formulaires-terrain/editeur/expression', 'post'>;
+export type OuvertureEditeur = Reponse<'/formulaires-terrain/versions/{id}/editeur', 'get'>;
+export type ImportEditeur = Reponse<'/formulaires-terrain/editeur/import', 'post'>;
+export type NouvelleVersionEditeur = Corps<'/formulaires-terrain/{id}/editeur', 'post'>;
+
+/** L'export XLSForm d'une version (zip : le classeur et ses fichiers joints), pour Kobo (F1b.7). */
+export function telechargerExportFormulaire(versionId: string): Promise<void> {
+  return telecharger(`/formulaires-terrain/versions/${encodeURIComponent(versionId)}/export`, 'formulaire_xlsform.zip');
+}
+
+// --- Jalon F, F6 : les relevés de terrain dans le portail ---
+export type PageRelevesTerrain = Reponse<'/releves-terrain', 'get'>;
+export type LigneReleveTerrain = PageRelevesTerrain['collectes'][number];
+export type AvisReleveTerrain = FicheReleveTerrain['session']['avis'][number];
+/** Les tronçons d'un circuit et leur type, nés d'un relevé de terrain intégré (F6.4). */
+export type TronconCircuit = Reponse<'/circuits/{id}/troncons', 'get'>[number];
+export type FicheReleveTerrain = Reponse<'/releves-terrain/{id}', 'get'>;
+export type IntegrationReleveTerrain = Reponse<'/releves-terrain/{id}/integration', 'post'>;
+/** Une collecte en GPX, KML ou GeoJSON (F6.7) : la collecte corrigée, comme un circuit. */
+export function telechargerReleveTerrain(id: string, format: FormatFichierCircuit): Promise<void> {
+  return telecharger(`/releves-terrain/${encodeURIComponent(id)}/fichier?format=${format}`, `releve.${format}`);
+}
+
 // --- Jalon G, lot G1 : les listes des assimilés, les grilles tarifaires ---
 export type ListesAssimiles = Reponse<'/listes-assimiles', 'get'>;
 export type ElementListeAssimiles = ListesAssimiles['listes'][number]['elements'][number];
@@ -1486,6 +1532,85 @@ export const api = {
     requete<ElementListeAssimiles>(`/listes-assimiles/elements/${id}/fin`, { method: 'POST', body: JSON.stringify(saisie) }),
   retirerElementAssimiles: (id: string, motif: string) =>
     requete<ElementListeAssimiles>(`/listes-assimiles/elements/${id}/retrait`, { method: 'POST', body: JSON.stringify({ motif }) }),
+  // --- Jalon F, F1 : les formulaires de terrain --------------------------------
+  formulairesTerrain: (communeId: string | null) =>
+    requete<FormulaireTerrain[]>(`/formulaires-terrain${communeId ? `?communeId=${encodeURIComponent(communeId)}` : ''}`),
+  formulairesEnService: (communeId: string) =>
+    requete<FormulaireEnService[]>(`/formulaires-terrain/en-service?communeId=${encodeURIComponent(communeId)}`),
+  formulaireTerrain: (id: string) => requete<FormulaireTerrainDetail>(`/formulaires-terrain/${encodeURIComponent(id)}`),
+  versionFormulaireTerrain: (id: string) =>
+    requete<VersionFormulaireAvecDefinition>(`/formulaires-terrain/versions/${encodeURIComponent(id)}`),
+  controlerFormulaireTerrain: (saisie: Corps<'/formulaires-terrain/controle', 'post'>) =>
+    requete<ControleFormulaireTerrain>('/formulaires-terrain/controle', { method: 'POST', body: JSON.stringify(saisie) }),
+  televerserFormulaireTerrain: (communeId: string | null, saisie: Corps<'/formulaires-terrain', 'post'>) =>
+    requete<VersionFormulaireCreee>(`/formulaires-terrain${communeId ? `?communeId=${encodeURIComponent(communeId)}` : ''}`, {
+      method: 'POST',
+      body: JSON.stringify(saisie),
+    }),
+  televerserVersionFormulaireTerrain: (id: string, saisie: Corps<'/formulaires-terrain/{id}/versions', 'post'>) =>
+    requete<VersionFormulaireCreee>(`/formulaires-terrain/${encodeURIComponent(id)}/versions`, { method: 'POST', body: JSON.stringify(saisie) }),
+  publierVersionFormulaireTerrain: (id: string) =>
+    requete<unknown>(`/formulaires-terrain/versions/${encodeURIComponent(id)}/publication`, { method: 'POST', body: '{}' }),
+  retirerVersionFormulaireTerrain: (id: string, motif: string) =>
+    requete<unknown>(`/formulaires-terrain/versions/${encodeURIComponent(id)}/retrait`, { method: 'POST', body: JSON.stringify({ motif }) }),
+  modifierFormulaireTerrain: (id: string, saisie: Corps<'/formulaires-terrain/{id}', 'put'>) =>
+    requete<FormulaireTerrain>(`/formulaires-terrain/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(saisie) }),
+  affecterFormulaireTerrain: (id: string, saisie: Corps<'/formulaires-terrain/{id}/affectation', 'put'>) =>
+    requete<unknown>(`/formulaires-terrain/${encodeURIComponent(id)}/affectation`, { method: 'PUT', body: JSON.stringify(saisie) }),
+  copierFormulaireTerrain: (id: string, communeId: string | null, saisie: Corps<'/formulaires-terrain/{id}/copie', 'post'>) =>
+    requete<VersionFormulaireCreee>(
+      `/formulaires-terrain/${encodeURIComponent(id)}/copie${communeId ? `?communeId=${encodeURIComponent(communeId)}` : ''}`,
+      { method: 'POST', body: JSON.stringify(saisie) }
+    ),
+  // --- F1b : l'éditeur (la définition est relue par le contrôle de F1, côté serveur) ---
+  controlerDefinitionFormulaire: (definition: DefinitionEditee) =>
+    requete<ControleEditionFormulaire>('/formulaires-terrain/editeur/controle', { method: 'POST', body: JSON.stringify({ definition }) }),
+  creerFormulaireEditeur: (communeId: string | null, saisie: SaisieEditeurFormulaire) =>
+    requete<VersionFormulaireCreee>(`/formulaires-terrain/editeur${communeId ? `?communeId=${encodeURIComponent(communeId)}` : ''}`, {
+      method: 'POST',
+      body: JSON.stringify(saisie),
+    }),
+  versionEditeurFormulaire: (id: string, saisie: NouvelleVersionEditeur) =>
+    requete<VersionFormulaireCreee>(`/formulaires-terrain/${encodeURIComponent(id)}/editeur`, { method: 'POST', body: JSON.stringify(saisie) }),
+  // --- F8 : une logique choisie par les menus (ou écrite), contrôlée par le serveur ; rien n'est enregistré ---
+  expressionEditeur: (demande: DemandeExpressionEditeur) =>
+    requete<ExpressionEditeur>('/formulaires-terrain/editeur/expression', { method: 'POST', body: JSON.stringify(demande) }),
+  /** F8.2 : un XLSForm ouvert dans l'éditeur (seul le fichier est gardé ; aucune version n'est créée). */
+  importerDansEditeur: (communeId: string | null, saisie: Corps<'/formulaires-terrain/editeur/import', 'post'>) =>
+    requete<ImportEditeur>(`/formulaires-terrain/editeur/import${communeId ? `?communeId=${encodeURIComponent(communeId)}` : ''}`, {
+      method: 'POST',
+      body: JSON.stringify(saisie),
+    }),
+  /** F8.2 : une version ouverte dans l'éditeur, avec la preuve qu'elle s'y enregistre sans perte. */
+  versionDansEditeur: (versionId: string) => requete<OuvertureEditeur>(`/formulaires-terrain/versions/${encodeURIComponent(versionId)}/editeur`),
+  reenregistrerBrouillonEditeur: (versionId: string, definition: DefinitionEditee) =>
+    requete<VersionFormulaireCreee>(`/formulaires-terrain/versions/${encodeURIComponent(versionId)}/definition`, {
+      method: 'PUT',
+      body: JSON.stringify({ definition }),
+    }),
+
+  // --- Jalon F, F6 : les relevés de terrain (décisions : le directeur ; la FNCT lit) ---
+  relevesTerrain: (communeId: string, filtre: { etat?: string; du?: string; au?: string; limite?: number; decalage?: number } = {}) => {
+    const q = new URLSearchParams({ communeId });
+    for (const [k, v] of Object.entries(filtre)) if (v !== undefined && v !== '') q.set(k, String(v));
+    return requete<PageRelevesTerrain>(`/releves-terrain?${q.toString()}`);
+  },
+  tronconsCircuit: (circuitId: string) => requete<TronconCircuit[]>(`/circuits/${encodeURIComponent(circuitId)}/troncons`),
+  releveTerrain: (id: string) => requete<FicheReleveTerrain>(`/releves-terrain/${encodeURIComponent(id)}`),
+  auteurReleveTerrain: (id: string) => requete<{ auteur: string | null; journalise: true }>(`/releves-terrain/${encodeURIComponent(id)}/auteur`),
+  validerReleveTerrain: (id: string) =>
+    requete<unknown>(`/releves-terrain/${encodeURIComponent(id)}/validation`, { method: 'POST', body: '{}' }),
+  rejeterReleveTerrain: (id: string, motif: string) =>
+    requete<unknown>(`/releves-terrain/${encodeURIComponent(id)}/rejet`, { method: 'POST', body: JSON.stringify({ motif }) }),
+  corrigerReleveTerrain: (id: string, saisie: Corps<'/releves-terrain/{id}/corrections', 'post'>) =>
+    requete<unknown>(`/releves-terrain/${encodeURIComponent(id)}/corrections`, { method: 'POST', body: JSON.stringify(saisie) }),
+  integrerReleveTerrain: (id: string, saisie: Corps<'/releves-terrain/{id}/integration', 'post'>) =>
+    requete<IntegrationReleveTerrain>(`/releves-terrain/${encodeURIComponent(id)}/integration`, { method: 'POST', body: JSON.stringify(saisie) }),
+  rattacherObjetLibre: (mediaId: string, saisie: Corps<'/releves-terrain/medias/{id}/rattachement', 'post'>) =>
+    requete<unknown>(`/releves-terrain/medias/${encodeURIComponent(mediaId)}/rattachement`, { method: 'POST', body: JSON.stringify(saisie) }),
+  deciderElementPropose: (elementId: string, saisie: Corps<'/releves-terrain/elements/{id}/decision', 'post'>) =>
+    requete<unknown>(`/releves-terrain/elements/${encodeURIComponent(elementId)}/decision`, { method: 'POST', body: JSON.stringify(saisie) }),
+
   // --- Jalon G, lot G1 : les grilles tarifaires (écriture : le directeur) ---------
   grillesTarifaires: (communeId: string) =>
     requete<GrilleTarifaire[]>(`/grilles-tarifaires?communeId=${encodeURIComponent(communeId)}`),

@@ -1,6 +1,6 @@
 # Jalon F : analyse fonctionnelle de l'existant (niveaux 1 et 2)
 
-**FNCT · 2 novembre 2026 · pièce de `../../SPEC_F_releve_terrain.md`**
+**FNCT · 2 novembre 2026 · pièce de `../../SPEC_F_releve_terrain_v1_2026-11-02.md` (archivée le 12/11/2026 ; la spécification en vigueur est `../../SPEC_F_releve_terrain.md`)**
 
 Méthode : celle du jalon F (feuille de route). Niveau 1, la boîte noire : ce qu'un agent voit et ce
 que l'application exporte. Niveau 2, le code publié : lire, comprendre, réimplémenter l'idée, jamais

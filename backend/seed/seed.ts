@@ -10,6 +10,7 @@ import { COMPTES_DE_DEMONSTRATION, MOT_DE_PASSE_PUBLIC } from '../src/motDePasse
 process.env.SIIPI_DB_CONTEXT = 'server';
 const { pool, withTransaction } = await import('../src/db.js');
 const { natureSansFixer } = await import('../src/instance.js');
+const { seedFormulairesTypes } = await import('./formulairesTypes.js');
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -314,8 +315,10 @@ async function run() {
   // barbécha et des secteurs fictifs dans La Marsa, Sfax et Djerba — des communes
   // réelles. Une donnée de démonstration n'a rien à faire dans une base de production.
   const referentielSeul = process.argv.includes('--referentiel') || (await natureSansFixer()) === 'production';
-  await withTransaction(async () => {
+  await withTransaction(async (client) => {
     await seedCommunes();
+    // La bibliothèque des formulaires types (jalon F, F1.7) : une référence nationale.
+    await seedFormulairesTypes(client);
     if (referentielSeul) {
       console.log('[seed] Référentiel seul : ni compte, ni flotte, ni conteneur, ni secteur de démonstration.');
       return;

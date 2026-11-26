@@ -215,6 +215,10 @@ def parcourir(x, chemin):
             if k.lower() in interdits:
                 trouves.add(f'{chemin}.{k}')
         for k, v in x.items():
+            # Ce qu'une route REND : un corps envoyé n'est pas rendu. Le « rang »
+            # d'un point de trace (API terrain, F2) est son numéro d'ordre, pas un classement.
+            if k == 'requestBody':
+                continue
             parcourir(v, f'{chemin}/{k}')
     elif isinstance(x, list):
         for v in x:

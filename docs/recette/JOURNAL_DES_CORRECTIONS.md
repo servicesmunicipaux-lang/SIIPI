@@ -22,7 +22,7 @@ Une entrée par défaut, la plus récente en bas. Champs :
 |---|---|
 | **Identifiant** | `JC-` suivi d'un numéro continu (`JC-003`, `JC-004`…) |
 | **Date** | Le jour du constat |
-| **Trouvé par** | Recette R1 · préparation de recette · usage réel · campagne · relecture |
+| **Trouvé par** | Recette R1 · essai terrain F7 · préparation de recette · usage réel · campagne · relecture |
 | **Où** | L'écran (nom du menu) ou la route d'API, et la commune |
 | **Constat** | Ce qui s'est passé, et ce qu'on attendait |
 | **Cause** | Si elle est connue ; sinon « non établie » — jamais une supposition présentée comme sûre |
@@ -33,6 +33,10 @@ Une entrée par défaut, la plus récente en bas. Champs :
 
 **Aucune donnée personnelle** : ni nom d'agent, ni matricule, ni CIN, ni capture d'écran qui en
 montre un (loi organique n° 2004-63). Un engin se désigne par son identifiant au parc.
+
+**Essai terrain F7 (application SIIPI Terrain)** : la façon de consigner pendant l'essai — carnet, champs propres à
+l'application (version de l'APK, modèle du téléphone `T1`, agent `A1`), portée par modèle de téléphone — est dans
+[`jalon_f/PLAN_ESSAI_F7.md`](jalon_f/PLAN_ESSAI_F7.md) § 6.
 
 ---
 

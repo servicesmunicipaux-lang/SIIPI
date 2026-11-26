@@ -21,6 +21,25 @@ const OUVERT_AU_PROVISOIRE = new Set([
 ]);
 
 /**
+ * Ce qu'ouvre le jeton d'un agent de terrain (jalon F, F2.1) : le groupe /terrain,
+ * savoir qui l'on est, et son mot de passe. Toute autre route lui est fermée ici,
+ * avant d'être fermée par la base (il est hors de app.can_read_commune) : une
+ * route sans requireRole qui appellerait une fonction de la base sous les droits
+ * de son propriétaire ne lui rendra donc rien non plus.
+ */
+const OUVERT_A_L_AGENT_TERRAIN = new Set([
+  'GET /auth/me',
+  'POST /comptes/moi/mot-de-passe',
+  'PUT /comptes/moi/preferences',
+  'GET /instance',
+  'GET /health',
+]);
+export const MESSAGE_COMPTE_TERRAIN =
+  'Ce compte sert à l’application de terrain : il n’ouvre que les routes /terrain. Pour le portail, connectez-vous avec un compte de la commune.';
+const ouvertALAgentTerrain = (req: Request) =>
+  req.path === '/terrain' || req.path.startsWith('/terrain/') || OUVERT_A_L_AGENT_TERRAIN.has(`${req.method} ${req.path}`);
+
+/**
  * Décode le jeton d'authentification s'il est présent et installe le contexte
  * de sécurité pour toute la durée du traitement de la requête.
  *
@@ -37,6 +56,10 @@ export function attachRequestContext(req: Request, res: Response, next: NextFunc
       const payload = jwt.verify(header.slice('Bearer '.length), config.jwtSecret) as AuthTokenPayload;
       if (payload.provisoire && !OUVERT_AU_PROVISOIRE.has(`${req.method} ${req.path}`)) {
         res.status(403).json({ error: MESSAGE_MOT_DE_PASSE_A_CHANGER, code: 'MOT_DE_PASSE_A_CHANGER' });
+        return;
+      }
+      if (payload.role === 'agent_terrain' && !ouvertALAgentTerrain(req)) {
+        res.status(403).json({ error: MESSAGE_COMPTE_TERRAIN, code: 'COMPTE_TERRAIN' });
         return;
       }
       req.user = payload;

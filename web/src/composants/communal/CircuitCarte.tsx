@@ -14,12 +14,16 @@ import { MapContainer, Polyline, CircleMarker, Tooltip, Popup, useMap } from 're
 import { FondsDeCarte } from '../carte/FondsDeCarte';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import type { PointCollecte } from '../../lib/api';
+import type { PointCollecte, TronconCircuit } from '../../lib/api';
 
 // Couleurs par voyage. Volontairement peu nombreuses et contrastées : au-delà
 // de trois rotations, la couleur ne distingue plus rien et c'est le filtre qui
 // sert.
 const COULEURS = ['#0f766e', '#b45309', '#6d28d9', '#be123c', '#1d4ed8', '#4d7c0f'];
+
+// La couleur d'un tronçon suit son type de collecte (jalon F, F6) ; la légende
+// le dit en mots, la couleur ne porte jamais seule le sens.
+const COULEUR_MODE: Record<string, string> = { porte_a_porte: '#15803d', conteneurs: '#1d4ed8', mixte: '#7e22ce', aucun: '#64748b' };
 
 const COULEURS_TYPE: Record<string, string> = {
   debut_collecte: '#16a34a',
@@ -62,15 +66,25 @@ function Cadrer({ points, trace }: { points: PointCollecte[]; trace: [number, nu
 export function CircuitCarte({
   points,
   trace,
+  troncons,
   voyageAffiche,
 }: {
   points: PointCollecte[];
   /** [lng, lat][] tel que renvoyé par l'API. */
   trace?: [number, number][];
+  /**
+   * Les tronçons nés d'un relevé de terrain intégré, avec leur type. Quand
+   * l'itinéraire prévu est gardé, le trajet relevé n'existe que là : sans eux,
+   * il serait en base et invisible.
+   */
+  troncons?: TronconCircuit[];
   voyageAffiche?: number | 'tous';
 }) {
   const { t } = useTranslation();
   const tracePoints = trace ?? [];
+  const lesTroncons = troncons ?? [];
+  const aCadrer = useMemo(() => [...tracePoints, ...lesTroncons.flatMap((tr) => tr.sommets)], [tracePoints, lesTroncons]);
+  const modes = [...new Set(lesTroncons.map((tr) => tr.mode_collecte ?? 'aucun'))];
 
   const visibles = useMemo(
     () =>
@@ -92,7 +106,7 @@ export function CircuitCarte({
     return [...parVoyage.entries()];
   }, [visibles]);
 
-  if (points.length === 0 && tracePoints.length === 0) {
+  if (points.length === 0 && tracePoints.length === 0 && lesTroncons.length === 0) {
     return (
       <p className="rounded-xl border border-ardoise-200 bg-white p-6 text-sm text-ardoise-500">
         {t('communal.circuits.carte.aucunPoint')}
@@ -101,6 +115,7 @@ export function CircuitCarte({
   }
 
   return (
+    <div className="space-y-2">
     <div className="h-[60dvh] overflow-hidden rounded-xl border border-ardoise-200">
       <MapContainer
         center={[36.4661, 10.7435]}
@@ -111,7 +126,7 @@ export function CircuitCarte({
         className="size-full"
       >
         <FondsDeCarte />
-        <Cadrer points={visibles} trace={tracePoints} />
+        <Cadrer points={visibles} trace={aCadrer} />
 
         {/* Le tracé relevé, en fond et en gris : c'est un repère, pas une
             donnée métier. */}
@@ -121,6 +136,20 @@ export function CircuitCarte({
             pathOptions={{ color: '#94a3b8', weight: 3, opacity: 0.7 }}
           />
         )}
+
+        {lesTroncons.map((tr) => (
+          <Polyline
+            key={tr.id}
+            positions={tr.sommets.map(([lng, lat]) => [lat, lng] as [number, number])}
+            pathOptions={{ color: COULEUR_MODE[tr.mode_collecte ?? 'aucun'], weight: 5, opacity: 0.85 }}
+          >
+            <Tooltip sticky>
+              {t('communal.circuits.carte.tronconN', { n: tr.numero })} — {t(`relevesTerrain.modes.${tr.mode_collecte ?? 'aucun'}`)}
+              {' — '}
+              {t('communal.circuits.carte.longueur', { m: Math.round(tr.longueur_m) })}
+            </Tooltip>
+          </Polyline>
+        ))}
 
         {chemins.map(([voyage, coords]) => (
           <Polyline
@@ -177,6 +206,18 @@ export function CircuitCarte({
           </CircleMarker>
         ))}
       </MapContainer>
+    </div>
+    {lesTroncons.length > 0 && (
+      <ul className="flex flex-wrap gap-4 text-xs text-ardoise-700" aria-label={t('communal.circuits.carte.legendeTroncons')}>
+        <li className="font-medium">{t('communal.circuits.carte.tronconsReleves', { n: lesTroncons.length })}</li>
+        {modes.map((m) => (
+          <li key={m} className="flex items-center gap-1">
+            <span className="inline-block h-1.5 w-6 rounded" style={{ backgroundColor: COULEUR_MODE[m] }} aria-hidden="true" />
+            {t(`relevesTerrain.modes.${m}`)}
+          </li>
+        ))}
+      </ul>
+    )}
     </div>
   );
 }

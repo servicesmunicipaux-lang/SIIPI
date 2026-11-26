@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, ErreurApi, telechargerCircuit, type Circuit, type EquipeDuJour, type PointCollecte } from '../../lib/api';
+import { api, ErreurApi, telechargerCircuit, type Circuit, type EquipeDuJour, type PointCollecte, type TronconCircuit } from '../../lib/api';
 import { useFormats } from '../../lib/formats';
 import { Chargement, Erreur } from '../Elements';
 import { CircuitCarte } from './CircuitCarte';
@@ -56,6 +56,7 @@ export function CircuitDetail({
   const [telechargement, setTelechargement] = useState<string | null>(null);
   const [erreurTelechargement, setErreurTelechargement] = useState<string | null>(null);
   const [points, setPoints] = useState<PointCollecte[] | null>(null);
+  const [troncons, setTroncons] = useState<TronconCircuit[]>([]);
   const [historique, setHistorique] = useState<Awaited<ReturnType<typeof api.historiqueCircuit>> | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enregistre, setEnregistre] = useState(false);
@@ -112,7 +113,10 @@ export function CircuitDetail({
 
   const chargerPoints = async () => {
     try {
-      setPoints(await api.pointsCollecte(circuit.id));
+      // Les tronçons relevés (jalon F, F6) avec les arrêts : une seule erreur dite pour les deux.
+      const [lesPoints, lesTroncons] = await Promise.all([api.pointsCollecte(circuit.id), api.tronconsCircuit(circuit.id)]);
+      setPoints(lesPoints);
+      setTroncons(lesTroncons);
     } catch (err) {
       setErreur(err instanceof ErreurApi ? err.message : t('commun.erreur'));
     }
@@ -724,7 +728,7 @@ export function CircuitDetail({
               ))}
             </div>
           )}
-          {!points ? <Chargement /> : <CircuitCarte points={points} trace={trace} voyageAffiche={voyageAffiche} />}
+          {!points ? <Chargement /> : <CircuitCarte points={points} trace={trace} troncons={troncons} voyageAffiche={voyageAffiche} />}
         </div>
       )}
 

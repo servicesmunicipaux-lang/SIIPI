@@ -1,0 +1,6 @@
+arb-dir: lib/l10n
+template-arb-file: app_fr.arb
+output-localization-file: textes.dart
+output-class: Textes
+output-dir: lib/l10n/genere
+nullable-getter: false

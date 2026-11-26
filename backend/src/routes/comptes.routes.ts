@@ -44,7 +44,9 @@ const COMPTE_SELECT = `
 // Rôles qu'une commune peut attribuer. « super_admin_fnct » en est absent, et
 // le déclencheur de la migration 030 le refuserait de toute façon : la règle
 // est posée deux fois, dont une fois là où elle ne se contourne pas.
-const ROLES_COMMUNAUX = ['admin_commune', 'gestionnaire_prestataire', 'citoyen'] as const;
+// « agent_terrain » (jalon F, F2.1) : un compte de l'application de terrain,
+// rattaché à la commune qui le crée ; il ne lit rien des tables de SIIPI.
+const ROLES_COMMUNAUX = ['admin_commune', 'gestionnaire_prestataire', 'citoyen', 'agent_terrain'] as const;
 
 // --- Liste ------------------------------------------------------------------
 

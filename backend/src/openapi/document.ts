@@ -179,6 +179,20 @@ import {
   TYPES_CONSTAT,
 } from '../routes/constatsAssimiles.routes.js';
 import {
+  affectationSchema,
+  copieFormulaireSchema,
+  editeurNouvelleVersionSchema,
+  editeurSchema,
+  editeurVersionSchema,
+  expressionEditeurSchema,
+  fichierFormulaireSchema,
+  lectureEditeurSchema,
+  modificationFormulaireSchema,
+  retraitVersionSchema,
+} from '../routes/formulairesTerrain.routes.js';
+import { collecteSchema, declarationMediaSchema, LIMITES_TERRAIN, LISTES_SERVIES } from '../routes/terrain.routes.js';
+import { DESCRIPTION_TAG_RELEVES, inscrireRelevesTerrain, TAG_RELEVES } from './relevesTerrain.js';
+import {
   demandeCarteSchema,
   pieceCarteSchema,
   accordCarteSchema,
@@ -314,7 +328,7 @@ const Erreur = registry.register(
 );
 
 const Role = z
-  .enum(['super_admin_fnct', 'admin_commune', 'gestionnaire_prestataire', 'citoyen'])
+  .enum(['super_admin_fnct', 'admin_commune', 'gestionnaire_prestataire', 'citoyen', 'agent_terrain'])
   .openapi({
     description:
       'Rôle RBAC officiel (TDR §5, matrice de permissions). Détermine le périmètre de données accessible.',
@@ -6580,7 +6594,7 @@ const Compte = registry.register(
 const compteCreateSchema = z.object({
   email: z.string().email(),
   fullName: z.string(),
-  role: z.enum(['admin_commune', 'gestionnaire_prestataire', 'citoyen']).openapi({
+  role: z.enum(['admin_commune', 'gestionnaire_prestataire', 'citoyen', 'agent_terrain']).openapi({
     description: "« super_admin_fnct » est absent : une commune ne crée pas de compte national, et un déclencheur le refuse au niveau de la base.",
   }),
   communeId: z.string().optional(),
@@ -6625,7 +6639,7 @@ registry.registerPath({
         'application/json': {
           schema: z.object({
             fullName: z.string().optional(),
-            role: z.enum(['admin_commune', 'gestionnaire_prestataire', 'citoyen']).optional(),
+            role: z.enum(['admin_commune', 'gestionnaire_prestataire', 'citoyen', 'agent_terrain']).optional(),
             phone: z.string().nullable().optional(),
             isActive: z.boolean().optional(),
           }),
@@ -10901,6 +10915,637 @@ registry.registerPath({
 });
 
 // ---------------------------------------------------------------------------
+// Les formulaires de terrain (jalon F, F1, migration 105).
+// ---------------------------------------------------------------------------
+const TAG_FORMULAIRES = 'Formulaires de terrain';
+const ConstatFormulaire = z.object({
+  feuille: z.enum(['classeur', 'survey', 'choices', 'settings']),
+  ligne: z.number().int().nullable().openapi({ description: 'La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière.' }),
+  colonne: z.string().nullable(),
+  message: z.string().openapi({ description: 'Le message du cadrage F0 : ce qui ne va pas, et quoi faire.' }),
+});
+const ResumeFormulaire = z
+  .object({
+    questions: z.number().int(),
+    groupes: z.number().int(),
+    repetitions: z.number().int(),
+    listes: z.number().int(),
+    neutralises: z.number().int().openapi({
+      description: 'Éléments neutralisés : gardés dans la définition, marqués, jamais affichés, collectés ni envoyés (ce qui désigne une personne, DECISIONS_2026-11-12 § 3).',
+    }),
+    langues: z.array(z.enum(['fr', 'ar'])),
+  })
+  .nullable();
+const DefinitionFormulaire = z.record(z.any()).openapi({
+  description: 'La définition JSON (format siipi-formulaire/1), seule forme que lit l’application : docs/specs_metier/jalon_f/DEFINITION_FORMULAIRE.md.',
+});
+const EtatVersion = z.enum(['brouillon', 'publie', 'retire']);
+const VersionFormulaire = registry.register(
+  'VersionFormulaireTerrain',
+  z.object({
+    id: z.string().uuid(),
+    formulaire_id: z.string().uuid(),
+    commune_id: z.string().nullable(),
+    numero: z.number().int().openapi({ description: 'Numéro de SIIPI : 1, 2, 3… dans le formulaire.' }),
+    etat: EtatVersion,
+    origine: z.enum(['televersement', 'copie', 'editeur']).openapi({ description: 'editeur : conçue dans l’éditeur de SIIPI (F1b) ; le fichier est le XLSForm que l’API en a écrit.' }),
+    version_xlsform: z.string().nullable().openapi({ description: 'La valeur « version » de la feuille settings, telle quelle.' }),
+    fichier_nom: z.string(),
+    fichier_sha256: z.string(),
+    fichier_taille: z.number().int(),
+    copie_de_version_id: z.string().uuid().nullable(),
+    avis: z.array(ConstatFormulaire),
+    created_at: z.string(),
+    publie_le: z.string().nullable(),
+    retire_le: z.string().nullable(),
+    motif_retrait: z.string().nullable(),
+    edite_depuis_version_id: z.string().uuid().nullable().openapi({ description: 'F8.2 : la version du même formulaire que l’éditeur a ouverte pour en faire celle-ci.' }),
+    edite_depuis_numero: z.number().int().nullable(),
+    importe_fichier_nom: z.string().nullable().openapi({ description: 'F8.2 : le XLSForm importé dans l’éditeur dont la version est partie.' }),
+    importe_fichier_sha256: z.string().nullable().openapi({ description: 'F8.2 : son empreinte ; le fichier est gardé sur le volume, rangé par elle.' }),
+  })
+);
+const VersionAvecDefinition = VersionFormulaire.extend({
+  definition: DefinitionFormulaire,
+  code: z.string(),
+  titre_fr: z.string(),
+  titre_ar: z.string().nullable(),
+});
+const FormulaireTerrain = registry.register(
+  'FormulaireTerrain',
+  z.object({
+    id: z.string().uuid(),
+    commune_id: z.string().nullable().openapi({ description: 'La commune qui l’a conçu ; null pour un formulaire national (FNCT).' }),
+    commune_nom: z.string().nullable(),
+    code: z.string(),
+    titre_fr: z.string(),
+    titre_ar: z.string().nullable(),
+    est_type: z.boolean().openapi({ description: 'Formulaire type de la bibliothèque nationale : toute commune le lit et le copie.' }),
+    copie_de_version_id: z.string().uuid().nullable(),
+    copie_de_code: z.string().nullable(),
+    copie_de_numero: z.number().int().nullable(),
+    created_at: z.string(),
+    updated_at: z.string(),
+    versions: z.number().int(),
+    derniere_version: z.object({ id: z.string().uuid(), numero: z.number().int(), etat: EtatVersion }).nullable(),
+    version_publiee: z.object({ id: z.string().uuid(), numero: z.number().int(), publie_le: z.string() }).nullable(),
+    affecte_a_toutes: z.boolean(),
+    communes_affectees: z.number().int(),
+    affecte_sans_version: z.boolean().openapi({ description: 'Affecté, mais aucune version publiée : rien n’est en service, le téléphone ne reçoit rien.' }),
+  })
+);
+const AffectationFormulaire = z.object({
+  id: z.string().uuid(),
+  commune_id: z.string().nullable().openapi({ description: 'null : toutes les communes.' }),
+  commune_nom: z.string().nullable(),
+  affecte_le: z.string(),
+  retire_le: z.string().nullable(),
+});
+const FormulaireDetail = FormulaireTerrain.extend({
+  versions_liste: z.array(VersionFormulaire).openapi({ description: 'Les versions, de la plus récente à la plus ancienne.' }),
+  affectations: z.array(AffectationFormulaire).openapi({ description: 'En cours d’abord, puis closes ; une affectation n’est jamais effacée.' }),
+});
+const ControleFormulaire = z.object({
+  fichier: z.string(),
+  valide: z.boolean(),
+  erreurs: z.array(ConstatFormulaire).openapi({ description: 'Chaque refus, avec sa feuille et sa ligne. Vide si le formulaire passe.' }),
+  avis: z.array(ConstatFormulaire).openapi({ description: 'Ce qui est accepté mais mérite d’être dit.' }),
+  resume: ResumeFormulaire,
+  definition: DefinitionFormulaire.nullable(),
+});
+const RefusFormulaire = z.object({ error: z.string(), erreurs: z.array(ConstatFormulaire), avis: z.array(ConstatFormulaire) });
+const VersionCreee = z.object({
+  formulaireId: z.string().uuid(),
+  version: z.object({ id: z.string().uuid(), numero: z.number().int(), etat: EtatVersion }),
+  avis: z.array(ConstatFormulaire).optional(),
+  resume: ResumeFormulaire.optional(),
+});
+const EnService = z.object({
+  formulaire_id: z.string().uuid(),
+  version_id: z.string().uuid(),
+  code: z.string(),
+  titre_fr: z.string(),
+  titre_ar: z.string().nullable(),
+  numero: z.number().int(),
+  version_xlsform: z.string().nullable(),
+  publie_le: z.string(),
+  provenance: z.enum(['commune', 'nationale']),
+});
+const pFormulaire = z.object({ id: z.string().uuid() });
+const qCommuneFormulaire = z.object({ communeId: z.string().optional() });
+const REFUS_FICHIER = {
+  413: json(Erreur, 'Fichier de plus de 8 Mo.'),
+  422: json(RefusFormulaire, 'Formulaire hors du sous-ensemble : chaque erreur nomme sa feuille et sa ligne. Rien n’est enregistré.'),
+  503: json(Erreur, 'Le volume de stockage n’a pas pu recevoir le fichier d’origine : rien n’est enregistré.'),
+};
+const REFUS_GESTE_FORMULAIRE = { 409: json(Erreur, 'Le geste n’est pas permis dans cet état (dit en mots).') };
+
+registry.registerPath({
+  method: 'get', path: '/formulaires-terrain', tags: [TAG_FORMULAIRES],
+  summary: 'Les formulaires de terrain',
+  description:
+    'Avec une commune : les siens, puis les nationaux qu’elle peut lire (formulaires types, ou affectés à elle ou à toutes). La FNCT sans commune : la bibliothèque nationale. ' +
+    'Le directeur et la FNCT ; ni prestataire ni citoyen.',
+  security: SECURISE,
+  request: { query: qCommuneFormulaire },
+  responses: { 200: json(z.array(FormulaireTerrain), 'Formulaires.'), ...REPONSES_COMMUNES },
+});
+registry.registerPath({
+  method: 'get', path: '/formulaires-terrain/en-service', tags: [TAG_FORMULAIRES],
+  summary: 'Les versions publiées en service dans une commune',
+  description: 'Ses formulaires publiés et les nationaux publiés qui lui sont affectés (ou à toutes) : ce que téléchargera le téléphone de ses agents (F3).',
+  security: SECURISE,
+  request: { query: qCommuneFormulaire },
+  responses: { 200: json(z.array(EnService), 'Versions en service.'), ...REPONSES_COMMUNES },
+});
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/controle', tags: [TAG_FORMULAIRES],
+  summary: 'Contrôler un XLSForm, sans rien enregistrer',
+  description:
+    'Le sous-ensemble du cadrage F0 (§ 3) et ses conventions (§ 4) : chaque refus cite la feuille, la ligne et la raison ; la définition JSON est rendue si le formulaire passe. ' +
+    'Le contrôle se refait à l’enregistrement : cet aperçu n’est jamais repris.',
+  security: SECURISE,
+  request: { body: { content: { 'application/json': { schema: fichierFormulaireSchema } } } },
+  responses: { 200: json(ControleFormulaire, 'Résultat du contrôle.'), ...REPONSES_COMMUNES, 413: REFUS_FICHIER[413] },
+});
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain', tags: [TAG_FORMULAIRES],
+  summary: 'Téléverser un formulaire nouveau (version 1, brouillon)',
+  description:
+    'La FNCT : un formulaire national (sans communeId). Le directeur : un formulaire de sa commune. Le code est le form_id du fichier, unique dans son périmètre. ' +
+    'Le fichier d’origine est gardé pour être rouvert dans Kobo.',
+  security: SECURISE,
+  request: { query: qCommuneFormulaire, body: { content: { 'application/json': { schema: fichierFormulaireSchema } } } },
+  responses: {
+    ...REPONSES_COMMUNES,
+    201: json(VersionCreee, 'Formulaire et version 1 enregistrés, en brouillon.'),
+    409: json(Erreur, 'Un formulaire de ce code existe déjà dans ce périmètre.'),
+    ...REFUS_FICHIER,
+  },
+});
+registry.registerPath({
+  method: 'get', path: '/formulaires-terrain/versions/{id}', tags: [TAG_FORMULAIRES],
+  summary: 'Une version et sa définition JSON',
+  description: 'La lecture que fera l’application. Une commune ne voit pas les brouillons d’un formulaire national.',
+  security: SECURISE,
+  request: { params: pFormulaire },
+  responses: { 200: json(VersionAvecDefinition, 'Version.'), ...REPONSES_COMMUNES },
+});
+registry.registerPath({
+  method: 'get', path: '/formulaires-terrain/versions/{id}/fichier', tags: [TAG_FORMULAIRES],
+  summary: 'Télécharger le fichier d’origine (XLSForm)',
+  security: SECURISE,
+  request: { params: pFormulaire },
+  responses: {
+    200: {
+      description: 'Le classeur tel qu’il a été téléversé.',
+      content: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': { schema: z.string().openapi({ format: 'binary' }) } },
+    },
+    ...REPONSES_COMMUNES,
+    503: json(Erreur, 'Fichier absent du volume de stockage.'),
+  },
+});
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/versions/{id}/publication', tags: [TAG_FORMULAIRES],
+  summary: 'Publier une version',
+  description:
+    'Un brouillon seulement. La version publiée jusque-là est retirée (« Remplacée par la version n ») : une seule version en service par formulaire. Publiée, la version ne se modifie plus (la base le tient). ' +
+    'Un formulaire national : la FNCT ; un formulaire communal : sa commune.',
+  security: SECURISE,
+  request: { params: pFormulaire },
+  responses: {
+    200: json(z.object({ id: z.string().uuid(), numero: z.number().int(), etat: EtatVersion, publie_le: z.string() }), 'Version publiée.'),
+    ...REPONSES_COMMUNES,
+    ...REFUS_GESTE_FORMULAIRE,
+  },
+});
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/versions/{id}/retrait', tags: [TAG_FORMULAIRES],
+  summary: 'Retirer une version, avec un motif',
+  description: 'Un brouillon ou une version publiée. La version reste lisible : une collecte faite sous elle s’accepte.',
+  security: SECURISE,
+  request: { params: pFormulaire, body: { content: { 'application/json': { schema: retraitVersionSchema } } } },
+  responses: {
+    200: json(z.object({ id: z.string().uuid(), numero: z.number().int(), etat: EtatVersion, retire_le: z.string(), motif_retrait: z.string() }), 'Version retirée.'),
+    ...REPONSES_COMMUNES,
+    ...REFUS_GESTE_FORMULAIRE,
+  },
+});
+registry.registerPath({
+  method: 'get', path: '/formulaires-terrain/{id}', tags: [TAG_FORMULAIRES],
+  summary: 'Un formulaire, ses versions et ses affectations',
+  security: SECURISE,
+  request: { params: pFormulaire },
+  responses: { 200: json(FormulaireDetail, 'Formulaire.'), ...REPONSES_COMMUNES },
+});
+registry.registerPath({
+  method: 'put', path: '/formulaires-terrain/{id}', tags: [TAG_FORMULAIRES],
+  summary: 'Changer les titres, ou marquer un formulaire national « type »',
+  security: SECURISE,
+  request: { params: pFormulaire, body: { content: { 'application/json': { schema: modificationFormulaireSchema } } } },
+  responses: { 200: json(FormulaireTerrain, 'Formulaire.'), ...REPONSES_COMMUNES, ...REFUS_GESTE_FORMULAIRE },
+});
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/{id}/versions', tags: [TAG_FORMULAIRES],
+  summary: 'Téléverser une nouvelle version (brouillon)',
+  description: 'Numérotée à la suite. Un form_id différent du code du formulaire est un avis, pas un refus.',
+  security: SECURISE,
+  request: { params: pFormulaire, body: { content: { 'application/json': { schema: fichierFormulaireSchema } } } },
+  responses: { ...REPONSES_COMMUNES, 201: json(VersionCreee, 'Version enregistrée, en brouillon.'), ...REFUS_FICHIER },
+});
+registry.registerPath({
+  method: 'put', path: '/formulaires-terrain/{id}/affectation', tags: [TAG_FORMULAIRES],
+  summary: 'Affecter un formulaire national à toutes les communes ou à une liste',
+  description:
+    'La FNCT seule ; un formulaire national qui a une version publiée. Ce qui n’est plus voulu se clôt (jamais effacé) ; ce qui l’est déjà garde sa date. ' +
+    'Un formulaire conçu par une commune reste dans cette commune (409).',
+  security: SECURISE,
+  request: { params: pFormulaire, body: { content: { 'application/json': { schema: affectationSchema } } } },
+  responses: {
+    200: json(z.object({ formulaireId: z.string().uuid(), toutes: z.boolean(), affectations: z.array(AffectationFormulaire) }), 'Affectations en cours.'),
+    ...REPONSES_COMMUNES,
+    ...REFUS_GESTE_FORMULAIRE,
+  },
+});
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/{id}/copie', tags: [TAG_FORMULAIRES],
+  summary: 'Copier un formulaire (bibliothèque des formulaires types)',
+  description:
+    'Le directeur copie un formulaire type dans sa commune ; la FNCT copie tout formulaire (celui d’une commune compris) en formulaire national. ' +
+    'La copie est un formulaire à part : sa version 1, en brouillon, reprend la définition et le fichier de la version copiée (la publiée, sauf versionId).',
+  security: SECURISE,
+  request: { params: pFormulaire, query: qCommuneFormulaire, body: { content: { 'application/json': { schema: copieFormulaireSchema } } } },
+  responses: { ...REPONSES_COMMUNES, 201: json(VersionCreee, 'Copie enregistrée.'), ...REFUS_GESTE_FORMULAIRE },
+});
+
+// --- F1b : l'éditeur simple (migration 109) ----------------------------------
+const ConstatEdition = ConstatFormulaire.extend({
+  element: z.string().nullable().openapi({
+    description: 'L’élément visé dans l’éditeur : le nom de la question, ou « liste › choix ». La ligne est celle du classeur que l’API a écrit.',
+  }),
+});
+const ControleEdition = z.object({
+  valide: z.boolean(),
+  erreurs: z.array(ConstatEdition),
+  avis: z.array(ConstatEdition),
+  resume: ResumeFormulaire,
+  definition: DefinitionFormulaire.nullable().openapi({ description: 'La définition telle que le contrôle de F1 la produit — celle qui sera gardée.' }),
+});
+const RefusEdition = z.object({ error: z.string(), erreurs: z.array(ConstatEdition), avis: z.array(ConstatEdition) });
+const REFUS_EDITION = {
+  422: json(RefusEdition, 'Définition hors du sous-ensemble : le même contrôle que le téléversement, chaque erreur avec l’élément qu’elle vise. Rien n’est enregistré.'),
+  503: json(Erreur, 'Le volume de stockage n’a pas pu recevoir le classeur : rien n’est enregistré.'),
+};
+const MEME_CONTROLE =
+  'La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, ' +
+  'et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer.';
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/editeur/controle', tags: [TAG_FORMULAIRES],
+  summary: 'Contrôler une définition éditée, sans rien enregistrer (F1b)',
+  description: MEME_CONTROLE,
+  security: SECURISE,
+  request: { body: { content: { 'application/json': { schema: editeurSchema } } } },
+  responses: { 200: json(ControleEdition, 'Résultat du contrôle.'), ...REPONSES_COMMUNES },
+});
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/editeur', tags: [TAG_FORMULAIRES],
+  summary: 'Créer un formulaire dans l’éditeur (version 1, brouillon) (F1b)',
+  description:
+    `${MEME_CONTROLE} La FNCT : un formulaire national (sans communeId) ; le directeur : un formulaire de sa commune. Le code est definition.formulaire.id. ` +
+    'depuisVersionId (F1b.8) : la version du formulaire type dont il est parti — pour la commune comme pour la FNCT, la version publiée d’un formulaire type (403 sinon) ; ' +
+    'la définition envoyée doit en garder au moins une question (409 sinon). Une question qui n’est ni un groupe ni une répétition ne porte pas d’enfants (400). ' +
+    'Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, suivie du numéro de la version (AAAAMMJJhhmmss_v1). ' +
+    'F8.2 : importe {id}, l’import rendu par POST /formulaires-terrain/editeur/import, de la même commune (ou national pour la FNCT ; 404 sinon) : ' +
+    '409 si son fichier n’est plus sur le volume, ou si la définition n’en garde pas la moitié des questions (métadonnées, groupes et éléments neutralisés mis à part) ; ' +
+    'pas avec depuisVersionId (400). Le classeur n’est écrit sur le volume qu’avec la version, dans la même transaction : un refus n’y laisse rien.',
+  security: SECURISE,
+  request: { query: qCommuneFormulaire, body: { content: { 'application/json': { schema: editeurSchema } } } },
+  responses: {
+    ...REPONSES_COMMUNES,
+    201: json(VersionCreee, 'Formulaire et version 1 enregistrés, en brouillon (origine editeur).'),
+    409: json(Erreur, 'Un formulaire de ce code existe déjà dans ce périmètre, ou la définition ne garde aucune question de la version de départ.'),
+    ...REFUS_EDITION,
+  },
+});
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/{id}/editeur', tags: [TAG_FORMULAIRES],
+  summary: 'Enregistrer une nouvelle version conçue dans l’éditeur (F1b)',
+  description:
+    `${MEME_CONTROLE} Numérotée à la suite, en brouillon ; elle porte le code du formulaire. Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, ` +
+    'suivie du numéro de la version (AAAAMMJJhhmmss_v3). Un double envoi ne crée pas de seconde version : quand la dernière version est un brouillon de l’éditeur ' +
+    'à la même définition, elle est rendue (200). F8.2 : editeDepuisVersionId, la version de ce formulaire ouverte dans l’éditeur (404 sinon) ; ' +
+    'ou importe {id}, un import de la commune du formulaire (404 sinon ; 409 si son fichier n’est plus sur le volume, ou si la définition n’en garde pas la moitié ' +
+    'des questions) — pas les deux (400).',
+  security: SECURISE,
+  request: { params: pFormulaire, body: { content: { 'application/json': { schema: editeurNouvelleVersionSchema } } } },
+  responses: {
+    ...REPONSES_COMMUNES,
+    200: json(VersionCreee, 'Cette définition est déjà celle du dernier brouillon : il est rendu, aucune version n’est ajoutée.'),
+    201: json(VersionCreee, 'Version enregistrée, en brouillon (origine editeur).'),
+    409: json(Erreur, 'Une autre version vient d’être enregistrée, ou la version XLSForm envoyée est déjà celle d’une autre version du formulaire.'),
+    ...REFUS_EDITION,
+  },
+});
+registry.registerPath({
+  method: 'put', path: '/formulaires-terrain/versions/{id}/definition', tags: [TAG_FORMULAIRES],
+  summary: 'Réenregistrer un brouillon de l’éditeur (F1b)',
+  description:
+    `${MEME_CONTROLE} Un brouillon d’origine editeur seulement : sa définition et son classeur changent ensemble (migration 109). ` +
+    'Une version publiée, retirée, téléversée ou copiée ne se réécrit pas (409) : on enregistre une nouvelle version.',
+  security: SECURISE,
+  request: { params: pFormulaire, body: { content: { 'application/json': { schema: editeurVersionSchema } } } },
+  responses: { 200: json(VersionCreee, 'Brouillon réenregistré.'), ...REPONSES_COMMUNES, ...REFUS_GESTE_FORMULAIRE, ...REFUS_EDITION },
+});
+// --- F8 : la logique avancée et l'import dans l'éditeur
+const Logique = z.record(z.any()).openapi({
+  description:
+    'Une logique choisie par les menus, par son genre. Contrainte : bornes {min, max}, comparaison {operateur, question}, chiffres {min, max}. ' +
+    'Calcul : copie {question}, libelle_choix {question}, somme {questions}, somme_repetition {question}, nombre_repetitions {repetition, compteur}, ' +
+    'concatenation {parties}, condition {question, operateur, valeur, alors, sinon}, valeur_liste {fichier, colonne, cle, question}. ' +
+    'Filtre de choix : cascade {conditions: [{colonne, valeur}]}. Une valeur est {question}, {texte} ou {nombre}.',
+});
+const LogiquesParQuestion = z.record(z.record(Logique.nullable())).openapi({
+  description: 'Pour chaque question, la logique de chacune de ses expressions (contrainte, calcul, filtre_choix) ; null : l’expression ne se dit qu’en texte.',
+});
+const DefinitionOuverte = z.record(z.any()).openapi({
+  description: 'La définition telle que l’éditeur la reçoit (les nœuds qu’il envoie), un élément neutralisé portant sa marque, qu’il verrouille.',
+});
+const OuvertureEditeur = {
+  definition: DefinitionOuverte,
+  sansPerte: z.boolean().openapi({ description: 'Vrai si la définition, réécrite puis relue par le contrôle de F1, est la même (hors numéros de ligne).' }),
+  ecarts: z.array(z.string()).openapi({ description: 'Ce qui ne s’enregistrerait pas à l’identique, chemin par chemin (20 au plus). Jamais corrigé en silence.' }),
+  logiques: LogiquesParQuestion,
+};
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/editeur/expression', tags: [TAG_FORMULAIRES],
+  summary: 'Écrire et contrôler une contrainte, un calcul ou un filtre de choix (F8.1)',
+  description:
+    'Une logique choisie par les menus (logique), ou une expression écrite en texte par un utilisateur avancé (expression) : l’une ou l’autre. ' +
+    'La logique est écrite en expression XLSForm — c’est ce texte que garde la définition, jamais la logique —, posée dans la définition envoyée, ' +
+    'puis le formulaire entier passe le contrôle de F1 ; les erreurs rendues sont celles de la question (et du compteur posé avec elle). ' +
+    'Un menu qui n’a pas de sens dans ce formulaire (des bornes sur un texte, une cascade sur une colonne absente de la liste, une somme d’une question ' +
+    'qui n’est pas un nombre, « plus grand que » entre autre chose que deux nombres ou deux dates, un nombre de chiffres ailleurs que sur un texte) est refusé en 400. ' +
+    'Une expression écrite en texte passe les mêmes refus : la colonne sur cette question, un calcul qui se lit lui-même, et ceux du menu quand les menus ' +
+    'savent la dire ; le contrôle de F1 en vérifie la grammaire (celle du téléphone). Une contrainte exige son message en français ET en arabe (400), ' +
+    'menu ou texte. Une expression qui lit un élément neutralisé (un nom d’agent, pulldata sur la liste du personnel), ou posée sur l’un d’eux, est refusée ' +
+    'en 400 avec le point ouvert de DECISIONS_2026-11-12.md § 3. « Nombre de répétitions » s’écrit ' +
+    'sum() sur un compteur (calculate qui vaut 1) posé dans la répétition, rendu dans auxiliaires : count() attend une décision écrite (cadrage F0 § 3.6). ' +
+    'Rien n’est enregistré.',
+  security: SECURISE,
+  request: { body: { content: { 'application/json': { schema: expressionEditeurSchema } } } },
+  responses: {
+    200: json(
+      z.object({
+        question: z.string(),
+        colonne: z.enum(['contrainte', 'calcul', 'filtre_choix']),
+        expression: z.string().nullable().openapi({ description: 'Le texte à poser dans la colonne (null : la colonne est vidée).' }),
+        logique: Logique.nullable().openapi({ description: 'La logique que les menus relisent de l’expression ; null : elle ne se dit qu’en texte.' }),
+        auxiliaires: z.array(z.object({ repetition: z.string(), noeud: z.record(z.any()) })).openapi({ description: 'Les nœuds à poser avec l’expression, dans leur répétition (le compteur).' }),
+        valide: z.boolean(),
+        erreurs: z.array(ConstatEdition),
+        avis: z.array(ConstatEdition),
+        autres_erreurs: z.number().int().openapi({ description: 'Les erreurs du formulaire qui visent d’autres questions.' }),
+      }),
+      'L’expression écrite et le contrôle.'
+    ),
+    ...REPONSES_COMMUNES,
+  },
+});
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/editeur/lecture', tags: [TAG_FORMULAIRES],
+  summary: 'Lire la logique des expressions d’une définition (F8.1)',
+  description: 'Pour chaque expression, la logique que les menus en relisent, même écrite dans Kobo avec d’autres espaces ; null : elle reste du texte. Rien n’est réécrit ni enregistré.',
+  security: SECURISE,
+  request: { body: { content: { 'application/json': { schema: lectureEditeurSchema } } } },
+  responses: { 200: json(z.object({ logiques: LogiquesParQuestion }), 'Les logiques.'), ...REPONSES_COMMUNES },
+});
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/editeur/import', tags: [TAG_FORMULAIRES],
+  summary: 'Ouvrir un XLSForm dans l’éditeur (F8.2)',
+  description:
+    'Le fichier passe le contrôle du téléversement (F1) ; l’import est inscrit (imports_editeur : la commune, le nom tel que déposé, l’empreinte, l’auteur) ' +
+    'et son fichier gardé sur le volume, rangé par son empreinte, dans la même transaction. La FNCT importe pour le national (sans communeId) ; le directeur, ' +
+    'pour sa commune. La version enregistrée depuis l’éditeur nomme l’import par son identifiant (importe : {id}). Aucun formulaire ni aucune version ' +
+    'n’est créé. La définition est réécrite puis relue : sansPerte dit si elle s’enregistrerait à l’identique, ecarts nomme ce qui changerait.',
+  security: SECURISE,
+  request: { query: qCommuneFormulaire, body: { content: { 'application/json': { schema: fichierFormulaireSchema } } } },
+  responses: {
+    200: json(
+      z.object({
+        fichier: z.object({ id: z.string().uuid().openapi({ description: 'L’identifiant de l’import, que la version nommera (importe.id).' }), nom: z.string(), sha256: z.string() }),
+        avis: z.array(ConstatFormulaire),
+        resume: ResumeFormulaire,
+        ...OuvertureEditeur,
+      }),
+      'Le formulaire, prêt pour l’éditeur.'
+    ),
+    ...REPONSES_COMMUNES,
+    ...REFUS_FICHIER,
+  },
+});
+registry.registerPath({
+  method: 'get', path: '/formulaires-terrain/versions/{id}/editeur', tags: [TAG_FORMULAIRES],
+  summary: 'Ouvrir une version dans l’éditeur (F8.2)',
+  description:
+    'Toute version acceptée par F1, quelle que soit son origine (téléversée, copiée, de l’éditeur) : sa définition telle que l’éditeur la reçoit, la preuve ' +
+    'qu’elle s’y enregistrerait sans perte (ou les écarts, nommés), et la logique de ses expressions. Une version publiée ou téléversée ne se réécrit pas : ' +
+    'l’éditeur en enregistre une nouvelle version (POST /formulaires-terrain/{id}/editeur, editeDepuisVersionId).',
+  security: SECURISE,
+  request: { params: pFormulaire },
+  responses: {
+    200: json(
+      z.object({
+        version: z.object({ id: z.string().uuid(), formulaire_id: z.string().uuid(), numero: z.number().int(), etat: EtatVersion, origine: z.string(), code: z.string() }),
+        ...OuvertureEditeur,
+      }),
+      'La version, prête pour l’éditeur.'
+    ),
+    ...REPONSES_COMMUNES,
+  },
+});
+
+registry.registerPath({
+  method: 'get', path: '/formulaires-terrain/versions/{id}/export', tags: [TAG_FORMULAIRES],
+  summary: 'Exporter une version en XLSForm, pour Kobo (F1b.7)',
+  description:
+    'Une archive zip : le classeur XLSForm écrit d’après la définition gardée, un CSV par fichier joint que le formulaire nomme (ses colonnes, sans ligne : ' +
+    'SIIPI en sert le contenu au téléphone), et un LISEZMOI. Pour une version de l’éditeur, le classeur est son fichier d’origine, à l’octet près ; ' +
+    'pour une version téléversée ou copiée, ce n’est qu’une réécriture d’après la définition (les langues autres que FR et AR, l’ordre des colonnes, ' +
+    'les feuilles de plus n’y sont pas) : le fichier d’origine se télécharge par /formulaires-terrain/versions/{id}/fichier. ' +
+    'Un fichier que seuls des éléments neutralisés nomment (personnel.csv) est joint vide — ses en-têtes, aucune ligne, aucun nom — pour que Kobo déploie le formulaire. ' +
+    'Le titre arabe n’est pas écrit dans settings (XLSForm ne le lit pas) : il se ressaisit au téléversement.',
+  security: SECURISE,
+  request: { params: pFormulaire },
+  responses: {
+    200: { description: 'L’archive.', content: { 'application/zip': { schema: z.string().openapi({ format: 'binary' }) } } },
+    ...REPONSES_COMMUNES,
+  },
+});
+
+// ---------------------------------------------------------------------------
+// L'API terrain (jalon F, F2, migration 107) — contrat détaillé :
+// docs/specs_metier/jalon_f/API_TERRAIN.md
+// ---------------------------------------------------------------------------
+const TAG_TERRAIN = 'API terrain';
+const AGENT_SEUL =
+  'Le seul rôle agent_terrain, relu en base à chaque requête (compte actif, non retiré, toujours agent de terrain : sinon 401). ' +
+  'Aucune réponse ne désigne une personne.';
+const pVersionTerrain = z.object({ id: z.string().uuid() });
+const pListeTerrain = z.object({ nom: z.string().openapi({ example: 'siipi_engins' }) });
+const ListeServie = z.object({ nom: z.enum(LISTES_SERVIES), version: z.string(), lignes: z.number().int() });
+const AccuseCollecte = z.object({
+  deja_recue: z.boolean().openapi({ description: 'true : l’identifiant était déjà reçu de cet agent ; rien n’a été écrit.' }),
+  contenu_different: z.boolean().optional().openapi({ description: 'Sur un renvoi : le corps diffère de celui reçu la première fois. Rien n’est réécrit ; l’écart est consigné chez SIIPI (terrain_renvois_differents) et le téléphone le traite comme un refus.' }),
+  message: z.string().optional().openapi({ description: 'Avec contenu_different : ce que l’agent doit faire, en mots.' }),
+  avis: z.array(z.string()).optional(),
+  medias_attendus: z.array(z.string().uuid()).optional(),
+});
+const Progression = z.object({
+  octets_recus: z.number().int().openapi({ description: 'Ce que le serveur a : l’envoi reprend là.' }),
+  recu: z.boolean().optional().openapi({ description: 'Le média est complet, son empreinte vérifiée, stocké.' }),
+  empreinte_ecartee: z.boolean().optional().openapi({ description: 'Le média complet n’avait pas l’empreinte déclarée : écarté, il repart de zéro.' }),
+});
+const REPONSES_TERRAIN = {
+  401: json(Erreur, 'Jeton absent ou expiré, ou compte désactivé, retiré ou changé de rôle : reconnectez-vous.'),
+  403: json(Erreur, 'Un autre rôle que agent_terrain.'),
+};
+
+registry.registerPath({
+  method: 'get', path: '/terrain/contexte', tags: [TAG_TERRAIN],
+  summary: 'La commune de l’agent et les plafonds',
+  description: `${AGENT_SEUL} Les valeurs de la commune servent aux colonnes commune:… des fichiers externes d’un formulaire (engins.csv : id_commune ← code_municipalite).`,
+  security: SECURISE,
+  responses: {
+    200: json(z.object({
+      commune: z.object({ id: z.string(), code_municipalite: z.number().int().nullable(), nom: z.string(), nom_ar: z.string().nullable() }),
+      listes_servies: z.array(z.enum(LISTES_SERVIES)),
+      limites: z.object(Object.fromEntries(Object.keys(LIMITES_TERRAIN).map((k) => [k, z.number()]))),
+    }), 'Contexte.'),
+    ...REPONSES_TERRAIN,
+  },
+});
+registry.registerPath({
+  method: 'get', path: '/terrain/formulaires', tags: [TAG_TERRAIN],
+  summary: 'Les formulaires en service dans la commune de l’agent',
+  description: `${AGENT_SEUL} Les versions publiées : celles de la commune, et les nationales qui lui sont affectées (ou à toutes). Une version publiée ne change jamais : son identifiant suffit à savoir s’il faut la télécharger.`,
+  security: SECURISE,
+  responses: {
+    200: json(z.object({ formulaires: z.array(z.object({
+      version_id: z.string().uuid(), formulaire_id: z.string().uuid(), code: z.string(), numero: z.number().int(),
+      titre: z.object({ fr: z.string(), ar: z.string().nullable() }),
+    })) }), 'Formulaires.'),
+    ...REPONSES_TERRAIN,
+  },
+});
+registry.registerPath({
+  method: 'get', path: '/terrain/formulaires/versions/{id}', tags: [TAG_TERRAIN],
+  summary: 'La définition d’une version en service',
+  description: `${AGENT_SEUL} Format siipi-formulaire/1 (DEFINITION_FORMULAIRE.md). Une version qui n’est pas en service dans la commune est introuvable (404).`,
+  security: SECURISE,
+  request: { params: pVersionTerrain },
+  responses: { 200: json(z.object({ version_id: z.string().uuid(), definition: z.record(z.any()) }), 'Définition.'), ...REPONSES_TERRAIN, 404: REPONSES_COMMUNES[404] },
+});
+registry.registerPath({
+  method: 'get', path: '/terrain/listes', tags: [TAG_TERRAIN],
+  summary: 'Les listes servies et leur version',
+  description: `${AGENT_SEUL} siipi_engins, siipi_circuits, siipi_points, pour la commune de l’agent. La version est l’empreinte du contenu : le téléphone ne retélécharge que ce qui a changé. siipi_personnel n’est jamais servie (point ouvert 2).`,
+  security: SECURISE,
+  responses: { 200: json(z.object({ listes: z.array(ListeServie) }), 'Listes.'), ...REPONSES_TERRAIN },
+});
+registry.registerPath({
+  method: 'get', path: '/terrain/listes/{nom}', tags: [TAG_TERRAIN],
+  summary: 'Une liste servie',
+  description:
+    `${AGENT_SEUL} Les colonnes du cadrage F0 § 4.2, en texte ; une valeur absente est null. Aucun nom de personne (ni chauffeur, ni prestataire). ` +
+    'En-tête ETag = la version ; If-None-Match identique : 304. siipi_personnel : 403 « liste non servie : décision en attente », jamais une liste vide.',
+  security: SECURISE,
+  request: { params: pListeTerrain },
+  responses: {
+    200: json(z.object({ nom: z.enum(LISTES_SERVIES), version: z.string(), lignes: z.array(z.record(z.string().nullable())) }), 'Liste.'),
+    304: { description: 'La version envoyée dans If-None-Match est la version courante.' },
+    ...REPONSES_TERRAIN,
+    404: json(Erreur, 'Liste inconnue.'),
+  },
+});
+registry.registerPath({
+  method: 'post', path: '/terrain/collectes', tags: [TAG_TERRAIN],
+  summary: 'Envoyer une collecte entière (siipi-collecte/1)',
+  description:
+    `${AGENT_SEUL} Session, réponses, répétitions, trace (points, tronçons, points posés), objets libres et déclarations des médias, en une transaction : ` +
+    'elle entre entière dans la zone de dépôt, ou pas du tout (422, rien n’est enregistré). Les identifiants sont ceux du téléphone : renvoyée, une collecte déjà reçue ' +
+    'répond 200 « deja_recue » et rien n’est écrit. Une version retirée depuis est acceptée, et marquée. Les médias s’envoient ensuite.',
+  security: SECURISE,
+  request: { body: { content: { 'application/json': { schema: collecteSchema } } } },
+  responses: {
+    201: json(AccuseCollecte, 'Collecte reçue.'),
+    200: json(AccuseCollecte, 'Déjà reçue : rien n’a été écrit.'),
+    ...REPONSES_TERRAIN,
+    400: json(Erreur, 'Format inconnu, ou corps hors du schéma (une clé inconnue est refusée).'),
+    409: json(Erreur, 'Identifiant déjà employé par une collecte qui n’est pas la vôtre.'),
+    413: json(Erreur, 'Corps au-delà de limites.corps_collecte_octets (64 Mo) : le message dit le plafond.'),
+    422: json(Erreur, 'Collecte refusée, rien n’est enregistré : le message dit quoi corriger.'),
+  },
+});
+registry.registerPath({
+  method: 'get', path: '/terrain/collectes/{id}/etat', tags: [TAG_TERRAIN],
+  summary: 'L’état d’un envoi (accusé de réception)',
+  description: `${AGENT_SEUL} recue = la collecte ET tous ses médias, empreintes vérifiées : c’est l’accusé qui ouvre la purge du téléphone. Une collecte d’un autre agent est introuvable.`,
+  security: SECURISE,
+  request: { params: pVersionTerrain },
+  responses: {
+    200: json(z.object({
+      recue: z.boolean(),
+      medias_manquants: z.array(z.string().uuid()),
+      medias_refuses: z.array(z.object({ id: z.string().uuid(), motif: z.string().nullable() })),
+      etat: z.enum(['recue', 'validee', 'rejetee', 'integree']),
+      recue_le: z.string(),
+    }), 'État.'),
+    ...REPONSES_TERRAIN,
+    404: json(Erreur, 'Collecte non reçue, ou d’un autre agent.'),
+  },
+});
+registry.registerPath({
+  method: 'post', path: '/terrain/medias', tags: [TAG_TERRAIN],
+  summary: 'Déclarer un média de la collecte (où reprendre)',
+  description: `${AGENT_SEUL} Idempotent. La déclaration doit être celle que la collecte a envoyée (même nature, type, taille, empreinte, question). Rend octets_recus : l’envoi reprend là.`,
+  security: SECURISE,
+  request: { body: { content: { 'application/json': { schema: declarationMediaSchema } } } },
+  responses: {
+    200: json(Progression, 'Progression.'),
+    ...REPONSES_TERRAIN,
+    404: json(Erreur, 'Collecte introuvable : envoyez-la avant ses médias.'),
+    422: json(Erreur, 'Média non déclaré par sa collecte, différent de sa déclaration, ou refusé.'),
+  },
+});
+registry.registerPath({
+  method: 'put', path: '/terrain/medias/{id}/contenu', tags: [TAG_TERRAIN],
+  summary: 'Envoyer un morceau d’un média',
+  description:
+    `${AGENT_SEUL} Octets bruts (application/octet-stream), 1 Mo au plus, avec Content-Range: bytes début-fin/total. Un morceau qui ne commence pas à octets_recus est ignoré. ` +
+    'Au dernier morceau : l’empreinte SHA-256 du téléphone est recalculée (différente : écarté, octets_recus 0), le type est lu dans les octets, les métadonnées sont retirées ' +
+    '(EXIF, boîtes udta/meta d’un MP4, Tags d’un WebM), et le fichier entre dans le stockage de SIIPI (usage terrain), sans déposant.',
+  security: SECURISE,
+  request: {
+    params: pVersionTerrain,
+    headers: z.object({ 'content-range': z.string().openapi({ example: 'bytes 0-1048575/3145728' }) }),
+    body: { content: { 'application/octet-stream': { schema: z.string().openapi({ format: 'binary' }) } } },
+  },
+  responses: {
+    200: json(Progression, 'Progression.'),
+    ...REPONSES_TERRAIN,
+    400: json(Erreur, 'Content-Range absent ou incohérent.'),
+    404: json(Erreur, 'Média introuvable.'),
+    413: json(Erreur, 'Morceau de plus de 1 Mo.'),
+    415: json(Erreur, 'Corps qui n’est pas application/octet-stream.'),
+    422: json(Erreur, 'Les octets ne sont pas le média déclaré (refusé, gardé tel), ou taille annoncée différente.'),
+    503: json(Erreur, 'Le volume de stockage n’a pas reçu le média : renvoyez-le plus tard.'),
+  },
+});
+
+// Les relevés de terrain dans le portail (jalon F, F6, migration 110).
+inscrireRelevesTerrain(registry, { SECURISE, json, REPONSES_COMMUNES, Erreur });
+
+// ---------------------------------------------------------------------------
 // Génération
 // ---------------------------------------------------------------------------
 
@@ -10964,6 +11609,9 @@ export function genererDocumentOpenApi() {
       { name: 'Registres et lieux', description: "Lieux (marchés, cimetières, abattoirs…), pleins de carburant, fins de poste, dotations EPI, incidents du travail, commerces et conventions : les registres qui font mesurer par la plateforme ce que la fiche d’évaluation faisait déclarer." },
       { name: 'Contacts', description: "Annuaire de travail d'une commune (TDR §3.2.7) : interlocuteurs externes sans compte sur la plateforme. Lecture réservée à la commune et à la FNCT." },
       { name: 'Grilles tarifaires', description: "Les grilles tarifaires des conventions de propreté (jalon G, lot G1) : une par arrêté, applicable seulement approuvée par la tutelle, alors figée. Aucun montant n'y est calculé." },
+      { name: 'Formulaires de terrain', description: "Jalon F, F1 : les XLSForm téléversés, contrôlés et convertis en une définition JSON ; leurs versions (brouillon, publiée, retirée), leur affectation et la bibliothèque des formulaires types." },
+      { name: 'API terrain', description: "Jalon F, F2 : l'application de collecte (rôle agent_terrain) — formulaires et listes de sa commune, envoi des collectes et de leurs médias par morceaux dans la zone de dépôt. Contrat : docs/specs_metier/jalon_f/API_TERRAIN.md." },
+      { name: TAG_RELEVES, description: DESCRIPTION_TAG_RELEVES },
       { name: 'Supervision', description: "État de santé de l'API." },
     ],
   });

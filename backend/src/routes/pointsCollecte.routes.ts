@@ -17,6 +17,7 @@ import { exportable } from '../services/export.js';
 import { JEU_POINTS, jeuPointsAvecChamps } from '../services/jeuxExport.js';
 import { champsDeCommune } from './attributsPoints.routes.js';
 import { lireKml } from '../services/kml.js';
+import { poserReleve } from '../services/poseReleve.js';
 import {
   FORMATS_FICHIER,
   TYPES_MIME,
@@ -207,6 +208,59 @@ pointsRouter.get(
       [req.params.id]
     );
     res.json(lignes);
+  })
+);
+
+// --- Les tronçons du circuit (jalon F, F6.4) --------------------------------
+//
+// Nés de l'intégration d'un relevé de terrain, avec leur type de collecte. Quand
+// l'itinéraire prévu du circuit est gardé, le trajet relevé n'existe QUE là :
+// sans cette lecture, il serait en base et invisible. La RLS de troncons_circuits
+// (migration 111) est celle des arrêts : le prestataire ne lit que ses circuits.
+
+export interface TronconCircuit {
+  id: string;
+  /** Le rang du tronçon dans le circuit, rendu « numero » : un ordre de passage, pas un classement. */
+  numero: number;
+  mode_collecte: string | null;
+  longueur_m: number;
+  debut: string | null;
+  fin: string | null;
+  terrain_session_id: string | null;
+  sommets: [number, number][];
+}
+
+async function tronconsDuCircuit(circuitId: string) {
+  const lignes = await query<{ rang: number; mode_collecte: string | null; debut: Date | null; fin: Date | null; geom: { coordinates: [number, number][] } }>(
+    `SELECT rang, mode_collecte, debut, fin, ST_AsGeoJSON(geom)::json AS geom
+       FROM troncons_circuits WHERE circuit_id = $1 AND deleted_at IS NULL ORDER BY rang`,
+    [circuitId]
+  );
+  return lignes.map((t) => ({
+    numero: t.rang, mode_collecte: t.mode_collecte, sommets: t.geom.coordinates,
+    debut: t.debut ? new Date(t.debut).toISOString() : null, fin: t.fin ? new Date(t.fin).toISOString() : null,
+  }));
+}
+
+pointsRouter.get(
+  '/:id/troncons',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    if (!z.string().uuid().safeParse(req.params.id).success) throw new ApiError(404, 'Circuit introuvable.');
+    const circuit = await queryOne<{ id: string }>('SELECT id FROM circuits WHERE id = $1 AND deleted_at IS NULL', [req.params.id]);
+    if (!circuit) throw new ApiError(404, 'Circuit introuvable.');
+    const lignes = await query<Omit<TronconCircuit, 'sommets'> & { geom: { coordinates: [number, number][] } }>(
+      `SELECT id, rang AS numero, mode_collecte, longueur_m::float8 AS longueur_m, debut, fin, terrain_session_id, ST_AsGeoJSON(geom)::json AS geom
+         FROM troncons_circuits WHERE circuit_id = $1 AND deleted_at IS NULL ORDER BY rang`,
+      [req.params.id]
+    );
+    const troncons: TronconCircuit[] = lignes.map(({ geom, debut, fin, ...t }) => ({
+      ...t,
+      debut: debut ? new Date(debut).toISOString() : null,
+      fin: fin ? new Date(fin).toISOString() : null,
+      sommets: geom.coordinates,
+    }));
+    res.json(troncons);
   })
 );
 
@@ -552,84 +606,23 @@ pointsRouter.post(
       );
     }
 
+    // Le même service que l'intégration d'un relevé de terrain (jalon F, F6.4) :
+    // arrêts et itinéraire se posent d'une seule façon (services/poseReleve.ts).
     const resultat = await withTransaction(async (client) => {
-      let remplaces = 0;
-      if (d.remplacer && posePoints) {
-        const r = await client.query(
-          `UPDATE points_collecte SET deleted_at = now(), deleted_by = $1
-            WHERE circuit_id = $2 AND deleted_at IS NULL`,
-          [req.user!.sub, req.params.id]
-        );
-        remplaces = r.rowCount ?? 0;
-      }
-
-      // En mode complément, les nouveaux points prennent la suite.
-      const depart = d.remplacer
-        ? 0
-        : Number(
-            (
-              await client.query(
-                `SELECT COALESCE(max(ordre), 0) AS m FROM points_collecte
-                  WHERE circuit_id = $1 AND deleted_at IS NULL`,
-                [req.params.id]
-              )
-            ).rows[0].m
-          );
-
-      for (const p of posePoints ? lu.points : []) {
-        await client.query(
-          `INSERT INTO points_collecte
-             (circuit_id, commune_id, voyage, ordre, nom, type, geom, precision_m,
-              heure_observee, observation, source)
-           VALUES ($1,$2,$3,$4,$5,$6, ST_SetSRID(ST_MakePoint($7,$8),4326), $9, $10::time, $11, 'import_kml')`,
-          [
-            req.params.id,
-            circuit.commune_id,
-            p.voyage,
-            depart + p.ordre,
-            p.nom,
-            p.type,
-            p.lng,
-            p.lat,
-            p.precisionM,
-            p.heureObservee,
-            p.observation,
-          ]
-        );
-      }
-
-      // Le tracé ne porte aucune logique métier : c'est un fond de plan. Sa
-      // provenance est conservée pour qu'on ne confonde jamais un itinéraire
-      // dessiné avec un trajet relevé au GPS.
-      if (poseTrace) {
-        const wkt = `LINESTRING(${lu.trace.map(([x, y]) => `${x} ${y}`).join(',')})`;
-        await client.query(
-          `UPDATE circuits
-              SET trace = ST_Multi(ST_SetSRID(ST_GeomFromText($1), 4326)),
-                  trace_source = $2,
-                  trace_importee_le = now(),
-                  trace_fichier = $3,
-                  updated_at = now()
-            WHERE id = $4`,
-          [
-            wkt,
-            lu.famille === 'itineraire_dessine' || lu.famille === 'geojson' ? 'kmz_prevu' : 'gps_observe',
-            d.nomFichier,
-            req.params.id,
-          ]
-        );
-      }
-      if (posePoints) {
-        // « Arrêts importés le 3 mai depuis GPSWpts.kml » vaut mieux que deux
-        // cases vides identiques six mois plus tard.
-        await client.query(
-          `UPDATE circuits SET points_importes_le = now(), points_fichier = $1, updated_at = now()
-            WHERE id = $2`,
-          [d.nomFichier, req.params.id]
-        );
-      }
-
-      return { remplaces, crees: posePoints ? lu.points.length : 0 };
+      const r = await poserReleve(client, {
+        circuitId: req.params.id,
+        communeId: circuit.commune_id,
+        auteur: req.user!.sub,
+        arrets: posePoints ? lu.points : [],
+        sourceArrets: 'import_kml',
+        remplacer: d.remplacer,
+        lignes: poseTrace ? [lu.trace] : [],
+        traceSource: lu.famille === 'itineraire_dessine' || lu.famille === 'geojson' ? 'kmz_prevu' : 'gps_observe',
+        fichier: d.nomFichier,
+        garderItinerairePrevu: false,
+        garderTraceExistante: false,
+      });
+      return { remplaces: r.remplaces, crees: r.crees };
     });
 
     res.status(201).json({ ...apercu, ecrit: true, ...resultat });
@@ -739,7 +732,7 @@ pointsRouter.get(
     }));
 
     const contenu =
-      format === 'gpx' ? versGpx(c, arrets) : format === 'kml' ? versKml(c, arrets) : versGeoJson(c, arrets);
+      format === 'gpx' ? versGpx(c, arrets) : format === 'kml' ? versKml(c, arrets) : versGeoJson(c, arrets, await tronconsDuCircuit(req.params.id));
     const nom = nomFichier(c, format);
     res.setHeader('Content-Type', `${TYPES_MIME[format]}; charset=utf-8`);
     res.setHeader(
