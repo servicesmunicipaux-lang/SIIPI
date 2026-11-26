@@ -567,16 +567,24 @@ COMMENT ON FUNCTION app.terrain_inscrire_fichier(uuid, uuid, text, text, integer
 -- ---------------------------------------------------------------------------
 -- 5. Le stockage des médias (F2.6) : l'usage « terrain »
 -- ---------------------------------------------------------------------------
+-- Les deux contraintes se réécrivent en entier : elles reprennent celles de la
+-- migration 107 (jalon G, G7a : l'usage « constat_assimile », une photo JPEG,
+-- PNG ou WebP), qui passe avant celle-ci, et y ajoutent l'usage « terrain ».
+-- Les reprendre d'après 083 aurait retiré l'usage de G7a sans le dire.
 ALTER TABLE fichiers DROP CONSTRAINT IF EXISTS fichiers_usage_valide;
 ALTER TABLE fichiers ADD  CONSTRAINT fichiers_usage_valide CHECK (usage IS NULL OR usage IN (
   'reclamation', 'preuve_traitement', 'constat_terrain', 'passage',
   'incident', 'suggestion_point', 'document_projet', 'enlevement',
-  'rapport_etude', 'declassement', 'logo_commune', 'terrain', 'autre'));
+  'rapport_etude', 'declassement', 'logo_commune', 'constat_assimile', 'terrain', 'autre'));
 
 ALTER TABLE fichiers DROP CONSTRAINT IF EXISTS fichiers_type_autorise;
 ALTER TABLE fichiers ADD  CONSTRAINT fichiers_type_autorise CHECK (
+  -- Un logo est une image, et rien d'autre ; le SVG n'est ouvert qu'à lui. La
+  -- photo d'un constat est une photo : ni PDF, ni SVG.
   CASE WHEN usage = 'logo_commune'
        THEN type_mime IN ('image/jpeg', 'image/png', 'image/webp', 'image/svg+xml')
+       WHEN usage = 'constat_assimile'
+       THEN type_mime IN ('image/jpeg', 'image/png', 'image/webp')
        -- Le son et la vidéo ne sont ouverts qu'aux médias de terrain (jalon F).
        WHEN usage = 'terrain'
        THEN type_mime IN ('image/jpeg', 'image/png', 'audio/mp4', 'video/mp4', 'video/3gpp', 'video/webm')
@@ -594,7 +602,7 @@ ALTER TABLE fichiers ADD  CONSTRAINT fichiers_taille_plausible CHECK (
                                    WHEN 'logo_commune' THEN 1024 ELSE 8 * 1024 END) * 1024);
 
 COMMENT ON CONSTRAINT fichiers_type_autorise ON fichiers IS
-  'Images et PDF pour tout usage ; documents Word/Excel/PowerPoint réservés à un rapport ou une étude (rapport_etude) ; un logo de commune est une image (SVG statique compris) ; un média de terrain (terrain, jalon F) est une photo (JPEG, PNG), un son (audio/mp4) ou une vidéo (MP4, 3GPP, WebM).';
+  'Images et PDF pour tout usage ; documents Word/Excel/PowerPoint réservés à un rapport ou une étude (rapport_etude) ; un logo de commune (logo_commune) est une image — JPEG, PNG, WebP ou SVG statique ; la photo d''un constat (constat_assimile) est une image JPEG, PNG ou WebP ; un média de terrain (terrain, jalon F) est une photo (JPEG, PNG), un son (audio/mp4) ou une vidéo (MP4, 3GPP, WebM).';
 COMMENT ON CONSTRAINT fichiers_taille_plausible ON fichiers IS
   '8 Mo par défaut ; 50 Mo pour un rapport ou une étude et pour un média de terrain (une vidéo ; la photo et le son sont tenus à 8 Mo par terrain_medias) ; 1 Mo pour un logo de commune.';
 

@@ -364,6 +364,9 @@ chk "le directeur, le prestataire, le citoyen, la FNCT : 403 sur /terrain" "403|
     "$(envoyer GET /terrain/formulaires "$T_DA")|$(envoyer GET /terrain/formulaires "$T_P")|$(envoyer GET /terrain/formulaires "$T_C")|$(envoyer GET /terrain/formulaires "$T_F")"
 chk "l'agent de terrain hors de /terrain : 403 « application de terrain » (circuits, communes, fichiers, comptes, observatoire)" "403|403|403|403|403|1" \
     "$(envoyer GET "/circuits?communeId=$A" "$T_A")|$(envoyer GET /communes "$T_A")|$(envoyer GET "/fichiers?communeId=$A" "$T_A")|$(envoyer GET "/comptes?communeId=$A" "$T_A")|$(envoyer GET /observatoire/carte-communes "$T_A")|$(val "int(d.get('code') == 'COMPTE_TERRAIN')")"
+# Les routes du jalon G (G5a, G5b, G7a) sont venues après F : la même porte les ferme.
+chk "l'agent de terrain hors de /terrain : 403 aussi sur les routes du jalon G (dessertes, levées, campagnes de pesée, densités, constats)" "403|403|403|403|403|1" \
+    "$(envoyer GET "/dessertes?communeId=$A" "$T_A")|$(envoyer GET "/levees?communeId=$A" "$T_A")|$(envoyer GET "/campagnes-pesee?communeId=$A" "$T_A")|$(envoyer GET /densites-assimiles "$T_A")|$(envoyer GET "/constats-assimiles?communeId=$A" "$T_A")|$(val "int(d.get('code') == 'COMPTE_TERRAIN')")"
 chk "… mais il sait qui il est (GET /auth/me)" "200|agent_terrain" "$(envoyer GET /auth/me "$T_A")|$(val "d['role']")"
 # En base : sous l'identité de l'agent, chaque table lisible par l'API, une à une.
 LUES=$($PSQL -c "BEGIN; SELECT set_config('app.user_id', '$AG_A', true), set_config('app.role', 'agent_terrain', true), set_config('app.commune_id', '$A', true); SET LOCAL ROLE siipi_app;
