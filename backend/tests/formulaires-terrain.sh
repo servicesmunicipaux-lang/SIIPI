@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Jalon F, F1 — les formulaires de terrain dans SIIPI (migration 105).
+# Jalon F, F1 — les formulaires de terrain dans SIIPI (migration 108).
 # docs/specs_metier/SPEC_F_releve_terrain.md § F1 ; cadrage F0, §§ 3 et 4.
 #
 # Critère de sortie de F1 : le formulaire de référence — LE FORMULAIRE DE LA FNCT,
@@ -406,7 +406,7 @@ chk "le détail du formulaire liste ses 3 versions, la plus récente d'abord" "3
     "$(envoyer GET "/formulaires-terrain/$F_NAT" "$T_F" >/dev/null; val "','.join(str(v['numero']) for v in d['versions_liste'])")"
 
 echo
-echo "5. La base refuse aussi (migration 105)"
+echo "5. La base refuse aussi (migration 108)"
 chk "réécrire la définition d'une version publiée : refusé" 1 "$(refus_sql "UPDATE formulaires_terrain_versions SET definition = definition || '{\"x\":1}' WHERE id = '$V2'" 'VERSION_FIGEE')"
 chk "remettre une version publiée en brouillon : refusé" 1 "$(refus_sql "UPDATE formulaires_terrain_versions SET etat = 'brouillon', publie_le = NULL WHERE id = '$V2'" 'VERSION_FIGEE')"
 chk "changer le fichier d'une version : refusé" 1 "$(refus_sql "UPDATE formulaires_terrain_versions SET fichier_nom = 'autre.xlsx' WHERE id = '$V1'" 'VERSION_FIGEE')"

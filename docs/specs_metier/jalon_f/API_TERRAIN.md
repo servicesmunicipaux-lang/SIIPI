@@ -1,7 +1,7 @@
 # Jalon F — l'API terrain (contrat de l'application mobile)
 
-**Statut :** contrat en vigueur depuis la v0.15.98 (F2), corrigé après relecture (migration `108_terrain_depot_relecture.sql`).
-**Producteur :** `backend/src/routes/terrain.routes.ts`, zone de dépôt des migrations `107_terrain_depot.sql` et `108_terrain_depot_relecture.sql`. **Lecteur :** l'application Flutter (`mobile/lib/reseau/client_terrain.dart`, seul fichier qui parle à
+**Statut :** contrat en vigueur depuis la v0.15.101 (F2), corrigé après relecture (migration `111_terrain_depot_relecture.sql`).
+**Producteur :** `backend/src/routes/terrain.routes.ts`, zone de dépôt des migrations `110_terrain_depot.sql` et `111_terrain_depot_relecture.sql`. **Lecteur :** l'application Flutter (`mobile/lib/reseau/client_terrain.dart`, seul fichier qui parle à
 SIIPI). Les schémas d'exécution (zod) sont ceux du contrat OpenAPI servi par l'API (`GET /openapi.json`, étiquette « API terrain ») ; ce
 document en donne la lecture, les exemples et les règles que le schéma ne dit pas. Toute évolution change ce document, le producteur et
 l'application dans le même commit ; un changement incompatible change le numéro de format (`siipi-collecte/2`).
@@ -224,7 +224,7 @@ par aucun indicateur, rien n'en sort vers une table métier avant la validation 
   de l'instance, sinon aucune.
 - **Éléments proposés** : chaque `@autre` d'une liste servie (`engin`, `circuit`, `point`), et chaque engin ou circuit désigné mais inconnu
   de la commune (sa valeur est l'identifiant reçu), en attente de la commune. Aucune personne proposée.
-- **Renvois différents** (`terrain_renvois_differents`, migration 108) : la session, l'empreinte du corps renvoyé, l'heure. Aucun compte.
+- **Renvois différents** (`terrain_renvois_differents`, migration 111) : la session, l'empreinte du corps renvoyé, l'heure. Aucun compte.
 - **Journal d'audit** : la réception d'une session y entre, et l'inscription du fichier d'un média ; **sans compte** — une ligne écrite par
   un agent de terrain n'a pas de `changed_by` (le rôle reste), et `depose_par` n'y entre jamais : le journal, que lit le directeur, ne rend
   pas le déposant par la session ni par le fichier d'un média. Aucune position (points, tronçons, réponses, médias n'y passent pas).

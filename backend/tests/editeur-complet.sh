@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Jalon F, F8 — l'éditeur complet de formulaires dans SIIPI (migration 112).
+# Jalon F, F8 — l'éditeur complet de formulaires dans SIIPI (migration 115).
 # docs/specs_metier/SPEC_F_releve_terrain.md § F8 ; format :
 # docs/specs_metier/jalon_f/DEFINITION_FORMULAIRE.md § 9.
 #
@@ -520,7 +520,7 @@ echo
 echo "Aucune commune réelle n'a reçu de ligne ; le formulaire type est intact"
 base_reelle_intacte "pendant la campagne"
 chk "le formulaire type du seed n'a pas bougé" "$TYPE_AVANT" "$(empreinte_type)"
-chk "les migrations 112 et 113 sont appliquées" 2 "$(sql "SELECT count(*) FROM schema_migrations WHERE filename IN ('112_formulaires_editeur_complet.sql', '113_formulaires_editeur_imports.sql')")"
+chk "les migrations 115 et 116 sont appliquées" 2 "$(sql "SELECT count(*) FROM schema_migrations WHERE filename IN ('115_formulaires_editeur_complet.sql', '116_formulaires_editeur_imports.sql')")"
 chk "aucun fichier sans ligne n'est apparu sur le volume pendant la campagne (imports et refus compris)" "$ORPHELINS_AVANT" "$(orphelins)"
 nettoyer_c
 chk "ses communes de test et ses comptes temporaires sont effacés" "0|0|0" \

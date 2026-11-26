@@ -1,5 +1,5 @@
 -- =============================================================================
--- 112 — Jalon F, F8 : l'éditeur complet de formulaires.
+-- 115 — Jalon F, F8 : l'éditeur complet de formulaires.
 -- docs/specs_metier/SPEC_F_releve_terrain.md § F8 ; format de la définition :
 -- docs/specs_metier/jalon_f/DEFINITION_FORMULAIRE.md (§ 9, la logique de l'éditeur).
 --
@@ -27,9 +27,9 @@ ALTER TABLE formulaires_terrain_versions
 
 COMMENT ON COLUMN formulaires_terrain_versions.edite_depuis_version_id IS
   'F8.2 : la version du même formulaire que l''éditeur a ouverte pour en faire celle-ci (origine editeur). Null pour une version partie de rien, '
-  'd''un formulaire type (voir formulaires_terrain.copie_de_version_id) ou d''un fichier importé. Ne change jamais (migration 112).';
+  'd''un formulaire type (voir formulaires_terrain.copie_de_version_id) ou d''un fichier importé. Ne change jamais (migration 115).';
 COMMENT ON COLUMN formulaires_terrain_versions.importe_fichier_nom IS
-  'F8.2 : le nom du XLSForm importé dans l''éditeur dont cette version est partie (origine editeur), tel que déposé. Ne change jamais (migration 112).';
+  'F8.2 : le nom du XLSForm importé dans l''éditeur dont cette version est partie (origine editeur), tel que déposé. Ne change jamais (migration 115).';
 COMMENT ON COLUMN formulaires_terrain_versions.importe_fichier_sha256 IS
   'F8.2 : l''empreinte SHA-256 du XLSForm importé dans l''éditeur. Le fichier est gardé sur le volume, rangé par elle (importe_fichier_chemin).';
 COMMENT ON COLUMN formulaires_terrain_versions.importe_fichier_chemin IS
@@ -51,7 +51,7 @@ ALTER TABLE formulaires_terrain_versions ADD CONSTRAINT formulaires_terrain_vers
 -- ---------------------------------------------------------------------------
 -- La provenance : une version du même formulaire, et figée
 -- ---------------------------------------------------------------------------
--- Un déclencheur à part de celui des migrations 105 et 109 (qui fige numéro,
+-- Un déclencheur à part de celui des migrations 108 et 112 (qui fige numéro,
 -- origine, fichier et définition) : il ne reprend pas leur règle, il y ajoute la sienne.
 CREATE OR REPLACE FUNCTION app.formulaire_terrain_version_provenance() RETURNS trigger
   LANGUAGE plpgsql AS
@@ -77,7 +77,7 @@ BEGIN
 END;
 $$;
 COMMENT ON FUNCTION app.formulaire_terrain_version_provenance() IS
-  'F8.2 : la version qu''ouvre l''éditeur est du même formulaire ; la provenance d''une version (edite_depuis_version_id, importe_fichier_*) ne change jamais (migration 112).';
+  'F8.2 : la version qu''ouvre l''éditeur est du même formulaire ; la provenance d''une version (edite_depuis_version_id, importe_fichier_*) ne change jamais (migration 115).';
 
 DROP TRIGGER IF EXISTS trg_formulaire_terrain_version_provenance ON formulaires_terrain_versions;
 CREATE TRIGGER trg_formulaire_terrain_version_provenance

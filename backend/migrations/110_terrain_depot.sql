@@ -1,5 +1,5 @@
 -- =============================================================================
--- 107 — Jalon F, F2 : le rôle « agent de terrain », l'API terrain et la zone de
+-- 110 — Jalon F, F2 : le rôle « agent de terrain », l'API terrain et la zone de
 -- dépôt (docs/specs_metier/SPEC_F_releve_terrain.md § F2 ; cadrage F0, §§ 1, 4,
 -- 5 et 6 : docs/specs_metier/jalon_f/F0_CADRAGE.md ; contrat de l'API :
 -- docs/specs_metier/jalon_f/API_TERRAIN.md).
@@ -50,7 +50,7 @@ ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN (
     'agent_terrain'             -- Agent de terrain — application de collecte (jalon F), rien d'autre
 ));
 COMMENT ON COLUMN users.role IS
-  'Rôle RBAC : super_admin_fnct | admin_commune | gestionnaire_prestataire | citoyen | agent_terrain. agent_terrain (jalon F, migration 107) ne lit aucune table métier : il télécharge les formulaires et les listes de sa commune et envoie ses collectes, par le seul groupe de routes /terrain.';
+  'Rôle RBAC : super_admin_fnct | admin_commune | gestionnaire_prestataire | citoyen | agent_terrain. agent_terrain (jalon F, migration 110) ne lit aucune table métier : il télécharge les formulaires et les listes de sa commune et envoie ses collectes, par le seul groupe de routes /terrain.';
 
 -- Un agent de terrain appartient à une commune, toujours : ses formulaires,
 -- ses listes et sa zone de dépôt sont ceux de cette commune.
@@ -65,7 +65,7 @@ CREATE OR REPLACE FUNCTION app.is_authenticated() RETURNS boolean
   LANGUAGE sql STABLE AS
 $$ SELECT app.current_user_id() IS NOT NULL AND app.current_role_name() IS DISTINCT FROM 'agent_terrain' $$;
 COMMENT ON FUNCTION app.is_authenticated() IS
-  'Un compte connecté de SIIPI, hors agent de terrain (migration 107) : l''agent ne lit rien des tables de SIIPI, seulement ce que les fonctions app.terrain_* lui rendent.';
+  'Un compte connecté de SIIPI, hors agent de terrain (migration 110) : l''agent ne lit rien des tables de SIIPI, seulement ce que les fonctions app.terrain_* lui rendent.';
 
 -- L'agent de terrain de la requête, relu en base : sa commune s'il est actif,
 -- non retiré, et toujours agent de terrain ; NULL sinon. Toute fonction et

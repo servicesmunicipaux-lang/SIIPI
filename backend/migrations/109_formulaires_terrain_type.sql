@@ -1,5 +1,5 @@
 -- =============================================================================
--- 106 — Jalon F, F1 (corrections de la relecture) : un formulaire type a une
+-- 109 — Jalon F, F1 (corrections de la relecture) : un formulaire type a une
 -- version publiée.
 --
 -- Un formulaire national marqué « type » sans version publiée apparaissait dans
@@ -27,4 +27,4 @@ CREATE TRIGGER trg_formulaires_terrain_type_controle BEFORE INSERT OR UPDATE OF 
   FOR EACH ROW EXECUTE FUNCTION app.formulaire_terrain_type_controle();
 
 COMMENT ON FUNCTION app.formulaire_terrain_type_controle() IS
-  'Refuse qu''un formulaire devienne « type » sans version publiée : chaque commune le verrait sans pouvoir le lire ni le copier (migration 106).';
+  'Refuse qu''un formulaire devienne « type » sans version publiée : chaque commune le verrait sans pouvoir le lire ni le copier (migration 109).';

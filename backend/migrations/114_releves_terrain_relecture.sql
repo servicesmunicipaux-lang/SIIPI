@@ -1,7 +1,7 @@
 -- =============================================================================
--- 111 — Jalon F, F6 : corrections de la relecture de la migration 110.
+-- 114 — Jalon F, F6 : corrections de la relecture de la migration 113.
 --
--- 1. LA LECTURE DES TRONÇONS SUIT CELLE DES CIRCUITS. La politique de 110
+-- 1. LA LECTURE DES TRONÇONS SUIT CELLE DES CIRCUITS. La politique de 113
 --    reposait sur app.can_read_commune(), qui ouvre au prestataire TOUTE sa
 --    commune : sous son identité, une requête voyait 0 circuit mais tous les
 --    tronçons, géométrie comprise. Un tronçon se lit désormais comme l'arrêt
@@ -15,7 +15,7 @@
 --    où la décision n'aurait plus aucun effet sur le circuit.
 --
 -- 3. « ACCEPTÉ » VEUT DIRE « ENTRÉ AU REGISTRE DEPUIS LA PROPOSITION » (F6.5).
---    En 110, accepter et rapprocher ne se distinguaient pas : on pouvait
+--    En 113, accepter et rapprocher ne se distinguaient pas : on pouvait
 --    « accepter » un engin inscrit depuis des années. Un élément accepté est
 --    désormais un élément créé APRÈS la réception de la collecte (circuit et
 --    point : created_at ; engin, qui n'a pas de date de création : sa ligne
@@ -23,7 +23,7 @@
 --
 -- 4. REVENIR À LA DONNÉE REÇUE N'EST JAMAIS REFUSÉ POUR SES BORNES. Le dernier
 --    tronçon d'une collecte peut arriver sans rang_fin (ouvert jusqu'au bout de
---    la trace) : 110 prenait ce NULL pour une borne et refusait le retour. Il
+--    la trace) : 113 prenait ce NULL pour une borne et refusait le retour. Il
 --    vaut la fin de la trace ; seul l'empiètement sur un voisin corrigé entre-temps
 --    reste refusé, avec le tronçon à corriger d'abord.
 -- =============================================================================
@@ -37,7 +37,7 @@ CREATE POLICY troncons_circuits_lecture ON troncons_circuits FOR SELECT USING (
   AND (app.can_write_commune(commune_id)
        OR (app.current_role_name() = 'gestionnaire_prestataire' AND circuit_id = ANY (app.mes_circuits()))));
 COMMENT ON POLICY troncons_circuits_lecture ON troncons_circuits IS
-  'Comme points_collecte_select : la commune (son périmètre réel) et la FNCT ; le prestataire pour ses seuls circuits ; jamais une ligne supprimée (migration 111).';
+  'Comme points_collecte_select : la commune (son périmètre réel) et la FNCT ; le prestataire pour ses seuls circuits ; jamais une ligne supprimée (migration 114).';
 
 -- ---------------------------------------------------------------------------
 -- 2 et 4. Les corrections : position en Tunisie, retour à la donnée reçue
@@ -133,7 +133,7 @@ $$;
 REVOKE ALL ON FUNCTION app.releve_corriger(uuid, text, uuid, boolean, jsonb, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.releve_corriger(uuid, text, uuid, boolean, jsonb, text) TO siipi_app;
 COMMENT ON FUNCTION app.releve_corriger(uuid, text, uuid, boolean, jsonb, text) IS
-  'Le directeur corrige une collecte reçue ou validée (F6.3), à côté de la donnée brute : position (en Tunisie seulement), type ou écart d''un point relevé ; bornes, type ou écart d''un tronçon. Des bornes restent dans la trace et n''empiètent pas sur un tronçon voisin ; revenir à la donnée reçue n''est refusé que pour un empiètement (un tronçon reçu sans rang_fin court jusqu''au bout de la trace). Migration 111.';
+  'Le directeur corrige une collecte reçue ou validée (F6.3), à côté de la donnée brute : position (en Tunisie seulement), type ou écart d''un point relevé ; bornes, type ou écart d''un tronçon. Des bornes restent dans la trace et n''empiètent pas sur un tronçon voisin ; revenir à la donnée reçue n''est refusé que pour un empiètement (un tronçon reçu sans rang_fin court jusqu''au bout de la trace). Migration 114.';
 
 -- ---------------------------------------------------------------------------
 -- 2 et 3. Décider d'un élément proposé
@@ -201,6 +201,6 @@ $$;
 REVOKE ALL ON FUNCTION app.releve_decider_element(uuid, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.releve_decider_element(uuid, text, text, text) TO siipi_app;
 COMMENT ON FUNCTION app.releve_decider_element(uuid, text, text, text) IS
-  'Le directeur décide d''un élément proposé par le terrain (F6.5), sur une collecte reçue ou validée : accepte (l''élément qu''il vient d''entrer au registre depuis la proposition, créé après la réception de la collecte), rapproche (un élément existant), rejete (motif). Une décision ne se reprend pas. Migration 111.';
+  'Le directeur décide d''un élément proposé par le terrain (F6.5), sur une collecte reçue ou validée : accepte (l''élément qu''il vient d''entrer au registre depuis la proposition, créé après la réception de la collecte), rapproche (un élément existant), rejete (motif). Une décision ne se reprend pas. Migration 114.';
 COMMENT ON COLUMN terrain_elements_proposes.registre_id IS
-  'Accepté : l''élément entré au registre (engin, circuit, point) par le directeur depuis cette proposition, créé après la réception de la collecte (F6.5, migration 111).';
+  'Accepté : l''élément entré au registre (engin, circuit, point) par le directeur depuis cette proposition, créé après la réception de la collecte (F6.5, migration 114).';

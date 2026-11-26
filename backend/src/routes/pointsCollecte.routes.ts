@@ -216,7 +216,7 @@ pointsRouter.get(
 // Nés de l'intégration d'un relevé de terrain, avec leur type de collecte. Quand
 // l'itinéraire prévu du circuit est gardé, le trajet relevé n'existe QUE là :
 // sans cette lecture, il serait en base et invisible. La RLS de troncons_circuits
-// (migration 111) est celle des arrêts : le prestataire ne lit que ses circuits.
+// (migration 114) est celle des arrêts : le prestataire ne lit que ses circuits.
 
 export interface TronconCircuit {
   id: string;

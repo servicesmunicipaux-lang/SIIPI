@@ -6,7 +6,7 @@
 // publie les formulaires de sa commune, et copie un formulaire type pour
 // l'adapter. La FNCT qui ouvre le portail d'une commune lit ses formulaires sans
 // les modifier : la commune décide. La base le tient de toute façon (migration
-// 105) ; l'écran n'offre que les gestes permis, pour ne pas faire chercher.
+// 108) ; l'écran n'offre que les gestes permis, pour ne pas faire chercher.
 //
 // CONTRÔLER AVANT D'ENREGISTRER. Un fichier choisi est d'abord contrôlé (rien
 // n'est écrit) : ses erreurs s'affichent avec leur feuille et leur ligne, à

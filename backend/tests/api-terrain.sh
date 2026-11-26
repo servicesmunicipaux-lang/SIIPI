@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Jalon F, F2 — l'API terrain et la zone de dépôt (migration 107).
+# Jalon F, F2 — l'API terrain et la zone de dépôt (migration 110).
 # docs/specs_metier/SPEC_F_releve_terrain.md § F2 ; cadrage F0, §§ 1, 4, 5, 6 ;
 # contrat : docs/specs_metier/jalon_f/API_TERRAIN.md.
 #

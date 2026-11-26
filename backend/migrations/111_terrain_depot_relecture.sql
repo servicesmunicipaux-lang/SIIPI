@@ -1,6 +1,6 @@
 -- =============================================================================
--- 108 — Jalon F, F2 : corrections de la relecture de la zone de dépôt
--- (migration 107 ; contrat docs/specs_metier/jalon_f/API_TERRAIN.md).
+-- 111 — Jalon F, F2 : corrections de la relecture de la zone de dépôt
+-- (migration 110 ; contrat docs/specs_metier/jalon_f/API_TERRAIN.md).
 --
 -- 1. LE DÉPOSANT ET LE JOURNAL D'AUDIT (lignes rouges, DECISIONS_2026-11-12.md
 --    § 3, points ouverts 1 et 2, non tranchés). Le déclencheur d'audit de
@@ -63,7 +63,7 @@ BEGIN
 END;
 $$;
 COMMENT ON FUNCTION app.audit_sans_agent_terrain() IS
-  'Jalon F (migration 108) : une ligne de journal écrite par un agent de terrain ne porte pas son compte (changed_by NULL, le rôle reste), et le déposant d''une session n''y entre jamais. Le déposant n''est porté que par terrain_sessions.depose_par, illisible par l''API (lignes rouges, DECISIONS_2026-11-12.md § 3).';
+  'Jalon F (migration 111) : une ligne de journal écrite par un agent de terrain ne porte pas son compte (changed_by NULL, le rôle reste), et le déposant d''une session n''y entre jamais. Le déposant n''est porté que par terrain_sessions.depose_par, illisible par l''API (lignes rouges, DECISIONS_2026-11-12.md § 3).';
 DROP TRIGGER IF EXISTS trg_audit_sans_agent_terrain ON audit_log;
 CREATE TRIGGER trg_audit_sans_agent_terrain BEFORE INSERT ON audit_log
   FOR EACH ROW EXECUTE FUNCTION app.audit_sans_agent_terrain();
@@ -79,7 +79,7 @@ ALTER TABLE terrain_sessions DROP CONSTRAINT IF EXISTS terrain_sessions_depose_p
 ALTER TABLE terrain_sessions ADD CONSTRAINT terrain_sessions_depose_par_fkey
   FOREIGN KEY (depose_par) REFERENCES users(id) ON DELETE RESTRICT;
 COMMENT ON CONSTRAINT terrain_sessions_depose_par_fkey ON terrain_sessions IS
-  'ON DELETE RESTRICT (migration 108) : un compte qui a déposé une collecte ne s''efface pas physiquement (règle d''or 1.4) ; il se désactive ou se retire. Une collecte reçue ne se modifie pas (terrain_session_figee) : SET NULL aurait échoué sur TERRAIN_FIGE.';
+  'ON DELETE RESTRICT (migration 111) : un compte qui a déposé une collecte ne s''efface pas physiquement (règle d''or 1.4) ; il se désactive ou se retire. Une collecte reçue ne se modifie pas (terrain_session_figee) : SET NULL aurait échoué sur TERRAIN_FIGE.';
 
 -- ---------------------------------------------------------------------------
 -- 3 à 5. Les médias
@@ -103,7 +103,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_terrain_medias_question
   ON terrain_medias (session_id, question, COALESCE(instance_id, '00000000-0000-0000-0000-000000000000'::uuid))
   WHERE NOT libre;
 COMMENT ON INDEX uq_terrain_medias_question IS
-  'Une question photo ou son a une réponse, donc un média, par instance (migration 108).';
+  'Une question photo ou son a une réponse, donc un média, par instance (migration 111).';
 
 -- ---------------------------------------------------------------------------
 -- 6. Les renvois au contenu différent
@@ -118,7 +118,7 @@ CREATE TABLE IF NOT EXISTS terrain_renvois_differents (
     CONSTRAINT terrain_renvois_differents_unique UNIQUE (session_id, empreinte_envoi)
 );
 COMMENT ON TABLE terrain_renvois_differents IS
-  'Zone de dépôt (migration 108) : une collecte déjà reçue, renvoyée sous un autre contenu (l''accusé du premier envoi s''était perdu, l''agent l''a modifiée depuis). Rien n''est réécrit (cadrage § 5.3) : l''écart est consigné, daté, avec l''empreinte du corps reçu — une ligne par contenu différent, à sa première arrivée — pour que la commune le voie (F6). Aucun compte n''y est porté.';
+  'Zone de dépôt (migration 111) : une collecte déjà reçue, renvoyée sous un autre contenu (l''accusé du premier envoi s''était perdu, l''agent l''a modifiée depuis). Rien n''est réécrit (cadrage § 5.3) : l''écart est consigné, daté, avec l''empreinte du corps reçu — une ligne par contenu différent, à sa première arrivée — pour que la commune le voie (F6). Aucun compte n''y est porté.';
 COMMENT ON COLUMN terrain_renvois_differents.empreinte_envoi IS
   'SHA-256 du corps renvoyé ; celle du premier envoi est sur terrain_sessions.empreinte_envoi.';
 

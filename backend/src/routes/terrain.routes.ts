@@ -1,4 +1,4 @@
-// L'API terrain (jalon F, F2 ; migration 107). Le contrat que suit l'application
+// L'API terrain (jalon F, F2 ; migration 110). Le contrat que suit l'application
 // mobile : docs/specs_metier/jalon_f/API_TERRAIN.md.
 //
 //   GET  /terrain/contexte                      la commune de l'agent (colonnes commune:… des fichiers externes), les plafonds
@@ -770,7 +770,7 @@ const RENVOI_DIFFERENT =
 
 /**
  * « Déjà reçue » : rien n'est réécrit. Un contenu différent n'est pas appliqué,
- * mais il est consigné (terrain_renvois_differents, migration 108) — dit au
+ * mais il est consigné (terrain_renvois_differents, migration 111) — dit au
  * seul téléphone, il ne laissait aucune trace chez SIIPI (règle d'or 1.5).
  */
 async function dejaRecue(res: Response, id: string, empreinteEnvoi: string) {

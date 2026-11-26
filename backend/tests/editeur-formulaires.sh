@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Jalon F, F1b — l'éditeur simple de formulaires dans SIIPI (migration 109).
+# Jalon F, F1b — l'éditeur simple de formulaires dans SIIPI (migration 112).
 # docs/specs_metier/SPEC_F_releve_terrain.md § F1b ; format :
 # docs/specs_metier/jalon_f/DEFINITION_FORMULAIRE.md.
 #
@@ -441,8 +441,8 @@ echo
 echo "13. Le cloisonnement et le journal"
 chk "les versions de l'éditeur sont au journal, sans leur définition" "1|0" \
     "$(sql "SELECT (count(*) >= 2)::int FROM audit_log WHERE table_name = 'formulaires_terrain_versions' AND record_id IN ('$V1','$VN')")|$(sql "SELECT count(*) FROM audit_log WHERE table_name = 'formulaires_terrain_versions' AND (new_data ? 'definition' OR old_data ? 'definition')")"
-chk "la migration 109 est appliquée, son origine en place" "1|1" \
-    "$(sql "SELECT count(*) FROM schema_migrations WHERE filename = '109_formulaires_editeur.sql'")|$(sql "SELECT count(*) FROM pg_constraint WHERE conname = 'formulaires_terrain_versions_origine' AND pg_get_constraintdef(oid) LIKE '%editeur%'")"
+chk "la migration 112 est appliquée, son origine en place" "1|1" \
+    "$(sql "SELECT count(*) FROM schema_migrations WHERE filename = '112_formulaires_editeur.sql'")|$(sql "SELECT count(*) FROM pg_constraint WHERE conname = 'formulaires_terrain_versions_origine' AND pg_get_constraintdef(oid) LIKE '%editeur%'")"
 
 echo
 echo "Aucune commune réelle n'a reçu de ligne ; le formulaire type est intact"

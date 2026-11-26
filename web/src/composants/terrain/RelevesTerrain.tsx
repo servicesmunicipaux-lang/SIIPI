@@ -6,7 +6,7 @@
 // ou d'un tronçon est lu dans les réponses quand le formulaire le dit ; l'élément
 // le plus proche d'un objet libre est une proposition, que le directeur confirme
 // ou remplace. La FNCT qui ouvre le portail d'une commune lit sans décider : la
-// base le tient (migration 110), l'écran n'offre pas les gestes.
+// base le tient (migration 113), l'écran n'offre pas les gestes.
 //
 // JAMAIS PAR AGENT (DECISIONS_2026-11-12.md § 3, non tranché). La liste n'a ni
 // colonne, ni filtre, ni tri par auteur. Le directeur peut lire l'auteur d'UNE

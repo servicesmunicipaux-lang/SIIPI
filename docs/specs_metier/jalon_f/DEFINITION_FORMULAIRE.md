@@ -1,13 +1,13 @@
 # Jalon F — la définition JSON d'un formulaire de terrain (format `siipi-formulaire/1`)
 
-**Statut :** contrat en vigueur depuis la v0.15.97 (F1). **Producteur :** `backend/src/services/xlsform.ts` (`lireXlsForm`), seul
-endroit où un XLSForm devient une définition. **L'éditeur de SIIPI (F1b, v0.15.99) n'est pas un second producteur** : l'arbre qu'il construit
+**Statut :** contrat en vigueur depuis la v0.15.100 (F1). **Producteur :** `backend/src/services/xlsform.ts` (`lireXlsForm`), seul
+endroit où un XLSForm devient une définition. **L'éditeur de SIIPI (F1b, v0.15.102) n'est pas un second producteur** : l'arbre qu'il construit
 est écrit en XLSForm (`backend/src/services/xlsformEcriture.ts`), puis relu par `lireXlsForm` ; la définition gardée est celle que ce contrôle
 produit, et le classeur écrit devient le fichier d'origine de la version (export Kobo : `GET /formulaires-terrain/versions/{id}/export`). **Lecteurs :** l'application mobile (F3), l'éditeur de formulaires (F1b, F8), l'aperçu du portail
 (`web/src/composants/terrain/ApercuFormulaire.tsx`). Toute évolution de ce format change ce document **et** le producteur dans le même commit ;
 un changement incompatible change le numéro de format (`siipi-formulaire/2`), et l'application refuse un format qu'elle ne connaît pas.
 
-La définition est gardée avec sa version (`formulaires_terrain_versions.definition`, migration 105), figée dès la publication. Elle se lit par
+La définition est gardée avec sa version (`formulaires_terrain_versions.definition`, migration 108), figée dès la publication. Elle se lit par
 `GET /formulaires-terrain/versions/{id}` (champ `definition`). Le fichier d'origine reste disponible par `GET /formulaires-terrain/versions/{id}/fichier`,
 pour être rouvert dans Kobo ; l'application ne le lit jamais.
 
@@ -281,10 +281,10 @@ expression que les menus ne savent pas dire reste du texte.
 un fichier, `GET /formulaires-terrain/versions/{id}/editeur` pour une version gardée). L'API réécrit la définition comme l'éditeur
 l'enregistrerait, la fait relire par le contrôle de F1, et la compare à la définition lue (hors numéros de ligne) : `sansPerte`, et chaque
 écart nommé — jamais corrigé en silence. Le formulaire de référence de la FNCT s'ouvre et s'enregistre sans modification à l'identique
-(campagne `editeur-complet`). **Un import est inscrit** (`imports_editeur`, migration 113 : sa commune ou le national, le nom tel que
+(campagne `editeur-complet`). **Un import est inscrit** (`imports_editeur`, migration 116 : sa commune ou le national, le nom tel que
 déposé, l'empreinte, l'auteur), et son fichier écrit sur le volume dans la même transaction. Une version enregistrée depuis l'éditeur dit
 d'où elle part : `edite_depuis_version_id` (la version du même formulaire ouverte) ou **`importe_id`**, un import **de son périmètre**
 (404 sinon), dont la base recopie et vérifie le nom, l'empreinte et le chemin (`importe_fichier_*`), et dont la définition garde au moins
 la moitié des questions (métadonnées, groupes et éléments neutralisés mis à part) ; cette provenance ne change jamais, NULL compris, et la
-version de départ ne s'efface pas (migrations 112 et 113). Un classeur n'est écrit sur le volume qu'avec la ligne qui le nomme, dans la
+version de départ ne s'efface pas (migrations 115 et 116). Un classeur n'est écrit sur le volume qu'avec la ligne qui le nomme, dans la
 même transaction : un refus (un code déjà pris, 409) n'y laisse aucun fichier.
