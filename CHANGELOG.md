@@ -5,6 +5,69 @@ un lot de fonctionnalités groupées par dépendance réelle, pas par rubrique d
 cahier des charges. Chaque entrée renvoie aux identifiants du cahier des
 charges (`B5.5.2`, `C3.1`, …) tels que suivis dans la feuille de route.
 
+## [0.15.101] — 2026-11-26 — Jalon F, F8 : l'éditeur complet de formulaires
+
+Le sous-jalon F8 du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md` § F8) : l'éditeur de F1b reçoit la logique
+avancée, pour que SIIPI ne dépende plus de Kobo, même pour un formulaire complexe. **Un menu n'est qu'une façon
+d'écrire une expression XLSForm** : ce que l'auteur choisit est écrit par l'API en texte XPath — celui qu'il aurait
+tapé dans Kobo —, et c'est ce texte que garde la définition. Le format `siipi-formulaire/1` ne change pas, le
+téléphone n'apprend rien de nouveau, et le contrôle reste celui de F1. F8.1 et F8.2 sont faits ; **F8.3
+(compléments issus de l'essai) n'est pas fait** : il attend l'essai F7, qui n'a pas eu lieu.
+
+### Ajouté
+- **La logique avancée par menus (F8.1)** — `backend/src/services/logiqueFormulaire.ts`, fonction pure : contraintes
+  (bornes, comparaison à une autre réponse, nombre de chiffres) avec leur **message en français et en arabe** ; calculs
+  (copie, libellé d'un choix, somme — une réponse vide compte zéro —, somme d'une question répétée, **nombre de
+  répétitions**, assemblage de textes, condition si/alors/sinon, **valeur d'une liste SIIPI par `pulldata`**) ;
+  **listes en cascade** (filtre des choix par une colonne de la liste, d'après une autre réponse). « Nombre de
+  répétitions » s'écrit `sum()` d'un compteur posé dans la répétition, **jamais `count()`**, que le cadrage (§ 3.6)
+  laisse à une décision écrite. Un menu qui n'a pas de sens dans CE formulaire est refusé en mots (des bornes sur un
+  texte, une cascade sur une colonne absente — les colonnes sont nommées —, une somme d'un texte, une liste que SIIPI
+  ne sert pas, `siipi_personnel` compris, une question d'une répétition lue hors d'elle). `POST
+  /formulaires-terrain/editeur/expression` écrit le menu (ou l'expression écrite en texte), le pose dans le formulaire
+  entier et le fait relire par le contrôle de F1 ; rien n'est enregistré.
+- **L'éditeur d'expression en texte**, pour les utilisateurs avancés, contrôlé par le même serveur ; **la lecture
+  inverse** (`POST /formulaires-terrain/editeur/lecture`) reconnaît une expression que les menus savent dire, même
+  écrite dans Kobo avec d'autres espaces, et ne réécrit rien : une expression que les menus ne disent pas reste du texte.
+- **L'import d'un XLSForm dans l'éditeur (F8.2)** : `POST /formulaires-terrain/editeur/import` (le fichier passe le
+  contrôle de F1, il est gardé sur le volume rangé par son empreinte, aucune version n'est créée) et `GET
+  /formulaires-terrain/versions/{id}/editeur` (une version gardée). L'API réécrit la définition comme l'éditeur
+  l'enregistrerait, la fait relire, et la compare à la lue : **`sansPerte`, et chaque écart nommé, jamais corrigé en
+  silence** (`ouvrirDansEditeur`, `ecartsDefinitions`). Les éléments neutralisés arrivent marqués, verrouillés dans
+  l'éditeur.
+- **La migration 112** (`112_formulaires_editeur_complet.sql`) : une version de l'éditeur dit d'où elle part —
+  `edite_depuis_version_id` (une version **du même formulaire**) ou `importe_fichier_nom`, `_sha256`, `_chemin` (le
+  fichier importé, rangé par son empreinte) ; les deux ne se cumulent pas, ne concernent que l'origine `editeur`, et
+  **ne changent jamais** (contraintes et déclencheur `app.formulaire_terrain_version_provenance`). `POST
+  /formulaires-terrain/editeur` reçoit `importe`, `POST /formulaires-terrain/{id}/editeur` reçoit
+  `editeDepuisVersionId` ou `importe` ; un fichier jamais importé, ou dont la définition envoyée ne garde aucune
+  question, est refusé (409).
+- **L'écran** : `web/src/composants/terrain/LogiqueAvancee.tsx` (une section par colonne — contrainte, calcul, filtre
+  de choix —, les menus, le mode texte, le message à l'agent en deux langues), branché dans le panneau d'une question
+  de `EditeurFormulaire.tsx` ; le type « Calcul » s'ajoute aux types courants ; le compteur d'une répétition est posé
+  où l'API le dit ; « Ou ouvrir un XLSForm dans l'éditeur » dans *Formulaires de terrain* ; une version s'ouvre dans
+  l'éditeur par la route de F8.2, et un écart est montré avant d'enregistrer. Libellés en français et en arabe.
+- **Le comportement dans l'application** : `mobile/test/moteur/moteur_logique_f8_test.dart` éprouve le moteur de F3
+  sur la définition du formulaire construit par les menus (`mobile/test/donnees/logique_f8.definition.json`, identique
+  à `backend/tests/donnees/logique_f8.definition.json`) : cascade, `pulldata`, bornes et leur message en arabe,
+  comparaison, nombre de chiffres, somme, condition, assemblage, libellé d'un choix, somme et nombre de répétitions.
+  **Il n'a pas été lancé** : le SDK Flutter n'est pas installé sur le poste.
+- `docs/specs_metier/jalon_f/DEFINITION_FORMULAIRE.md` § 9 : chaque menu et l'expression qu'il écrit.
+
+### Ce que la campagne `editeur-complet` éprouve
+Les refus d'abord : sans compte, un prestataire, un citoyen, un agent de terrain ; une logique et une expression
+envoyées ensemble ; chaque menu sans objet dans ce formulaire ; une contrainte sans message ; un texte qui casserait
+l'expression ; une expression écrite hors du sous-ensemble (`count`) ou qui renvoie à une question absente, refusée
+par le contrôle de F1 et rattachée à sa question ; une version partie d'une version d'un autre formulaire (404), d'un
+fichier jamais importé (409), des deux (400), d'un fichier dont elle ne garde rien (409) ; en base, une provenance
+réécrite ou prise ailleurs. Puis le critère de sortie : un formulaire avec contraintes, calculs et listes en cascade
+**construit entièrement par les menus**, chaque menu relu en lui-même, contrôlé, créé, publié, exporté en XLSForm,
+retéléversé par la route de F1 — **même définition** —, et cette définition est celle que le moteur de l'application
+éprouve ; enfin le formulaire de référence de la FNCT **importé dans l'éditeur et enregistré sans modification :
+définition identique** à celle du formulaire type, neutralisations, `engins.csv` et réglage du trajet compris. Tout
+s'écrit dans deux communes de test, avec des comptes temporaires ; aucune ligne d'une commune réelle ne bouge, le
+formulaire type n'est que lu.
+
 ## [0.15.100] — 2026-11-23 — Jalon F, F6 : la validation des relevés de terrain et leur intégration dans SIIPI
 
 Le sous-jalon F6 du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md`, F6.1 à F6.8 ; cadrage F0, §§ 5.2 et 5.3) :

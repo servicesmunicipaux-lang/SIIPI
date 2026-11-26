@@ -5133,7 +5133,9 @@
     "origineEditeur": "المحرّر",
     "exporterXlsform": "تصدير (XLSForm)",
     "modifierEditeur": "تعديل في المحرّر",
-    "repartirEditeur": "نسخة جديدة في المحرّر"
+    "repartirEditeur": "نسخة جديدة في المحرّر",
+    "importerEditeur": "أو فتح استمارة XLSForm في المحرر",
+    "importerEditeurAide": "ملف Kobo أو ملف مُصدَّر من SIIPI : يخضع لنفس المراقبة التي يخضع لها الرفع ثم يُفتح في المحرر لتعديله. لا يُسجَّل شيء قبل « تسجيل »."
   },
   "editeurFormulaire": {
     "titreNouveau": "استمارة جديدة",
@@ -5265,6 +5267,72 @@
       "engin": "الآلية",
       "circuit": "الدائرة",
       "point_connu": "نقطة معروفة"
+    },
+    "titreImport": "فتح استمارة XLSForm في المحرر",
+    "importe": "مفتوحة من الملف {{nom}} : ستذكر النسخة المسجلة أنها انطلقت منه.",
+    "ecarts": "لن تُسجَّل هذه الاستمارة من المحرر مطابقة تماما. الفوارق أدناه غير مصحّحة : تحقّق منها قبل التسجيل.",
+    "logique": {
+      "titres": {
+        "contrainte": "قيد (يجب أن تكون الإجابة…)",
+        "calcul": "حساب",
+        "filtre_choix": "قائمة متتالية (تصفية الاختيارات)"
+      },
+      "genres": {
+        "bornes": "بين حد أدنى وحد أقصى",
+        "comparaison": "مقارنة بإجابة أخرى",
+        "chiffres": "عدد من الأرقام",
+        "copie": "قيمة سؤال آخر",
+        "libelle_choix": "تسمية اختيار سؤال",
+        "somme": "مجموع أسئلة",
+        "somme_repetition": "مجموع سؤال متكرر",
+        "nombre_repetitions": "عدد التكرارات",
+        "concatenation": "تجميع نصوص",
+        "condition": "قيمة مشروطة (إذا… فإن… وإلا…)",
+        "valeur_liste": "قيمة من قائمة SIIPI",
+        "cascade": "الاختيارات التي يساوي أحد أعمدتها…"
+      },
+      "operateurs": {
+        "egal": "يساوي",
+        "different": "يختلف عن",
+        "superieur": "أكبر من",
+        "inferieur": "أصغر من",
+        "superieurEgal": "أكبر من أو يساوي",
+        "inferieurEgal": "أصغر من أو يساوي",
+        "coche": "اختار"
+      },
+      "genre": "نوع المنطق",
+      "choisir": "— لا شيء —",
+      "question": "السؤال",
+      "valeurQuestion": "إجابة",
+      "valeurTexte": "نص",
+      "valeurNombre": "عدد",
+      "minimum": "الحد الأدنى",
+      "maximum": "الحد الأقصى",
+      "repetition": "المجموعة المتكررة",
+      "compteur": "اسم العدّاد",
+      "aideCompteur": "يضع SIIPI في المجموعة المتكررة عدّادا قيمته 1 ويجمعه : هكذا يحسب Kobo التكرارات.",
+      "ajouterMorceau": "إضافة جزء",
+      "si": "إذا",
+      "valeur": "القيمة",
+      "alors": "فإن",
+      "sinon": "وإلا",
+      "liste": "قائمة SIIPI",
+      "colonneRendue": "العمود المُرجَع",
+      "colonneCle": "العمود المفتاح",
+      "aideValeurListe": "تُقرأ القيمة على الهاتف من القائمة التي يوفّرها SIIPI للبلدية، حسب الاختيار في السؤال.",
+      "colonne": "عمود القائمة",
+      "ajouterCondition": "إضافة شرط",
+      "aideCascade": "أضف إلى كل اختيار في القائمة عمودا (مثلا المنطقة التابع لها) : لا تُعرض إلا الاختيارات التي يساوي عمودها الإجابة المعطاة.",
+      "ecrireTexte": "كتابة العبارة",
+      "parMenus": "الاختيار عبر القوائم",
+      "actuelle": "العبارة الحالية :",
+      "texteSeulement": "(مكتوبة يدويا : تُعدَّل نصا)",
+      "expression": "عبارة XLSForm",
+      "aideTexte": "للمستخدمين المتقدمين : يراقب SIIPI العبارة بنفس قواعد الملف المرفوع.",
+      "messageFr": "رسالة إلى العون (بالفرنسية)",
+      "messageAr": "رسالة إلى العون (بالعربية)",
+      "appliquer": "تطبيق",
+      "effacer": "مسح"
     }
   },
   "terrain": {

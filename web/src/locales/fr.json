@@ -5040,7 +5040,9 @@
     "origineEditeur": "éditeur",
     "exporterXlsform": "Exporter (XLSForm)",
     "modifierEditeur": "Modifier dans l'éditeur",
-    "repartirEditeur": "Nouvelle version dans l'éditeur"
+    "repartirEditeur": "Nouvelle version dans l'éditeur",
+    "importerEditeur": "Ou ouvrir un XLSForm dans l'éditeur",
+    "importerEditeurAide": "Un fichier Kobo, ou un export de SIIPI : il passe le même contrôle qu'un téléversement, puis s'ouvre dans l'éditeur pour y être modifié. Rien n'est enregistré avant « Enregistrer »."
   },
   "editeurFormulaire": {
     "titreNouveau": "Nouveau formulaire",
@@ -5172,6 +5174,72 @@
       "engin": "Engin",
       "circuit": "Circuit",
       "point_connu": "Point connu"
+    },
+    "titreImport": "Ouvrir un XLSForm dans l'éditeur",
+    "importe": "Ouvert depuis le fichier {{nom}} : la version enregistrée dira qu'elle en est partie.",
+    "ecarts": "Ce formulaire ne s'enregistrerait pas tout à fait à l'identique depuis l'éditeur. Les écarts ci-dessous ne sont pas corrigés : vérifiez-les avant d'enregistrer.",
+    "logique": {
+      "titres": {
+        "contrainte": "Contrainte (la réponse doit…)",
+        "calcul": "Calcul",
+        "filtre_choix": "Liste en cascade (filtre des choix)"
+      },
+      "genres": {
+        "bornes": "Entre un minimum et un maximum",
+        "comparaison": "Comparée à une autre réponse",
+        "chiffres": "Un nombre de chiffres",
+        "copie": "La valeur d'une autre question",
+        "libelle_choix": "Le libellé du choix d'une question",
+        "somme": "La somme de questions",
+        "somme_repetition": "La somme d'une question répétée",
+        "nombre_repetitions": "Le nombre de répétitions",
+        "concatenation": "Un assemblage de textes",
+        "condition": "Une valeur sous condition (si… alors… sinon…)",
+        "valeur_liste": "Une valeur d'une liste SIIPI",
+        "cascade": "Les choix dont une colonne vaut…"
+      },
+      "operateurs": {
+        "egal": "égale",
+        "different": "différente de",
+        "superieur": "supérieure à",
+        "inferieur": "inférieure à",
+        "superieurEgal": "supérieure ou égale à",
+        "inferieurEgal": "inférieure ou égale à",
+        "coche": "a coché"
+      },
+      "genre": "Type de logique",
+      "choisir": "— Aucune —",
+      "question": "Question",
+      "valeurQuestion": "une réponse",
+      "valeurTexte": "un texte",
+      "valeurNombre": "un nombre",
+      "minimum": "Minimum",
+      "maximum": "Maximum",
+      "repetition": "Groupe répété",
+      "compteur": "Nom du compteur",
+      "aideCompteur": "SIIPI pose dans le groupe répété un compteur qui vaut 1, et en fait la somme : c'est ainsi que Kobo compte les répétitions.",
+      "ajouterMorceau": "Ajouter un morceau",
+      "si": "Si",
+      "valeur": "la valeur",
+      "alors": "alors",
+      "sinon": "sinon",
+      "liste": "Liste SIIPI",
+      "colonneRendue": "Colonne rendue",
+      "colonneCle": "Colonne clé",
+      "aideValeurListe": "La valeur est lue, sur le téléphone, dans la liste servie par SIIPI pour la commune, d'après le choix fait dans la question.",
+      "colonne": "Colonne de la liste",
+      "ajouterCondition": "Ajouter une condition",
+      "aideCascade": "Ajoutez à chaque choix de la liste une colonne (par exemple la zone dont il dépend) : seuls les choix dont la colonne vaut la réponse donnée sont proposés.",
+      "ecrireTexte": "Écrire l'expression",
+      "parMenus": "Choisir par les menus",
+      "actuelle": "Expression actuelle :",
+      "texteSeulement": "(écrite à la main : elle se modifie en texte)",
+      "expression": "Expression XLSForm",
+      "aideTexte": "Pour les utilisateurs avancés : l'expression est contrôlée par SIIPI, avec les mêmes règles qu'un fichier téléversé.",
+      "messageFr": "Message à l'agent (français)",
+      "messageAr": "Message à l'agent (arabe)",
+      "appliquer": "Appliquer",
+      "effacer": "Effacer"
     }
   },
   "terrain": {

@@ -1,0 +1,573 @@
+{
+  "point": "point",
+  "trace": null,
+  "format": "siipi-formulaire/1",
+  "listes": {
+    "zone": [
+      {
+        "nom": "nord",
+        "libelle": {
+          "ar": "الشمال",
+          "fr": "Nord"
+        },
+        "colonnes": {}
+      },
+      {
+        "nom": "sud",
+        "libelle": {
+          "ar": "الجنوب",
+          "fr": "Sud"
+        },
+        "colonnes": {}
+      }
+    ],
+    "quartier": [
+      {
+        "nom": "q_nord_1",
+        "libelle": {
+          "ar": "الشمال 1",
+          "fr": "Nord 1"
+        },
+        "colonnes": {
+          "zone": "nord"
+        }
+      },
+      {
+        "nom": "q_nord_2",
+        "libelle": {
+          "ar": "الشمال 2",
+          "fr": "Nord 2"
+        },
+        "colonnes": {
+          "zone": "nord"
+        }
+      },
+      {
+        "nom": "q_sud_1",
+        "libelle": {
+          "ar": "الجنوب 1",
+          "fr": "Sud 1"
+        },
+        "colonnes": {
+          "zone": "sud"
+        }
+      }
+    ]
+  },
+  "troncon": null,
+  "fichiers": [
+    {
+      "fichier": "siipi_engins.csv",
+      "colonnes": {
+        "name": "name",
+        "type": "type",
+        "label": "label",
+        "capacite_m3": "capacite_m3",
+        "classe_collecte": "classe_collecte",
+        "immatriculation": "immatriculation"
+      },
+      "questions": [
+        "engin",
+        "immatriculation"
+      ],
+      "liste_siipi": "siipi_engins"
+    }
+  ],
+  "questions": [
+    {
+      "nom": "debut",
+      "role": null,
+      "type": "start",
+      "ligne": 2,
+      "liste": null,
+      "calcul": null,
+      "defaut": null,
+      "indice": null,
+      "requis": false,
+      "fichier": null,
+      "libelle": null,
+      "relevant": null,
+      "contrainte": null,
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": null,
+      "filtre_choix": null,
+      "message_requis": null,
+      "message_contrainte": null
+    },
+    {
+      "nom": "fin",
+      "role": null,
+      "type": "end",
+      "ligne": 3,
+      "liste": null,
+      "calcul": null,
+      "defaut": null,
+      "indice": null,
+      "requis": false,
+      "fichier": null,
+      "libelle": null,
+      "relevant": null,
+      "contrainte": null,
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": null,
+      "filtre_choix": null,
+      "message_requis": null,
+      "message_contrainte": null
+    },
+    {
+      "nom": "zone",
+      "role": null,
+      "type": "select_one",
+      "ligne": 4,
+      "liste": "zone",
+      "calcul": null,
+      "defaut": null,
+      "indice": null,
+      "requis": true,
+      "fichier": null,
+      "libelle": {
+        "ar": "المنطقة",
+        "fr": "Zone"
+      },
+      "relevant": null,
+      "contrainte": null,
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": null,
+      "filtre_choix": null,
+      "message_requis": null,
+      "message_contrainte": null
+    },
+    {
+      "nom": "quartier",
+      "role": null,
+      "type": "select_one",
+      "ligne": 5,
+      "liste": "quartier",
+      "calcul": null,
+      "defaut": null,
+      "indice": null,
+      "requis": true,
+      "fichier": null,
+      "libelle": {
+        "ar": "الحي",
+        "fr": "Quartier"
+      },
+      "relevant": null,
+      "contrainte": null,
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": null,
+      "filtre_choix": "zone = ${zone}",
+      "message_requis": null,
+      "message_contrainte": null
+    },
+    {
+      "nom": "engin",
+      "role": null,
+      "type": "select_one_from_file",
+      "ligne": 6,
+      "liste": null,
+      "calcul": null,
+      "defaut": null,
+      "indice": null,
+      "requis": false,
+      "fichier": "siipi_engins.csv",
+      "libelle": {
+        "ar": "الآلية",
+        "fr": "Engin"
+      },
+      "relevant": null,
+      "contrainte": null,
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": "siipi_engins",
+      "filtre_choix": null,
+      "message_requis": null,
+      "message_contrainte": null
+    },
+    {
+      "nom": "immatriculation",
+      "role": null,
+      "type": "calculate",
+      "ligne": 7,
+      "liste": null,
+      "calcul": "pulldata('siipi_engins', 'immatriculation', 'name', ${engin})",
+      "defaut": null,
+      "indice": null,
+      "requis": false,
+      "fichier": null,
+      "libelle": null,
+      "relevant": null,
+      "contrainte": null,
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": null,
+      "filtre_choix": null,
+      "message_requis": null,
+      "message_contrainte": null
+    },
+    {
+      "nom": "bacs_pleins",
+      "role": null,
+      "type": "integer",
+      "ligne": 8,
+      "liste": null,
+      "calcul": null,
+      "defaut": null,
+      "indice": null,
+      "requis": true,
+      "fichier": null,
+      "libelle": {
+        "ar": "حاويات ممتلئة",
+        "fr": "Bacs pleins"
+      },
+      "relevant": null,
+      "contrainte": ". >= 0 and . <= 50",
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": null,
+      "filtre_choix": null,
+      "message_requis": null,
+      "message_contrainte": {
+        "ar": "بين 0 و50 حاوية.",
+        "fr": "Entre 0 et 50 bacs."
+      }
+    },
+    {
+      "nom": "bacs_vides",
+      "role": null,
+      "type": "integer",
+      "ligne": 9,
+      "liste": null,
+      "calcul": null,
+      "defaut": null,
+      "indice": null,
+      "requis": true,
+      "fichier": null,
+      "libelle": {
+        "ar": "حاويات فارغة",
+        "fr": "Bacs vides"
+      },
+      "relevant": null,
+      "contrainte": ". >= 0",
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": null,
+      "filtre_choix": null,
+      "message_requis": null,
+      "message_contrainte": {
+        "ar": "عدد موجب.",
+        "fr": "Un nombre positif."
+      }
+    },
+    {
+      "nom": "bacs_vus",
+      "role": null,
+      "type": "integer",
+      "ligne": 10,
+      "liste": null,
+      "calcul": null,
+      "defaut": null,
+      "indice": null,
+      "requis": false,
+      "fichier": null,
+      "libelle": {
+        "ar": "مجموع الحاويات المشاهدة",
+        "fr": "Bacs vus en tout"
+      },
+      "relevant": null,
+      "contrainte": ". >= ${bacs_pleins}",
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": null,
+      "filtre_choix": null,
+      "message_requis": null,
+      "message_contrainte": {
+        "ar": "على الأقل بقدر الحاويات الممتلئة.",
+        "fr": "Au moins autant que les bacs pleins."
+      }
+    },
+    {
+      "nom": "code_bac",
+      "role": null,
+      "type": "text",
+      "ligne": 11,
+      "liste": null,
+      "calcul": null,
+      "defaut": null,
+      "indice": null,
+      "requis": false,
+      "fichier": null,
+      "libelle": {
+        "ar": "رمز الحاوية (6 أرقام)",
+        "fr": "Code du bac (6 chiffres)"
+      },
+      "relevant": null,
+      "contrainte": "regex(., '^\\d{6}$')",
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": null,
+      "filtre_choix": null,
+      "message_requis": null,
+      "message_contrainte": {
+        "ar": "ستة أرقام.",
+        "fr": "Six chiffres."
+      }
+    },
+    {
+      "nom": "total_bacs",
+      "role": null,
+      "type": "calculate",
+      "ligne": 12,
+      "liste": null,
+      "calcul": "coalesce(${bacs_pleins}, 0) + coalesce(${bacs_vides}, 0)",
+      "defaut": null,
+      "indice": null,
+      "requis": false,
+      "fichier": null,
+      "libelle": null,
+      "relevant": null,
+      "contrainte": null,
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": null,
+      "filtre_choix": null,
+      "message_requis": null,
+      "message_contrainte": null
+    },
+    {
+      "nom": "niveau",
+      "role": null,
+      "type": "calculate",
+      "ligne": 13,
+      "liste": null,
+      "calcul": "if(${total_bacs} > 10, 'eleve', 'normal')",
+      "defaut": null,
+      "indice": null,
+      "requis": false,
+      "fichier": null,
+      "libelle": null,
+      "relevant": null,
+      "contrainte": null,
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": null,
+      "filtre_choix": null,
+      "message_requis": null,
+      "message_contrainte": null
+    },
+    {
+      "nom": "etiquette",
+      "role": null,
+      "type": "calculate",
+      "ligne": 14,
+      "liste": null,
+      "calcul": "concat(${zone}, ' / ', ${quartier})",
+      "defaut": null,
+      "indice": null,
+      "requis": false,
+      "fichier": null,
+      "libelle": null,
+      "relevant": null,
+      "contrainte": null,
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": null,
+      "filtre_choix": null,
+      "message_requis": null,
+      "message_contrainte": null
+    },
+    {
+      "nom": "nom_zone",
+      "role": null,
+      "type": "calculate",
+      "ligne": 15,
+      "liste": null,
+      "calcul": "jr:choice-name(${zone}, '${zone}')",
+      "defaut": null,
+      "indice": null,
+      "requis": false,
+      "fichier": null,
+      "libelle": null,
+      "relevant": null,
+      "contrainte": null,
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": null,
+      "filtre_choix": null,
+      "message_requis": null,
+      "message_contrainte": null
+    },
+    {
+      "nom": "point",
+      "role": "point",
+      "type": "repetition",
+      "ligne": 16,
+      "liste": null,
+      "calcul": null,
+      "defaut": null,
+      "indice": null,
+      "requis": false,
+      "enfants": [
+        {
+          "nom": "position",
+          "role": null,
+          "type": "geopoint",
+          "ligne": 17,
+          "liste": null,
+          "calcul": null,
+          "defaut": null,
+          "indice": null,
+          "requis": true,
+          "fichier": null,
+          "libelle": {
+            "ar": "الموقع",
+            "fr": "Position"
+          },
+          "relevant": null,
+          "contrainte": null,
+          "neutralise": null,
+          "parametres": {},
+          "liste_siipi": null,
+          "filtre_choix": null,
+          "message_requis": null,
+          "message_contrainte": null
+        },
+        {
+          "nom": "volume_m3",
+          "role": null,
+          "type": "decimal",
+          "ligne": 18,
+          "liste": null,
+          "calcul": null,
+          "defaut": null,
+          "indice": null,
+          "requis": false,
+          "fichier": null,
+          "libelle": {
+            "ar": "الحجم (م³)",
+            "fr": "Volume (m³)"
+          },
+          "relevant": null,
+          "contrainte": null,
+          "neutralise": null,
+          "parametres": {},
+          "liste_siipi": null,
+          "filtre_choix": null,
+          "message_requis": null,
+          "message_contrainte": null
+        },
+        {
+          "nom": "compte_point",
+          "role": null,
+          "type": "calculate",
+          "ligne": 19,
+          "liste": null,
+          "calcul": "1",
+          "defaut": null,
+          "indice": null,
+          "requis": false,
+          "fichier": null,
+          "libelle": null,
+          "relevant": null,
+          "contrainte": null,
+          "neutralise": null,
+          "parametres": {},
+          "liste_siipi": null,
+          "filtre_choix": null,
+          "message_requis": null,
+          "message_contrainte": null
+        }
+      ],
+      "fichier": null,
+      "libelle": {
+        "ar": "النقاط",
+        "fr": "Points"
+      },
+      "relevant": null,
+      "contrainte": null,
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": null,
+      "filtre_choix": null,
+      "message_requis": null,
+      "message_contrainte": null
+    },
+    {
+      "nom": "volume_total",
+      "role": null,
+      "type": "calculate",
+      "ligne": 21,
+      "liste": null,
+      "calcul": "sum(${volume_m3})",
+      "defaut": null,
+      "indice": null,
+      "requis": false,
+      "fichier": null,
+      "libelle": null,
+      "relevant": null,
+      "contrainte": null,
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": null,
+      "filtre_choix": null,
+      "message_requis": null,
+      "message_contrainte": null
+    },
+    {
+      "nom": "nombre_points",
+      "role": null,
+      "type": "calculate",
+      "ligne": 22,
+      "liste": null,
+      "calcul": "sum(${compte_point})",
+      "defaut": null,
+      "indice": null,
+      "requis": false,
+      "fichier": null,
+      "libelle": null,
+      "relevant": null,
+      "contrainte": null,
+      "neutralise": null,
+      "parametres": {},
+      "liste_siipi": null,
+      "filtre_choix": null,
+      "message_requis": null,
+      "message_contrainte": null
+    }
+  ],
+  "formulaire": {
+    "id": "test_f8_logique",
+    "titre": {
+      "ar": "مراقبة الحاويات (المحرر الكامل)",
+      "fr": "Contrôle des bacs (éditeur complet)"
+    },
+    "langues": [
+      "fr",
+      "ar"
+    ],
+    "version": null,
+    "langue_defaut": "fr"
+  },
+  "neutralises": [],
+  "listes_siipi": [
+    {
+      "nom": "siipi_engins",
+      "colonnes": [
+        "name",
+        "label",
+        "immatriculation",
+        "type",
+        "classe_collecte",
+        "capacite_m3"
+      ],
+      "questions": [
+        "engin",
+        "immatriculation"
+      ]
+    }
+  ]
+}

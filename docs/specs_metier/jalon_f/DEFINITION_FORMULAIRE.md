@@ -226,3 +226,49 @@ celui de la FNCT.
 | Tout élément qui dépend d'un élément neutralisé (calcul, condition, contrainte, libellé ou valeur qui le nomme par `${…}`) : `nb_chauffeurs`, `nb_agents` | Sans l'élément dont il dépend, il n'a pas de sens | celui de l'élément |
 
 Les types vraiment non supportés (`geoshape`…) restent **refusés**, avec la ligne, même dans un groupe neutralisé.
+
+## 9. La logique de l'éditeur (F8)
+
+L'éditeur de SIIPI (F1b, complété en F8) **n'ajoute rien au format** : une contrainte, un calcul ou un filtre de choix choisis par ses menus
+sont écrits en expression XLSForm (`backend/src/services/logiqueFormulaire.ts`), le texte qu'un auteur aurait tapé dans Kobo, et c'est ce
+texte que garde la définition, dans `contrainte`, `calcul` ou `filtre_choix`. Le téléphone n'apprend rien de nouveau, et le formulaire
+s'exporte, se rouvre dans Kobo et revient dans SIIPI à l'identique. Le contrôle reste celui de F1 (§ 6) : un menu ne peut pas produire ce
+que le téléversement refuserait (`POST /formulaires-terrain/editeur/expression` pose l'expression dans le formulaire entier et le fait relire).
+
+| Menu | Colonne | Expression écrite |
+|---|---|---|
+| Entre un minimum et un maximum | contrainte | `. >= 0 and . <= 50` (une borne seule : `. >= 0`) |
+| Comparée à une autre réponse | contrainte | `. >= ${bacs_pleins}` |
+| Un nombre de chiffres | contrainte | `regex(., '^\d{6}$')` (`{4,8}` pour une plage) |
+| La valeur d'une autre question | calcul | `${zone}` |
+| Le libellé du choix d'une question | calcul | `jr:choice-name(${zone}, '${zone}')` |
+| La somme de questions | calcul | `coalesce(${a}, 0) + coalesce(${b}, 0)` — une réponse vide compte zéro |
+| La somme d'une question répétée | calcul | `sum(${volume_m3})` |
+| Le nombre de répétitions | calcul | `sum(${compte_point})`, et un `calculate` `compte_point` qui vaut `1` posé **dans** la répétition |
+| Un assemblage de textes | calcul | `concat(${zone}, ' / ', ${quartier})` |
+| Une valeur sous condition | calcul | `if(${total} > 10, 'eleve', 'normal')` ; `if(selected(${q}, 'x'), …, …)` pour « a coché » |
+| Une valeur d'une liste SIIPI | calcul | `pulldata('siipi_engins', 'immatriculation', 'name', ${engin})` |
+| Les choix dont une colonne vaut… (cascade) | filtre_choix | `zone = ${zone}` (jusqu'à cinq conditions jointes par `and`) |
+
+**« Nombre de répétitions » ne s'écrit pas `count()`**, que le cadrage (F0 § 3.6) laisse à une décision écrite : il s'écrit `sum()` sur un
+compteur, la façon de faire de Kobo, que toutes les applications lisent.
+
+**Une contrainte choisie par les menus exige son message** à l'agent, en français (et en arabe) : `message_contrainte`.
+
+**Le menu a un sens dans ce formulaire, ou il est refusé** en mots (400), avant tout contrôle : des bornes sur un texte, une cascade sur une
+colonne que la liste n'a pas (les colonnes sont nommées), une somme d'une question qui n'est pas un nombre, une liste que SIIPI ne sert pas,
+une question d'une répétition lue hors d'elle (sauf par une somme), un calcul posé sur une question saisie. Un texte d'un menu ne porte ni
+apostrophe droite ni guillemet (l'apostrophe typographique ’ convient).
+
+**L'éditeur d'expression en texte** reste ouvert aux utilisateurs avancés ; le texte est contrôlé par le même serveur. **La lecture inverse**
+(`POST /formulaires-terrain/editeur/lecture`) reconnaît une expression que les menus savent dire, même écrite dans Kobo avec d'autres
+espaces (`zone=${zone}`), et ne réécrit rien : l'expression gardée reste le texte de son auteur tant qu'on ne change pas le menu. Une
+expression que les menus ne savent pas dire reste du texte.
+
+**L'import dans l'éditeur (F8.2).** Tout XLSForm accepté par F1 s'ouvre dans l'éditeur (`POST /formulaires-terrain/editeur/import` pour
+un fichier, `GET /formulaires-terrain/versions/{id}/editeur` pour une version gardée). L'API réécrit la définition comme l'éditeur
+l'enregistrerait, la fait relire par le contrôle de F1, et la compare à la définition lue (hors numéros de ligne) : `sansPerte`, et chaque
+écart nommé — jamais corrigé en silence. Le formulaire de référence de la FNCT s'ouvre et s'enregistre sans modification à l'identique
+(campagne `editeur-complet`). Une version enregistrée depuis l'éditeur dit d'où elle part : `edite_depuis_version_id` (la version du même
+formulaire ouverte) ou `importe_fichier_*` (le fichier importé, gardé sur le volume, rangé par son empreinte) ; cette provenance ne change
+jamais (migration 112).

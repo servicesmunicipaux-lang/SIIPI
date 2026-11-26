@@ -345,3 +345,53 @@ export function archiveExport(def: Definition): { octets: Buffer; classeur: Buff
   const octets = zip([{ nom: nomClasseur, contenu: classeur }, ...csv, ...vides, { nom: 'LISEZMOI.txt', contenu: lisezmoi }], DATE_FIXE);
   return { octets, classeur, nomClasseur };
 }
+
+/** Un nœud ouvert dans l'éditeur : ce qu'il envoie, plus la marque d'un élément neutralisé (qu'il verrouille). */
+export type NoeudOuvert = NoeudSaisi & { neutralise?: Definition['questions'][number]['neutralise']; enfants?: NoeudOuvert[] };
+
+/**
+ * Les écarts entre deux définitions, hors numéros de ligne : un numéro de ligne
+ * renvoie au classeur d'origine (un fichier Kobo n'a pas les lignes du classeur que
+ * SIIPI écrit), ce n'est pas le formulaire. Chaque écart est nommé par son chemin.
+ */
+export function ecartsDefinitions(a: unknown, b: unknown, chemin = 'definition', sortie: string[] = []): string[] {
+  if (sortie.length >= 20) return sortie;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) sortie.push(`${chemin} : ${a.length} éléments avant, ${b.length} après`);
+    for (let i = 0; i < Math.min(a.length, b.length); i++) {
+      const nom = (a[i] as { nom?: unknown })?.nom;
+      ecartsDefinitions(a[i], b[i], `${chemin} › ${typeof nom === 'string' ? nom : i}`, sortie);
+    }
+    return sortie;
+  }
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const cles = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const k of cles) {
+      if (k === 'ligne') continue;
+      ecartsDefinitions((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${chemin} › ${k}`, sortie);
+    }
+    return sortie;
+  }
+  if (JSON.stringify(a ?? null) !== JSON.stringify(b ?? null)) sortie.push(chemin);
+  return sortie;
+}
+
+/**
+ * Une définition acceptée par F1, ouverte dans l'éditeur (F8.2) : ce que l'éditeur
+ * en reçoit, et la preuve qu'elle s'y enregistrerait sans perte — elle est réécrite
+ * puis relue par le contrôle de F1, et la définition relue est comparée à la
+ * gardée. Un écart n'est jamais corrigé en silence : il est nommé, et l'écran le
+ * montre avant que l'auteur n'enregistre (CLAUDE.md § 1.5).
+ */
+export function ouvrirDansEditeur(def: Definition): { definition: DefinitionSaisie & { questions: NoeudOuvert[] }; sansPerte: boolean; ecarts: string[] } {
+  const saisie = versSaisie(def);
+  const relue = controlerDefinition(saisie);
+  const ecarts = relue.definition ? ecartsDefinitions(def, relue.definition) : relue.erreurs.map((e) => `${e.element ?? e.feuille} : ${e.message}`);
+  const marquer = (s: NoeudSaisi[], d: Definition['questions']): NoeudOuvert[] =>
+    s.map((q, i) => ({
+      ...q,
+      ...(d[i]?.neutralise ? { neutralise: d[i].neutralise } : {}),
+      ...(q.enfants ? { enfants: marquer(q.enfants, d[i]?.enfants ?? []) } : {}),
+    }));
+  return { definition: { ...saisie, questions: marquer(saisie.questions, def.questions) }, sansPerte: ecarts.length === 0, ecarts };
+}

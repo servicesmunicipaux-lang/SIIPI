@@ -35287,6 +35287,10 @@ export interface paths {
                         };
                         /** Format: uuid */
                         depuisVersionId?: string;
+                        importe?: {
+                            nom: string;
+                            sha256: string;
+                        };
                     };
                 };
             };
@@ -35392,7 +35396,7 @@ export interface paths {
         put?: never;
         /**
          * Créer un formulaire dans l’éditeur (version 1, brouillon) (F1b)
-         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. La FNCT : un formulaire national (sans communeId) ; le directeur : un formulaire de sa commune. Le code est definition.formulaire.id. depuisVersionId (F1b.8) : la version du formulaire type dont il est parti — pour la commune comme pour la FNCT, la version publiée d’un formulaire type (403 sinon) ; la définition envoyée doit en garder au moins une question (409 sinon). Une question qui n’est ni un groupe ni une répétition ne porte pas d’enfants (400). Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, suivie du numéro de la version (AAAAMMJJhhmmss_v1).
+         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. La FNCT : un formulaire national (sans communeId) ; le directeur : un formulaire de sa commune. Le code est definition.formulaire.id. depuisVersionId (F1b.8) : la version du formulaire type dont il est parti — pour la commune comme pour la FNCT, la version publiée d’un formulaire type (403 sinon) ; la définition envoyée doit en garder au moins une question (409 sinon). Une question qui n’est ni un groupe ni une répétition ne porte pas d’enfants (400). Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, suivie du numéro de la version (AAAAMMJJhhmmss_v1). F8.2 : importe, le fichier importé dans l’éditeur (POST /formulaires-terrain/editeur/import) : 409 s’il n’est plus sur le volume, ou si la définition n’en garde aucune question ; pas avec depuisVersionId (400).
          */
         post: {
             parameters: {
@@ -35436,6 +35440,10 @@ export interface paths {
                         };
                         /** Format: uuid */
                         depuisVersionId?: string;
+                        importe?: {
+                            nom: string;
+                            sha256: string;
+                        };
                     };
                 };
             };
@@ -35583,7 +35591,7 @@ export interface paths {
         put?: never;
         /**
          * Enregistrer une nouvelle version conçue dans l’éditeur (F1b)
-         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. Numérotée à la suite, en brouillon ; elle porte le code du formulaire. Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, suivie du numéro de la version (AAAAMMJJhhmmss_v3). Un double envoi ne crée pas de seconde version : quand la dernière version est un brouillon de l’éditeur à la même définition, elle est rendue (200).
+         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. Numérotée à la suite, en brouillon ; elle porte le code du formulaire. Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, suivie du numéro de la version (AAAAMMJJhhmmss_v3). Un double envoi ne crée pas de seconde version : quand la dernière version est un brouillon de l’éditeur à la même définition, elle est rendue (200). F8.2 : editeDepuisVersionId, la version de ce formulaire ouverte dans l’éditeur (404 sinon) ; ou importe, le fichier importé dans l’éditeur (409 s’il n’est plus sur le volume, ou si la définition n’en garde aucune question) — pas les deux (400).
          */
         post: {
             parameters: {
@@ -35624,6 +35632,12 @@ export interface paths {
                             trace?: {
                                 reglage_kobo?: string | null;
                             } | null;
+                        };
+                        /** Format: uuid */
+                        editeDepuisVersionId?: string;
+                        importe?: {
+                            nom: string;
+                            sha256: string;
                         };
                     };
                 };
@@ -35980,6 +35994,648 @@ export interface paths {
                 };
             };
         };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/editeur/expression": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Écrire et contrôler une contrainte, un calcul ou un filtre de choix (F8.1)
+         * @description Une logique choisie par les menus (logique), ou une expression écrite en texte par un utilisateur avancé (expression) : l’une ou l’autre. La logique est écrite en expression XLSForm — c’est ce texte que garde la définition, jamais la logique —, posée dans la définition envoyée, puis le formulaire entier passe le contrôle de F1 ; les erreurs rendues sont celles de la question (et du compteur posé avec elle). Un menu qui n’a pas de sens dans ce formulaire (des bornes sur un texte, une cascade sur une colonne absente de la liste, une somme d’une question qui n’est pas un nombre) est refusé en 400. Une contrainte choisie par les menus exige son message en français. « Nombre de répétitions » s’écrit sum() sur un compteur (calculate qui vaut 1) posé dans la répétition, rendu dans auxiliaires : count() attend une décision écrite (cadrage F0 § 3.6). Rien n’est enregistré.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        definition: {
+                            formulaire: {
+                                id: string;
+                                titre: {
+                                    fr: string | null;
+                                    ar: string | null;
+                                };
+                                version?: string | null;
+                                /** @enum {string} */
+                                langue_defaut?: "fr" | "ar";
+                            };
+                            questions: unknown[];
+                            listes?: {
+                                [key: string]: {
+                                    nom: string;
+                                    libelle: {
+                                        fr: string | null;
+                                        ar: string | null;
+                                    };
+                                    colonnes?: {
+                                        [key: string]: string;
+                                    };
+                                }[];
+                            };
+                            trace?: {
+                                reglage_kobo?: string | null;
+                            } | null;
+                        };
+                        question: string;
+                        /** @enum {string} */
+                        colonne: "contrainte" | "calcul" | "filtre_choix";
+                        logique?: {
+                            /** @enum {string} */
+                            genre: "bornes";
+                            min: string | null;
+                            max: string | null;
+                        } | {
+                            /** @enum {string} */
+                            genre: "comparaison";
+                            /** @enum {string} */
+                            operateur: "=" | "!=" | ">" | "<" | ">=" | "<=";
+                            question: string;
+                        } | {
+                            /** @enum {string} */
+                            genre: "chiffres";
+                            min: number;
+                            max: number;
+                        } | {
+                            /** @enum {string} */
+                            genre: "copie";
+                            question: string;
+                        } | {
+                            /** @enum {string} */
+                            genre: "libelle_choix";
+                            question: string;
+                        } | {
+                            /** @enum {string} */
+                            genre: "somme";
+                            questions: string[];
+                        } | {
+                            /** @enum {string} */
+                            genre: "somme_repetition";
+                            question: string;
+                        } | {
+                            /** @enum {string} */
+                            genre: "nombre_repetitions";
+                            repetition: string;
+                            compteur: string;
+                        } | {
+                            /** @enum {string} */
+                            genre: "concatenation";
+                            parties: ({
+                                question: string;
+                            } | {
+                                texte: string;
+                            })[];
+                        } | {
+                            /** @enum {string} */
+                            genre: "condition";
+                            question: string;
+                            /** @enum {string} */
+                            operateur: "=" | "!=" | ">" | "<" | ">=" | "<=" | "coche";
+                            valeur: {
+                                question: string;
+                            } | {
+                                texte: string;
+                            } | {
+                                nombre: string;
+                            };
+                            alors: {
+                                question: string;
+                            } | {
+                                texte: string;
+                            } | {
+                                nombre: string;
+                            };
+                            sinon: {
+                                question: string;
+                            } | {
+                                texte: string;
+                            } | {
+                                nombre: string;
+                            };
+                        } | {
+                            /** @enum {string} */
+                            genre: "valeur_liste";
+                            fichier: string;
+                            colonne: string;
+                            cle: string;
+                            question: string;
+                        } | {
+                            /** @enum {string} */
+                            genre: "cascade";
+                            conditions: {
+                                colonne: string;
+                                valeur: {
+                                    question: string;
+                                } | {
+                                    texte: string;
+                                };
+                            }[];
+                        };
+                        expression?: string;
+                        message_contrainte?: {
+                            fr: string | null;
+                            ar: string | null;
+                        } | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description L’expression écrite et le contrôle. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            question: string;
+                            /** @enum {string} */
+                            colonne: "contrainte" | "calcul" | "filtre_choix";
+                            /** @description Le texte à poser dans la colonne (null : la colonne est vidée). */
+                            expression: string | null;
+                            /** @description La logique que les menus relisent de l’expression ; null : elle ne se dit qu’en texte. */
+                            logique: {
+                                [key: string]: unknown;
+                            } | null;
+                            /** @description Les nœuds à poser avec l’expression, dans leur répétition (le compteur). */
+                            auxiliaires: {
+                                repetition: string;
+                                noeud: {
+                                    [key: string]: unknown;
+                                };
+                            }[];
+                            valide: boolean;
+                            erreurs: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                                /** @description L’élément visé dans l’éditeur : le nom de la question, ou « liste › choix ». La ligne est celle du classeur que l’API a écrit. */
+                                element: string | null;
+                            }[];
+                            avis: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                                /** @description L’élément visé dans l’éditeur : le nom de la question, ou « liste › choix ». La ligne est celle du classeur que l’API a écrit. */
+                                element: string | null;
+                            }[];
+                            /** @description Les erreurs du formulaire qui visent d’autres questions. */
+                            autres_erreurs: number;
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/editeur/lecture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lire la logique des expressions d’une définition (F8.1)
+         * @description Pour chaque expression, la logique que les menus en relisent, même écrite dans Kobo avec d’autres espaces ; null : elle reste du texte. Rien n’est réécrit ni enregistré.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        definition: {
+                            formulaire: {
+                                id: string;
+                                titre: {
+                                    fr: string | null;
+                                    ar: string | null;
+                                };
+                                version?: string | null;
+                                /** @enum {string} */
+                                langue_defaut?: "fr" | "ar";
+                            };
+                            questions: unknown[];
+                            listes?: {
+                                [key: string]: {
+                                    nom: string;
+                                    libelle: {
+                                        fr: string | null;
+                                        ar: string | null;
+                                    };
+                                    colonnes?: {
+                                        [key: string]: string;
+                                    };
+                                }[];
+                            };
+                            trace?: {
+                                reglage_kobo?: string | null;
+                            } | null;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Les logiques. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Pour chaque question, la logique de chacune de ses expressions (contrainte, calcul, filtre_choix) ; null : l’expression ne se dit qu’en texte. */
+                            logiques: {
+                                [key: string]: {
+                                    [key: string]: {
+                                        [key: string]: unknown;
+                                    } | null;
+                                };
+                            };
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/editeur/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ouvrir un XLSForm dans l’éditeur (F8.2)
+         * @description Le fichier passe le contrôle du téléversement (F1) ; il est gardé sur le volume, rangé par son empreinte, pour que la version enregistrée depuis l’éditeur le nomme (importe : {nom, sha256}). Aucun formulaire ni aucune version n’est créé. La définition est réécrite puis relue : sansPerte dit si elle s’enregistrerait à l’identique, ecarts nomme ce qui changerait.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        nomFichier: string;
+                        contenu: string;
+                        code?: string;
+                        titreFr?: string;
+                        titreAr?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Le formulaire, prêt pour l’éditeur. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            fichier: {
+                                nom: string;
+                                sha256: string;
+                            };
+                            avis: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                            resume: {
+                                questions: number;
+                                groupes: number;
+                                repetitions: number;
+                                listes: number;
+                                /** @description Éléments neutralisés : gardés dans la définition, marqués, jamais affichés, collectés ni envoyés (ce qui désigne une personne, DECISIONS_2026-11-12 § 3). */
+                                neutralises: number;
+                                langues: ("fr" | "ar")[];
+                            } | null;
+                            /** @description La définition telle que l’éditeur la reçoit (les nœuds qu’il envoie), un élément neutralisé portant sa marque, qu’il verrouille. */
+                            definition: {
+                                [key: string]: unknown;
+                            };
+                            /** @description Vrai si la définition, réécrite puis relue par le contrôle de F1, est la même (hors numéros de ligne). */
+                            sansPerte: boolean;
+                            /** @description Ce qui ne s’enregistrerait pas à l’identique, chemin par chemin (20 au plus). Jamais corrigé en silence. */
+                            ecarts: string[];
+                            /** @description Pour chaque question, la logique de chacune de ses expressions (contrainte, calcul, filtre_choix) ; null : l’expression ne se dit qu’en texte. */
+                            logiques: {
+                                [key: string]: {
+                                    [key: string]: {
+                                        [key: string]: unknown;
+                                    } | null;
+                                };
+                            };
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Fichier de plus de 8 Mo. */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Formulaire hors du sous-ensemble : chaque erreur nomme sa feuille et sa ligne. Rien n’est enregistré. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            erreurs: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                            avis: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Le volume de stockage n’a pas pu recevoir le fichier d’origine : rien n’est enregistré. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/formulaires-terrain/versions/{id}/editeur": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ouvrir une version dans l’éditeur (F8.2)
+         * @description Toute version acceptée par F1, quelle que soit son origine (téléversée, copiée, de l’éditeur) : sa définition telle que l’éditeur la reçoit, la preuve qu’elle s’y enregistrerait sans perte (ou les écarts, nommés), et la logique de ses expressions. Une version publiée ou téléversée ne se réécrit pas : l’éditeur en enregistre une nouvelle version (POST /formulaires-terrain/{id}/editeur, editeDepuisVersionId).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description La version, prête pour l’éditeur. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            version: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                formulaire_id: string;
+                                numero: number;
+                                /** @enum {string} */
+                                etat: "brouillon" | "publie" | "retire";
+                                origine: string;
+                                code: string;
+                            };
+                            /** @description La définition telle que l’éditeur la reçoit (les nœuds qu’il envoie), un élément neutralisé portant sa marque, qu’il verrouille. */
+                            definition: {
+                                [key: string]: unknown;
+                            };
+                            /** @description Vrai si la définition, réécrite puis relue par le contrôle de F1, est la même (hors numéros de ligne). */
+                            sansPerte: boolean;
+                            /** @description Ce qui ne s’enregistrerait pas à l’identique, chemin par chemin (20 au plus). Jamais corrigé en silence. */
+                            ecarts: string[];
+                            /** @description Pour chaque question, la logique de chacune de ses expressions (contrainte, calcul, filtre_choix) ; null : l’expression ne se dit qu’en texte. */
+                            logiques: {
+                                [key: string]: {
+                                    [key: string]: {
+                                        [key: string]: unknown;
+                                    } | null;
+                                };
+                            };
+                        };
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -41696,6 +42352,16 @@ export interface components {
             publie_le: string | null;
             retire_le: string | null;
             motif_retrait: string | null;
+            /**
+             * Format: uuid
+             * @description F8.2 : la version du même formulaire que l’éditeur a ouverte pour en faire celle-ci.
+             */
+            edite_depuis_version_id: string | null;
+            edite_depuis_numero: number | null;
+            /** @description F8.2 : le XLSForm importé dans l’éditeur dont la version est partie. */
+            importe_fichier_nom: string | null;
+            /** @description F8.2 : son empreinte ; le fichier est gardé sur le volume, rangé par elle. */
+            importe_fichier_sha256: string | null;
         };
         FormulaireTerrain: {
             /** Format: uuid */

@@ -17,19 +17,30 @@
 //
 // LA LOGIQUE SIMPLE SE CHOISIT PAR DES MENUS : obligatoire, et « afficher si » une
 // autre question a telle réponse. Une condition écrite dans Kobo, que les menus ne
-// savent pas dire, est gardée telle quelle et montrée en clair ; on peut l'effacer,
-// pas la réécrire ici (F8).
+// savent pas dire, est gardée telle quelle et montrée en clair ; on peut l'effacer.
+//
+// LA LOGIQUE AVANCÉE (F8.1) — contraintes, calculs, listes en cascade — se choisit
+// aussi par des menus (LogiqueAvancee.tsx), que l'API écrit en expression XLSForm ;
+// un éditeur d'expression en texte reste ouvert, contrôlé par le serveur.
+//
+// UN XLSFORM S'OUVRE DANS L'ÉDITEUR (F8.2) : importé, ou une version déjà gardée.
+// L'API dit s'il s'enregistrerait à l'identique ; un écart est montré avant
+// d'enregistrer, jamais corrigé en silence.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   api,
   ErreurApi,
+  type ColonneLogique,
   type ConstatEditionFormulaire,
   type ControleEditionFormulaire,
   type DefinitionEditee,
+  type ExpressionEditeur,
+  type LogiqueEditeur,
 } from '../../lib/api';
 import { ApercuFormulaire, type DefinitionFormulaire } from './ApercuFormulaire';
+import { LogiqueAvancee, type QuestionConnue } from './LogiqueAvancee';
 
 type Libelle = { fr: string | null; ar: string | null };
 export type NoeudEdite = {
@@ -62,14 +73,22 @@ type Etat = {
 };
 type Chemin = number[];
 
-/** D'où part l'éditeur : un formulaire vide, une version d'un formulaire, ou un formulaire type. */
+type Logiques = Record<string, Partial<Record<ColonneLogique, LogiqueEditeur | null>>>;
+/** Ce que l'API dit d'une définition ouverte dans l'éditeur (F8.2). */
+type Ouverture = { sansPerte: boolean; ecarts: string[]; logiques: Record<string, unknown> };
+
+/** D'où part l'éditeur : un formulaire vide, une version d'un formulaire, un formulaire type, ou un XLSForm importé. */
 export type DepartEditeur =
   | { mode: 'nouveau' }
-  | { mode: 'version'; formulaireId: string; code: string; versionId: string; etat: string; origine: string; definition: unknown }
-  | { mode: 'type'; versionId: string; definition: unknown };
+  | { mode: 'version'; formulaireId: string; code: string; versionId: string; etat: string; origine: string; definition: unknown; ouverture?: Ouverture }
+  | { mode: 'type'; versionId: string; definition: unknown; ouverture?: Ouverture }
+  | { mode: 'import'; fichier: { nom: string; sha256: string }; definition: unknown; ouverture: Ouverture };
 
 const LISTES_SERVIES = ['siipi_engins', 'siipi_circuits', 'siipi_points'] as const;
-const TYPES_COURANTS = ['text', 'integer', 'decimal', 'date', 'datetime', 'select_one', 'select_multiple', 'image', 'audio', 'geopoint', 'note'] as const;
+const TYPES_COURANTS = ['text', 'integer', 'decimal', 'date', 'datetime', 'select_one', 'select_multiple', 'image', 'audio', 'geopoint', 'note', 'calculate'] as const;
+/** Les questions qui reçoivent une contrainte, un filtre de choix (le calcul est propre à « Calcul »). */
+const AVEC_CONTRAINTE = new Set(['text', 'integer', 'decimal', 'date', 'datetime', 'select_one', 'select_multiple', 'select_one_from_file', 'geopoint']);
+const AVEC_FILTRE = new Set(['select_one', 'select_multiple', 'select_one_from_file']);
 const METADONNEES = new Set(['start', 'end', 'today']);
 const REGLAGES_TRACE = new Set(['trajet_intervalle_s', 'trajet_distance_m']);
 
@@ -133,6 +152,15 @@ function changerListe(noeuds: NoeudEdite[], parent: Chemin, f: (l: NoeudEdite[])
   return noeuds.map((q, k) => (k === i ? { ...q, enfants: changerListe(q.enfants ?? [], reste, f) } : q));
 }
 const parentDe = (c: Chemin) => c.slice(0, -1);
+/** Le chemin de la question de ce nom ; null si elle n'est pas dans l'arbre. */
+function cheminDe(noeuds: NoeudEdite[], nom: string, c: Chemin = []): Chemin | null {
+  for (let i = 0; i < noeuds.length; i++) {
+    if (noeuds[i].nom === nom) return [...c, i];
+    const r = noeuds[i].enfants ? cheminDe(noeuds[i].enfants!, nom, [...c, i]) : null;
+    if (r) return r;
+  }
+  return null;
+}
 const dernier = (c: Chemin) => c[c.length - 1];
 
 export function EditeurFormulaire({
@@ -160,6 +188,8 @@ export function EditeurFormulaire({
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
   const [apercu, setApercu] = useState(false);
+  const [logiques, setLogiques] = useState<Logiques>(() => (depart.mode === 'nouveau' ? {} : ((depart.ouverture?.logiques ?? {}) as Logiques)));
+  const ouverture = depart.mode === 'nouveau' ? null : depart.ouverture ?? null;
   const cadre = useRef<HTMLDivElement>(null);
   // Ouvert depuis le bas de l'écran (une version, un formulaire type) : il vient sous les yeux.
   // Entre accolades : scrollIntoView rend une promesse dans les navigateurs récents, et un
@@ -205,9 +235,10 @@ export function EditeurFormulaire({
   const libelles = (cle: string): Libelle => ({ fr: t(`editeurFormulaire.defauts.${cle}`, { lng: 'fr' }), ar: t(`editeurFormulaire.defauts.${cle}`, { lng: 'ar' }) });
 
   const ajouterType = (type: string) => {
-    const base = { text: 'texte', integer: 'entier', decimal: 'nombre', date: 'date', datetime: 'date_heure', select_one: 'choix', select_multiple: 'choix_multiples', image: 'photo', audio: 'son', geopoint: 'position', note: 'note', groupe: 'groupe', repetition: 'repetition' }[type] ?? type;
+    const base = { calculate: 'calcul', text: 'texte', integer: 'entier', decimal: 'nombre', date: 'date', datetime: 'date_heure', select_one: 'choix', select_multiple: 'choix_multiples', image: 'photo', audio: 'son', geopoint: 'position', note: 'note', groupe: 'groupe', repetition: 'repetition' }[type] ?? type;
     const nom = nomLibre(base);
-    const noeud: NoeudEdite = { cle: nouvelleCle(), type, nom, libelle: libelles(`type_${type}`) };
+    // Un calcul n'a pas de libellé : l'agent ne le voit pas ; il se règle dans la logique avancée.
+    const noeud: NoeudEdite = type === 'calculate' ? { cle: nouvelleCle(), type, nom } : { cle: nouvelleCle(), type, nom, libelle: libelles(`type_${type}`) };
     if (type === 'groupe' || type === 'repetition') noeud.enfants = [];
     if (type === 'select_one' || type === 'select_multiple') {
       noeud.liste = nom;
@@ -329,6 +360,38 @@ export function EditeurFormulaire({
   const changer = (c: Chemin, champs: Partial<NoeudEdite>) =>
     modifier((e) => ({ ...e, questions: changerListe(e.questions, parentDe(c), (l) => l.map((q, k) => (k === dernier(c) ? { ...q, ...champs } : q))) }));
 
+  // F8.1 : l'expression rendue par l'API est posée telle quelle ; le compteur d'une
+  // répétition (nombre de répétitions) va dans sa répétition, s'il n'y est pas déjà.
+  // Sans réponse (r nul), la colonne est effacée.
+  const appliquerLogique = (nom: string, colonne: ColonneLogique, r: ExpressionEditeur | null, message: Libelle | null) => {
+    modifier((e) => {
+      const c = cheminDe(e.questions, nom);
+      if (!c) return e;
+      const champs: Partial<NoeudEdite> = { [colonne]: r?.expression ?? null, ...(colonne === 'contrainte' ? { message_contrainte: r ? message : null } : {}) };
+      let questions = changerListe(e.questions, parentDe(c), (l) => l.map((q, k) => (k === dernier(c) ? { ...q, ...champs } : q)));
+      for (const a of r?.auxiliaires ?? []) {
+        const noeud = a.noeud as Omit<NoeudEdite, 'cle'>;
+        const repetition = cheminDe(questions, a.repetition);
+        if (!repetition || cheminDe(questions, noeud.nom)) continue;
+        questions = changerListe(questions, repetition, (l) => [...l, { ...noeud, cle: nouvelleCle() }]);
+      }
+      return { ...e, questions };
+    });
+    setLogiques((l) => ({ ...l, [nom]: { ...l[nom], [colonne]: (r?.logique ?? null) as LogiqueEditeur | null } }));
+  };
+  // Ce que les menus proposent : chaque question, et la répétition qui la contient.
+  const questionsConnues = useMemo(() => {
+    const sortie: QuestionConnue[] = [];
+    const parcourir = (l: NoeudEdite[], repetition: string | null) => {
+      for (const q of l) {
+        if (!METADONNEES.has(q.type) && !q.neutralise && q.type !== 'note') sortie.push({ nom: q.nom, type: q.type, repetition, liste: q.liste ?? null });
+        if (q.enfants) parcourir(q.enfants, q.type === 'repetition' ? q.nom : repetition);
+      }
+    };
+    parcourir(etat.questions, null);
+    return sortie;
+  }, [etat.questions]);
+
   // --- Contrôler, enregistrer -----------------------------------------------
   const echec = (err: unknown) => setErreur(err instanceof ErreurApi ? err.message : t('commun.erreur'));
   const controler = async () => {
@@ -354,14 +417,16 @@ export function EditeurFormulaire({
         setControle(c);
         return;
       }
+      // La version dit d'où elle part (F8.2) : la version ouverte, ou le fichier importé.
       const r =
         depart.mode === 'version'
           ? brouillonEditeur
             ? await api.reenregistrerBrouillonEditeur(depart.versionId, definition)
-            : await api.versionEditeurFormulaire(depart.formulaireId, definition)
+            : await api.versionEditeurFormulaire(depart.formulaireId, { definition, editeDepuisVersionId: depart.versionId })
           : await api.creerFormulaireEditeur(fnct ? null : communeId, {
               definition,
               ...(depart.mode === 'type' ? { depuisVersionId: depart.versionId } : {}),
+              ...(depart.mode === 'import' ? { importe: depart.fichier } : {}),
             });
       onEnregistre(r.formulaireId, t(brouillonEditeur ? 'editeurFormulaire.reenregistre' : 'editeurFormulaire.enregistre', { n: r.version.numero }));
     } catch (err) {
@@ -374,15 +439,7 @@ export function EditeurFormulaire({
   // Un constat mène à sa question : on la sélectionne.
   const allerA = (element: string | null) => {
     if (!element) return;
-    const chercher = (l: NoeudEdite[], c: Chemin): Chemin | null => {
-      for (let i = 0; i < l.length; i++) {
-        if (l[i].nom === element) return [...c, i];
-        const r = l[i].enfants ? chercher(l[i].enfants!, [...c, i]) : null;
-        if (r) return r;
-      }
-      return null;
-    };
-    const c = chercher(etat.questions, []);
+    const c = cheminDe(etat.questions, element);
     if (c) setSelection(c);
   };
   const constatsDe = (nom: string) => controle?.erreurs.filter((e) => e.element === nom) ?? [];
@@ -429,12 +486,21 @@ export function EditeurFormulaire({
     <div ref={cadre} className="space-y-4 rounded-xl border border-siipi-300 bg-white p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="me-auto text-base font-semibold text-ardoise-900">
-          {t(existant ? 'editeurFormulaire.titreModifier' : depart.mode === 'type' ? 'editeurFormulaire.titreDepuisType' : 'editeurFormulaire.titreNouveau')}
+          {t(existant ? 'editeurFormulaire.titreModifier' : depart.mode === 'type' ? 'editeurFormulaire.titreDepuisType' : depart.mode === 'import' ? 'editeurFormulaire.titreImport' : 'editeurFormulaire.titreNouveau')}
         </h3>
         <button type="button" onClick={onFermer} className="min-h-9 rounded-lg px-3 text-xs text-ardoise-600">{t('commun.fermer')}</button>
       </div>
       <p className="text-sm text-ardoise-600">{t('editeurFormulaire.intro')}</p>
       {existant && !brouillonEditeur && <p className="text-xs text-ardoise-600">{t('editeurFormulaire.nouvelleVersion')}</p>}
+      {depart.mode === 'import' && <p className="text-xs text-ardoise-600">{t('editeurFormulaire.importe', { nom: depart.fichier.nom })}</p>}
+      {ouverture && !ouverture.sansPerte && (
+        <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p>{t('editeurFormulaire.ecarts')}</p>
+          <ul className="mt-1 list-disc ps-6 font-mono text-xs" dir="ltr">
+            {ouverture.ecarts.map((x, i) => <li key={i}>{x}</li>)}
+          </ul>
+        </div>
+      )}
       {erreur && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900">{erreur}</p>}
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -515,6 +581,12 @@ export function EditeurFormulaire({
               constats={constatsDe(choisi.nom)}
               onChanger={(champs) => changer(selection, champs)}
               onListe={(nom, choix) => modifier((e) => ({ ...e, listes: { ...e.listes, [nom]: choix } }))}
+              logique={{
+                connues: questionsConnues,
+                lues: logiques[choisi.nom] ?? {},
+                definition: () => versDefinition(etat),
+                onAppliquer: (colonne, r, message) => appliquerLogique(choisi.nom, colonne, r, message),
+              }}
             />
           ) : (
             <p className="rounded-lg border border-dashed border-ardoise-300 p-4 text-sm text-ardoise-600">{t('editeurFormulaire.choisirQuestion')}</p>
@@ -591,6 +663,7 @@ function PanneauQuestion({
   constats,
   onChanger,
   onListe,
+  logique,
 }: {
   q: NoeudEdite;
   listes: Record<string, Choix[]>;
@@ -598,6 +671,12 @@ function PanneauQuestion({
   constats: ConstatEditionFormulaire[];
   onChanger: (champs: Partial<NoeudEdite>) => void;
   onListe: (nom: string, choix: Choix[]) => void;
+  logique: {
+    connues: QuestionConnue[];
+    lues: Partial<Record<ColonneLogique, LogiqueEditeur | null>>;
+    definition: () => DefinitionEditee;
+    onAppliquer: (colonne: ColonneLogique, r: ExpressionEditeur | null, message: Libelle | null) => void;
+  };
 }) {
   const { t, i18n } = useTranslation();
   const ar = i18n.language.startsWith('ar');
@@ -828,10 +907,36 @@ function PanneauQuestion({
         </div>
       )}
 
-      {(q.contrainte || q.calcul || q.filtre_choix || q.defaut) && q.type !== 'calculate' && (
+      {(() => {
+        // F8.1 : la logique avancée, colonne par colonne, là où elle a un sens.
+        const colonnes: ColonneLogique[] = [
+          ...(AVEC_CONTRAINTE.has(q.type) ? (['contrainte'] as const) : []),
+          ...(q.type === 'calculate' ? (['calcul'] as const) : []),
+          ...(AVEC_FILTRE.has(q.type) ? (['filtre_choix'] as const) : []),
+        ];
+        const ici = logique.connues.find((x) => x.nom === q.nom) ?? { nom: q.nom, type: q.type, repetition: null, liste: q.liste ?? null };
+        return colonnes.map((colonne) => (
+          <LogiqueAvancee
+            key={`${q.cle}-${colonne}`}
+            colonne={colonne}
+            ici={ici}
+            expression={q[colonne]}
+            message={q.message_contrainte}
+            logiqueLue={logique.lues[colonne]}
+            questions={logique.connues}
+            listes={listes}
+            verrouille={verrouille}
+            definition={logique.definition}
+            onAppliquer={(r, message) => logique.onAppliquer(colonne, r, message)}
+            onEffacer={() => logique.onAppliquer(colonne, null, null)}
+          />
+        ));
+      })()}
+      {/* Un calcul posé ailleurs que sur « Calcul », ou une valeur par défaut : montrés, gardés tels quels. */}
+      {((q.calcul && q.type !== 'calculate') || q.defaut) && (
         <div className="text-xs text-ardoise-600">
           <p>{t('editeurFormulaire.reglagesAvances')}</p>
-          {[q.contrainte, q.calcul, q.filtre_choix, q.defaut].filter(Boolean).map((x, i) => (
+          {[q.type !== 'calculate' ? q.calcul : null, q.defaut].filter(Boolean).map((x, i) => (
             <code key={i} dir="ltr" className="mt-1 block break-all rounded bg-ardoise-50 p-1">{x}</code>
           ))}
         </div>

@@ -134,9 +134,12 @@ import {
 import {
   affectationSchema,
   copieFormulaireSchema,
+  editeurNouvelleVersionSchema,
   editeurSchema,
   editeurVersionSchema,
+  expressionEditeurSchema,
   fichierFormulaireSchema,
+  lectureEditeurSchema,
   modificationFormulaireSchema,
   retraitVersionSchema,
 } from '../routes/formulairesTerrain.routes.js';
@@ -9992,6 +9995,10 @@ const VersionFormulaire = registry.register(
     publie_le: z.string().nullable(),
     retire_le: z.string().nullable(),
     motif_retrait: z.string().nullable(),
+    edite_depuis_version_id: z.string().uuid().nullable().openapi({ description: 'F8.2 : la version du même formulaire que l’éditeur a ouverte pour en faire celle-ci.' }),
+    edite_depuis_numero: z.number().int().nullable(),
+    importe_fichier_nom: z.string().nullable().openapi({ description: 'F8.2 : le XLSForm importé dans l’éditeur dont la version est partie.' }),
+    importe_fichier_sha256: z.string().nullable().openapi({ description: 'F8.2 : son empreinte ; le fichier est gardé sur le volume, rangé par elle.' }),
   })
 );
 const VersionAvecDefinition = VersionFormulaire.extend({
@@ -10243,7 +10250,9 @@ registry.registerPath({
     `${MEME_CONTROLE} La FNCT : un formulaire national (sans communeId) ; le directeur : un formulaire de sa commune. Le code est definition.formulaire.id. ` +
     'depuisVersionId (F1b.8) : la version du formulaire type dont il est parti — pour la commune comme pour la FNCT, la version publiée d’un formulaire type (403 sinon) ; ' +
     'la définition envoyée doit en garder au moins une question (409 sinon). Une question qui n’est ni un groupe ni une répétition ne porte pas d’enfants (400). ' +
-    'Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, suivie du numéro de la version (AAAAMMJJhhmmss_v1).',
+    'Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, suivie du numéro de la version (AAAAMMJJhhmmss_v1). ' +
+    'F8.2 : importe, le fichier importé dans l’éditeur (POST /formulaires-terrain/editeur/import) : 409 s’il n’est plus sur le volume, ou si la définition ' +
+    'n’en garde aucune question ; pas avec depuisVersionId (400).',
   security: SECURISE,
   request: { query: qCommuneFormulaire, body: { content: { 'application/json': { schema: editeurSchema } } } },
   responses: {
@@ -10259,9 +10268,10 @@ registry.registerPath({
   description:
     `${MEME_CONTROLE} Numérotée à la suite, en brouillon ; elle porte le code du formulaire. Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, ` +
     'suivie du numéro de la version (AAAAMMJJhhmmss_v3). Un double envoi ne crée pas de seconde version : quand la dernière version est un brouillon de l’éditeur ' +
-    'à la même définition, elle est rendue (200).',
+    'à la même définition, elle est rendue (200). F8.2 : editeDepuisVersionId, la version de ce formulaire ouverte dans l’éditeur (404 sinon) ; ' +
+    'ou importe, le fichier importé dans l’éditeur (409 s’il n’est plus sur le volume, ou si la définition n’en garde aucune question) — pas les deux (400).',
   security: SECURISE,
-  request: { params: pFormulaire, body: { content: { 'application/json': { schema: editeurVersionSchema } } } },
+  request: { params: pFormulaire, body: { content: { 'application/json': { schema: editeurNouvelleVersionSchema } } } },
   responses: {
     ...REPONSES_COMMUNES,
     200: json(VersionCreee, 'Cette définition est déjà celle du dernier brouillon : il est rendu, aucune version n’est ajoutée.'),
@@ -10280,6 +10290,109 @@ registry.registerPath({
   request: { params: pFormulaire, body: { content: { 'application/json': { schema: editeurVersionSchema } } } },
   responses: { 200: json(VersionCreee, 'Brouillon réenregistré.'), ...REPONSES_COMMUNES, ...REFUS_GESTE_FORMULAIRE, ...REFUS_EDITION },
 });
+// --- F8 : la logique avancée et l'import dans l'éditeur
+const Logique = z.record(z.any()).openapi({
+  description:
+    'Une logique choisie par les menus, par son genre. Contrainte : bornes {min, max}, comparaison {operateur, question}, chiffres {min, max}. ' +
+    'Calcul : copie {question}, libelle_choix {question}, somme {questions}, somme_repetition {question}, nombre_repetitions {repetition, compteur}, ' +
+    'concatenation {parties}, condition {question, operateur, valeur, alors, sinon}, valeur_liste {fichier, colonne, cle, question}. ' +
+    'Filtre de choix : cascade {conditions: [{colonne, valeur}]}. Une valeur est {question}, {texte} ou {nombre}.',
+});
+const LogiquesParQuestion = z.record(z.record(Logique.nullable())).openapi({
+  description: 'Pour chaque question, la logique de chacune de ses expressions (contrainte, calcul, filtre_choix) ; null : l’expression ne se dit qu’en texte.',
+});
+const DefinitionOuverte = z.record(z.any()).openapi({
+  description: 'La définition telle que l’éditeur la reçoit (les nœuds qu’il envoie), un élément neutralisé portant sa marque, qu’il verrouille.',
+});
+const OuvertureEditeur = {
+  definition: DefinitionOuverte,
+  sansPerte: z.boolean().openapi({ description: 'Vrai si la définition, réécrite puis relue par le contrôle de F1, est la même (hors numéros de ligne).' }),
+  ecarts: z.array(z.string()).openapi({ description: 'Ce qui ne s’enregistrerait pas à l’identique, chemin par chemin (20 au plus). Jamais corrigé en silence.' }),
+  logiques: LogiquesParQuestion,
+};
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/editeur/expression', tags: [TAG_FORMULAIRES],
+  summary: 'Écrire et contrôler une contrainte, un calcul ou un filtre de choix (F8.1)',
+  description:
+    'Une logique choisie par les menus (logique), ou une expression écrite en texte par un utilisateur avancé (expression) : l’une ou l’autre. ' +
+    'La logique est écrite en expression XLSForm — c’est ce texte que garde la définition, jamais la logique —, posée dans la définition envoyée, ' +
+    'puis le formulaire entier passe le contrôle de F1 ; les erreurs rendues sont celles de la question (et du compteur posé avec elle). ' +
+    'Un menu qui n’a pas de sens dans ce formulaire (des bornes sur un texte, une cascade sur une colonne absente de la liste, une somme d’une question ' +
+    'qui n’est pas un nombre) est refusé en 400. Une contrainte choisie par les menus exige son message en français. « Nombre de répétitions » s’écrit ' +
+    'sum() sur un compteur (calculate qui vaut 1) posé dans la répétition, rendu dans auxiliaires : count() attend une décision écrite (cadrage F0 § 3.6). ' +
+    'Rien n’est enregistré.',
+  security: SECURISE,
+  request: { body: { content: { 'application/json': { schema: expressionEditeurSchema } } } },
+  responses: {
+    200: json(
+      z.object({
+        question: z.string(),
+        colonne: z.enum(['contrainte', 'calcul', 'filtre_choix']),
+        expression: z.string().nullable().openapi({ description: 'Le texte à poser dans la colonne (null : la colonne est vidée).' }),
+        logique: Logique.nullable().openapi({ description: 'La logique que les menus relisent de l’expression ; null : elle ne se dit qu’en texte.' }),
+        auxiliaires: z.array(z.object({ repetition: z.string(), noeud: z.record(z.any()) })).openapi({ description: 'Les nœuds à poser avec l’expression, dans leur répétition (le compteur).' }),
+        valide: z.boolean(),
+        erreurs: z.array(ConstatEdition),
+        avis: z.array(ConstatEdition),
+        autres_erreurs: z.number().int().openapi({ description: 'Les erreurs du formulaire qui visent d’autres questions.' }),
+      }),
+      'L’expression écrite et le contrôle.'
+    ),
+    ...REPONSES_COMMUNES,
+  },
+});
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/editeur/lecture', tags: [TAG_FORMULAIRES],
+  summary: 'Lire la logique des expressions d’une définition (F8.1)',
+  description: 'Pour chaque expression, la logique que les menus en relisent, même écrite dans Kobo avec d’autres espaces ; null : elle reste du texte. Rien n’est réécrit ni enregistré.',
+  security: SECURISE,
+  request: { body: { content: { 'application/json': { schema: lectureEditeurSchema } } } },
+  responses: { 200: json(z.object({ logiques: LogiquesParQuestion }), 'Les logiques.'), ...REPONSES_COMMUNES },
+});
+registry.registerPath({
+  method: 'post', path: '/formulaires-terrain/editeur/import', tags: [TAG_FORMULAIRES],
+  summary: 'Ouvrir un XLSForm dans l’éditeur (F8.2)',
+  description:
+    'Le fichier passe le contrôle du téléversement (F1) ; il est gardé sur le volume, rangé par son empreinte, pour que la version enregistrée depuis l’éditeur ' +
+    'le nomme (importe : {nom, sha256}). Aucun formulaire ni aucune version n’est créé. La définition est réécrite puis relue : sansPerte dit si elle ' +
+    's’enregistrerait à l’identique, ecarts nomme ce qui changerait.',
+  security: SECURISE,
+  request: { body: { content: { 'application/json': { schema: fichierFormulaireSchema } } } },
+  responses: {
+    200: json(
+      z.object({
+        fichier: z.object({ nom: z.string(), sha256: z.string() }),
+        avis: z.array(ConstatFormulaire),
+        resume: ResumeFormulaire,
+        ...OuvertureEditeur,
+      }),
+      'Le formulaire, prêt pour l’éditeur.'
+    ),
+    ...REPONSES_COMMUNES,
+    ...REFUS_FICHIER,
+  },
+});
+registry.registerPath({
+  method: 'get', path: '/formulaires-terrain/versions/{id}/editeur', tags: [TAG_FORMULAIRES],
+  summary: 'Ouvrir une version dans l’éditeur (F8.2)',
+  description:
+    'Toute version acceptée par F1, quelle que soit son origine (téléversée, copiée, de l’éditeur) : sa définition telle que l’éditeur la reçoit, la preuve ' +
+    'qu’elle s’y enregistrerait sans perte (ou les écarts, nommés), et la logique de ses expressions. Une version publiée ou téléversée ne se réécrit pas : ' +
+    'l’éditeur en enregistre une nouvelle version (POST /formulaires-terrain/{id}/editeur, editeDepuisVersionId).',
+  security: SECURISE,
+  request: { params: pFormulaire },
+  responses: {
+    200: json(
+      z.object({
+        version: z.object({ id: z.string().uuid(), formulaire_id: z.string().uuid(), numero: z.number().int(), etat: EtatVersion, origine: z.string(), code: z.string() }),
+        ...OuvertureEditeur,
+      }),
+      'La version, prête pour l’éditeur.'
+    ),
+    ...REPONSES_COMMUNES,
+  },
+});
+
 registry.registerPath({
   method: 'get', path: '/formulaires-terrain/versions/{id}/export', tags: [TAG_FORMULAIRES],
   summary: 'Exporter une version en XLSForm, pour Kobo (F1b.7)',

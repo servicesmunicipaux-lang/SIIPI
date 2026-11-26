@@ -81,6 +81,7 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
   const [editeur, setEditeurBrut] = useState<{ depart: DepartEditeur; numero: number } | null>(null);
   const setEditeur = (depart: DepartEditeur | null) => setEditeurBrut((e) => (depart ? { depart, numero: (e?.numero ?? 0) + 1 } : null));
   const champFichier = useRef<HTMLInputElement>(null);
+  const champImport = useRef<HTMLInputElement>(null);
 
   // La FNCT dans le portail d'une commune lit ; elle écrit dans l'observatoire.
   const televersementOuvert = fnct ? communeId === null : communeId !== null;
@@ -172,18 +173,47 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
     }
   };
 
-  // L'éditeur part d'une version lue en entier (sa définition), jamais de l'aperçu.
+  // L'éditeur part d'une version ouverte par l'API (F8.2) : sa définition telle que
+  // l'éditeur l'envoie, la logique de ses expressions, et ce qui ne s'enregistrerait
+  // pas à l'identique — jamais de l'aperçu.
   const editer = async (versionId: string, mode: 'version' | 'type') => {
     try {
-      const v = await api.versionFormulaireTerrain(versionId);
+      const o = await api.versionDansEditeur(versionId);
+      const v = o.version;
+      const ouverture = { sansPerte: o.sansPerte, ecarts: o.ecarts, logiques: o.logiques };
       setEditeur(
         mode === 'type'
-          ? { mode: 'type', versionId: v.id, definition: { ...v.definition, formulaire: { ...(v.definition as { formulaire: object }).formulaire, id: '' } } }
-          : { mode: 'version', formulaireId: v.formulaire_id, code: v.code, versionId: v.id, etat: v.etat, origine: v.origine, definition: v.definition }
+          ? { mode: 'type', versionId: v.id, ouverture, definition: { ...o.definition, formulaire: { ...(o.definition as { formulaire: object }).formulaire, id: '' } } }
+          : { mode: 'version', formulaireId: v.formulaire_id, code: v.code, versionId: v.id, etat: v.etat, origine: v.origine, ouverture, definition: o.definition }
       );
       setApercu(null);
     } catch (err) {
       echec(err);
+    }
+  };
+  // F8.2 : un XLSForm (Kobo, ou un export de SIIPI) ouvert dans l'éditeur. Rien n'est
+  // enregistré avant « Enregistrer » ; la version dira de quel fichier elle est partie.
+  const importerDansEditeur = async (fi: File | undefined) => {
+    if (!fi) return;
+    setAnnonce(null);
+    setErreur(null);
+    setEnCours(true);
+    try {
+      const lu = await lireFichierLocal(fi);
+      const r = await api.importerDansEditeur(lu);
+      setEditeur({
+        mode: 'import',
+        fichier: r.fichier,
+        ouverture: { sansPerte: r.sansPerte, ecarts: r.ecarts, logiques: r.logiques },
+        definition: r.definition,
+      });
+      setApercu(null);
+    } catch (err) {
+      echec(err);
+    } finally {
+      setEnCours(false);
+      // Remis à zéro : rechoisir le même fichier corrigé doit relancer l'import.
+      if (champImport.current) champImport.current.value = '';
     }
   };
   const editeurEnregistre = async (formulaireId: string, message: string) => {
@@ -241,6 +271,18 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
           <button type="button" onClick={() => setEditeur({ mode: 'nouveau' })} className="mt-3 min-h-11 rounded-lg bg-siipi-600 px-4 text-sm font-semibold text-white">
             {t('formulairesTerrain.ouvrirEditeur')}
           </button>
+          <label className="mt-3 block text-sm">
+            <span className="block text-ardoise-700">{t('formulairesTerrain.importerEditeur')}</span>
+            <span className="block text-xs text-ardoise-500">{t('formulairesTerrain.importerEditeurAide')}</span>
+            <input
+              ref={champImport}
+              type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              disabled={enCours}
+              onChange={(e) => void importerDansEditeur(e.target.files?.[0])}
+              className="mt-1 block min-h-11 text-sm"
+            />
+          </label>
         </div>
       )}
 

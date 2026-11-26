@@ -292,6 +292,14 @@ export type ControleEditionFormulaire = Reponse<'/formulaires-terrain/editeur/co
 export type ConstatEditionFormulaire = ControleEditionFormulaire['erreurs'][number];
 export type SaisieEditeurFormulaire = Corps<'/formulaires-terrain/editeur', 'post'>;
 export type DefinitionEditee = SaisieEditeurFormulaire['definition'];
+// --- Jalon F, F8 : la logique avancée et l'import dans l'éditeur ---
+export type DemandeExpressionEditeur = Corps<'/formulaires-terrain/editeur/expression', 'post'>;
+export type LogiqueEditeur = NonNullable<DemandeExpressionEditeur['logique']>;
+export type ColonneLogique = DemandeExpressionEditeur['colonne'];
+export type ExpressionEditeur = Reponse<'/formulaires-terrain/editeur/expression', 'post'>;
+export type OuvertureEditeur = Reponse<'/formulaires-terrain/versions/{id}/editeur', 'get'>;
+export type ImportEditeur = Reponse<'/formulaires-terrain/editeur/import', 'post'>;
+export type NouvelleVersionEditeur = Corps<'/formulaires-terrain/{id}/editeur', 'post'>;
 
 /** L'export XLSForm d'une version (zip : le classeur et ses fichiers joints), pour Kobo (F1b.7). */
 export function telechargerExportFormulaire(versionId: string): Promise<void> {
@@ -1479,8 +1487,16 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(saisie),
     }),
-  versionEditeurFormulaire: (id: string, definition: DefinitionEditee) =>
-    requete<VersionFormulaireCreee>(`/formulaires-terrain/${encodeURIComponent(id)}/editeur`, { method: 'POST', body: JSON.stringify({ definition }) }),
+  versionEditeurFormulaire: (id: string, saisie: NouvelleVersionEditeur) =>
+    requete<VersionFormulaireCreee>(`/formulaires-terrain/${encodeURIComponent(id)}/editeur`, { method: 'POST', body: JSON.stringify(saisie) }),
+  // --- F8 : une logique choisie par les menus (ou écrite), contrôlée par le serveur ; rien n'est enregistré ---
+  expressionEditeur: (demande: DemandeExpressionEditeur) =>
+    requete<ExpressionEditeur>('/formulaires-terrain/editeur/expression', { method: 'POST', body: JSON.stringify(demande) }),
+  /** F8.2 : un XLSForm ouvert dans l'éditeur (seul le fichier est gardé ; aucune version n'est créée). */
+  importerDansEditeur: (saisie: Corps<'/formulaires-terrain/editeur/import', 'post'>) =>
+    requete<ImportEditeur>('/formulaires-terrain/editeur/import', { method: 'POST', body: JSON.stringify(saisie) }),
+  /** F8.2 : une version ouverte dans l'éditeur, avec la preuve qu'elle s'y enregistre sans perte. */
+  versionDansEditeur: (versionId: string) => requete<OuvertureEditeur>(`/formulaires-terrain/versions/${encodeURIComponent(versionId)}/editeur`),
   reenregistrerBrouillonEditeur: (versionId: string, definition: DefinitionEditee) =>
     requete<VersionFormulaireCreee>(`/formulaires-terrain/versions/${encodeURIComponent(versionId)}/definition`, {
       method: 'PUT',
