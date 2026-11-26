@@ -93,6 +93,9 @@ export function LogiqueAvancee({
   const choisirGenre = (g: string) => setLogique(g ? vierge(g as LogiqueEditeur['genre'], questions, ici) : null);
   const changer = (champs: Record<string, unknown>) => setLogique((l) => (l ? ({ ...l, ...champs } as LogiqueEditeur) : l));
 
+  // Le message ne part qu'en deux langues : à moitié rempli, il part vide et le serveur
+  // dit ce qui manque — un agent arabophone ne lirait pas le message de repli.
+  const messageComplet = msg.fr?.trim() && msg.ar?.trim() ? msg : null;
   const appliquer = async () => {
     setRefus([]);
     setEnCours(true);
@@ -102,14 +105,14 @@ export function LogiqueAvancee({
         question: ici.nom,
         colonne,
         ...(mode === 'menu' && logique ? { logique } : { expression: texte }),
-        ...(colonne === 'contrainte' ? { message_contrainte: msg.fr || msg.ar ? msg : null } : {}),
+        ...(colonne === 'contrainte' ? { message_contrainte: messageComplet } : {}),
       });
       if (!r.valide) {
         setRefus(r.erreurs.map((e) => e.message));
         return;
       }
       setTexte(r.expression ?? '');
-      onAppliquer(r, colonne === 'contrainte' ? (msg.fr || msg.ar ? msg : null) : null);
+      onAppliquer(r, colonne === 'contrainte' ? messageComplet : null);
     } catch (err) {
       setRefus([err instanceof ErreurApi ? err.message : t('commun.erreur')]);
     } finally {
@@ -274,7 +277,7 @@ export function LogiqueAvancee({
     <div className="space-y-2 rounded border border-ardoise-100 p-2">
       <div className="flex flex-wrap items-center gap-2">
         <p className="me-auto text-sm text-ardoise-700">{t(`editeurFormulaire.logique.titres.${colonne}`)}</p>
-        <button type="button" onClick={() => setMode(mode === 'menu' ? 'texte' : 'menu')} className="min-h-9 rounded border border-ardoise-300 px-2 text-xs">
+        <button type="button" disabled={verrouille} onClick={() => setMode(mode === 'menu' ? 'texte' : 'menu')} className="min-h-9 rounded border border-ardoise-300 px-2 text-xs disabled:opacity-50">
           {t(mode === 'menu' ? 'editeurFormulaire.logique.ecrireTexte' : 'editeurFormulaire.logique.parMenus')}
         </button>
       </div>

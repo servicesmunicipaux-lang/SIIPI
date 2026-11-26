@@ -104,6 +104,12 @@ export type ResultatXlsForm = {
   avis: Constat[];
   definition: Definition | null;
   resume: { questions: number; groupes: number; repetitions: number; listes: number; neutralises: number; langues: Array<'fr' | 'ar'> } | null;
+  /**
+   * Les éléments neutralisés, par nom, avec leur motif et leur point ouvert — rendus
+   * même quand le formulaire est refusé : l'éditeur refuse une expression qui en lit un
+   * (F8.1), et une erreur ailleurs dans le formulaire ne doit pas lui ôter ce savoir.
+   */
+  neutralisations: Record<string, Neutralisation>;
 };
 
 /**
@@ -319,6 +325,80 @@ function decouper(texte: string): { jetons: Jeton[]; probleme: string | null } {
   return { jetons, probleme: null };
 }
 
+/**
+ * La grammaire d'une expression découpée : celle de l'analyseur du téléphone
+ * (mobile/lib/moteur/expression/analyseur.dart), règle pour règle. Précédences de
+ * XPath 1.0, de la plus faible à la plus forte : or, and, = !=, < <= > >=, + -,
+ * * div mod, moins unaire ; and, or, div, mod ne sont des opérateurs qu'en position
+ * d'opérateur. Rend le problème en mots, ou null.
+ *
+ * Sans elle, le contrôle ne comptait que les jetons et les parenthèses : « ${a} + »,
+ * « ${a} ${b} » ou « if(,1,2) » passaient, et c'est le téléphone qui les refusait,
+ * au milieu d'une collecte. Un formulaire que SIIPI accepte, l'application le lit.
+ */
+function problemeDeGrammaire(jetons: Jeton[]): string | null {
+  class Faute extends Error {}
+  let i = 0;
+  const estOp = (v: string) => jetons[i]?.t === 'op' && jetons[i].v === v;
+  const estNomOperateur = (v: string) => jetons[i]?.t === 'nom' && jetons[i].v === v;
+  const montrer = (j: Jeton) => (j.t === 'chaine' ? `'${j.v}'` : j.t === 'renvoi' ? `\${${j.v}}` : j.v);
+  const inattendu = (): never => {
+    const j = jetons[i];
+    if (!j) throw new Faute('l’expression s’arrête là où une valeur est attendue (après un opérateur, une virgule ou une parenthèse ouvrante)');
+    throw new Faute(`« ${montrer(j)} » est inattendu à cet endroit (une valeur, un opérateur ou une virgule manque avant lui)`);
+  };
+  const attendre = (v: string) => {
+    if (!estOp(v)) {
+      if (!jetons[i]) throw new Faute(`« ${v} » est attendu à la fin de l’expression`);
+      throw new Faute(`« ${v} » est attendu, « ${montrer(jetons[i])} » est trouvé`);
+    }
+    i++;
+  };
+  const primaire = (): void => {
+    const j = jetons[i];
+    if (!j) return inattendu();
+    if (j.t === 'nombre' || j.t === 'chaine' || j.t === 'renvoi') { i++; return; }
+    if (j.t === 'op' && (j.v === '.' || j.v === '..')) { i++; return; }
+    if (j.t === 'op' && j.v === '(') { i++; ou(); attendre(')'); return; }
+    if (j.t === 'nom') {
+      i++;
+      if (estOp('(')) {
+        i++;
+        if (!estOp(')')) {
+          ou();
+          while (estOp(',')) { i++; ou(); }
+        }
+        attendre(')');
+      }
+      return;
+    }
+    inattendu();
+  };
+  const unaire = (): void => {
+    if (estOp('-')) { i++; unaire(); return; }
+    primaire();
+  };
+  const niveau = (suivant: () => void, ops: string[], noms: string[] = []) => (): void => {
+    suivant();
+    while (ops.some(estOp) || noms.some(estNomOperateur)) { i++; suivant(); }
+  };
+  const multiplication = niveau(unaire, ['*'], ['div', 'mod']);
+  const addition = niveau(multiplication, ['+', '-']);
+  const relation = niveau(addition, ['<', '<=', '>', '>=']);
+  const egalite = niveau(relation, ['=', '!=']);
+  const et = niveau(egalite, [], ['and']);
+  function ou(): void { niveau(et, [], ['or'])(); }
+  try {
+    if (jetons.length === 0) return 'l’expression est vide';
+    ou();
+    if (i < jetons.length) inattendu();
+    return null;
+  } catch (e) {
+    if (e instanceof Faute) return e.message;
+    throw e;
+  }
+}
+
 /** Les ${nom} d'un texte, y compris dans une chaîne ou un libellé : pyxform les remplace partout. */
 function renvoisDe(texte: string): string[] {
   return [...texte.matchAll(/\$\{([^}]*)\}/g)].map((m) => m[1].trim());
@@ -336,7 +416,10 @@ export function lireXlsForm(octets: Buffer, options: OptionsLecture = {}): Resul
     erreurs.push({ feuille, ligne, colonne, message });
   const signaler = (feuille: Feuille, ligne: number | null, message: string, colonne: string | null = null) =>
     avis.push({ feuille, ligne, colonne, message });
-  const echec = (): ResultatXlsForm => ({ valide: false, erreurs, avis, definition: null, resume: null });
+  // Les nœuds lus jusqu'ici : un refus rend aussi ce qui était déjà neutralisé.
+  let noeudsLus: Noeud[] = [];
+  const neutralisationsDe = () => Object.fromEntries(noeudsLus.filter((q) => q.neutralise).map((q) => [q.nom, q.neutralise!]));
+  const echec = (): ResultatXlsForm => ({ valide: false, erreurs, avis, definition: null, resume: null, neutralisations: neutralisationsDe() });
 
   if (octets.length >= 8 && octets.readUInt32BE(0) === 0xd0cf11e0) {
     refuser('classeur', null, 'Ancien format Excel (.xls) : ouvrez le formulaire dans le tableur et enregistrez-le en .xlsx.');
@@ -512,6 +595,7 @@ export function lireXlsForm(octets: Buffer, options: OptionsLecture = {}): Resul
   const libellesARenvois: Array<{ ligne: number; colonne: string; texte: string; noeud: Noeud }> = [];
   const listesEmployees = new Map<string, number>();
   const tousLesNoeuds: Noeud[] = [];
+  noeudsLus = tousLesNoeuds;
   const reserves = { troncon: null as Noeud | null, point: null as Noeud | null, trajet: null as Noeud | null };
   const reglagesTrace: { intervalle: Noeud | null; distance: Noeud | null } = { intervalle: null, distance: null };
   let reglageKobo: { ligne: number; texte: string } | null = null;
@@ -897,6 +981,7 @@ export function lireXlsForm(octets: Buffer, options: OptionsLecture = {}): Resul
       refuser('survey', e.ligne, `Ligne ${e.ligne}, colonne ${e.colonne} : ${probleme}.`, e.colonne);
       continue;
     }
+    const erreursAvant = erreurs.length;
     let profondeur = 0;
     for (let i = 0; i < jetons.length; i++) {
       const j = jetons[i];
@@ -943,6 +1028,11 @@ export function lireXlsForm(octets: Buffer, options: OptionsLecture = {}): Resul
         `Ligne ${e.ligne}, colonne ${e.colonne} : « ${j.v} » n’est pas lu. Désignez une question par \${nom}, ou écrivez une valeur entre apostrophes ('${j.v}').`, e.colonne);
     }
     if (profondeur !== 0) refuser('survey', e.ligne, `Ligne ${e.ligne}, colonne ${e.colonne} : les parenthèses ne sont pas équilibrées.`, e.colonne);
+    else if (erreurs.length === erreursAvant) {
+      // La grammaire après les jetons : un jeton refusé est déjà dit, en mots plus précis.
+      const probleme = problemeDeGrammaire(jetons);
+      if (probleme) refuser('survey', e.ligne, `Ligne ${e.ligne}, colonne ${e.colonne} : l’expression ne se lit pas — ${probleme}.`, e.colonne);
+    }
   }
   for (const l of libellesARenvois) if (!l.noeud.neutralise) for (const v of renvoisDe(l.texte)) verifierRenvoi(l.ligne, l.colonne, v);
 
@@ -1074,6 +1164,7 @@ export function lireXlsForm(octets: Buffer, options: OptionsLecture = {}): Resul
     erreurs,
     avis,
     definition,
+    neutralisations: neutralisationsDe(),
     resume: {
       questions: compter(racine, 'question'),
       groupes: compter(racine, 'groupe'),

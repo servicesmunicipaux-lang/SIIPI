@@ -281,6 +281,10 @@ export function lireLogiques(def: Pick<DefinitionSaisie, 'questions'>): Record<s
 const NUMERIQUES = new Set(['integer', 'decimal', 'calculate']);
 const SAISIES = new Set(['text', 'integer', 'decimal', 'date', 'datetime', 'select_one', 'select_multiple', 'select_one_from_file', 'geopoint']);
 const CHOIX = new Set(['select_one', 'select_multiple', 'select_one_from_file']);
+const ORDRES = new Set(['<', '>', '<=', '>=']);
+/** Ce qui s'ordonne : un nombre (un calcul compte pour un nombre, comme dans une somme) ou une date. */
+const familleOrdonnee = (type: string): 'nombre' | 'date' | null =>
+  NUMERIQUES.has(type) ? 'nombre' : type === 'date' || type === 'datetime' ? 'date' : null;
 
 /** Les colonnes d'une liste de choix ou d'un fichier servi, telles qu'un filtre les nomme. */
 function colonnesDe(q: NoeudSaisi, def: Pick<DefinitionSaisie, 'listes'>): string[] {
@@ -296,6 +300,39 @@ function colonnesDe(q: NoeudSaisi, def: Pick<DefinitionSaisie, 'listes'>): strin
  * Les refus d'un menu, en mots : la question qui reçoit l'expression, et la logique
  * choisie. Vide si la logique a un sens dans ce formulaire.
  */
+/**
+ * La colonne a-t-elle un sens sur cette question ? Un calcul sur une question
+ * « Calcul », une contrainte sur une réponse saisie, un filtre sur une question à
+ * choix. Pour les menus ET pour le texte : écrite à la main, une cascade sur une
+ * question texte serait acceptée par F1 et ne filtrerait rien.
+ */
+export function verifierColonne(colonne: Colonne, cible: string, def: Pick<DefinitionSaisie, 'questions'>): string[] {
+  const ici = contexteDe(def).noeuds.get(cible);
+  if (!ici) return [`La question ${cible} n’existe pas dans le formulaire.`];
+  const q = ici.noeud;
+  if (colonne === 'calcul' && q.type !== 'calculate') return [`Un calcul se pose sur une question « Calcul » (calculate) ; ${cible} est une question ${q.type}.`];
+  if (colonne === 'contrainte' && !SAISIES.has(q.type)) return [`Une contrainte porte sur une réponse saisie ; ${cible} (${q.type}) n’en reçoit pas.`];
+  if (colonne === 'filtre_choix' && !CHOIX.has(q.type)) return [`Un filtre de choix porte sur une question à choix ; ${cible} est une question ${q.type}.`];
+  return [];
+}
+
+/**
+ * Les refus d'une expression écrite en texte (utilisateurs avancés), avant le
+ * contrôle de F1 : la colonne sur cette question ; un calcul qui se lit lui-même
+ * (un cycle) ; et, quand les menus savent dire l'expression, les refus du menu —
+ * écrire « . > ${n1} » à la main sur n1 n'en fait pas une comparaison sensée.
+ */
+export function verifierTexte(colonne: Colonne, cible: string, expression: string, def: Pick<DefinitionSaisie, 'questions' | 'listes'>): string[] {
+  const fautes = verifierColonne(colonne, cible, def);
+  if (fautes.length || !expression.trim()) return fautes;
+  const j = decouper(expression);
+  if (colonne === 'calcul' && j?.some((x) => x.t === 'renvoi' && x.v === cible)) {
+    return [`Un calcul ne se lit pas lui-même : \${${cible}} dans le calcul de ${cible} ferait un cycle.`];
+  }
+  const l = lireLogique(colonne, expression, contexteDe(def));
+  return l ? verifierLogique(colonne, cible, l, def) : [];
+}
+
 export function verifierLogique(colonne: Colonne, cible: string, l: Logique, def: Pick<DefinitionSaisie, 'questions' | 'listes'>): string[] {
   const ctx = contexteDe(def);
   const fautes: string[] = [];
@@ -303,9 +340,8 @@ export function verifierLogique(colonne: Colonne, cible: string, l: Logique, def
   if (!ici) return [`La question ${cible} n’existe pas dans le formulaire.`];
   const q = ici.noeud;
   if (!GENRES[colonne].includes(l.genre)) return [`Le menu « ${l.genre} » ne s’emploie pas dans ${colonne}.`];
-  if (colonne === 'calcul' && q.type !== 'calculate') return [`Un calcul se pose sur une question « Calcul » (calculate) ; ${cible} est une question ${q.type}.`];
-  if (colonne === 'contrainte' && !SAISIES.has(q.type)) return [`Une contrainte porte sur une réponse saisie ; ${cible} (${q.type}) n’en reçoit pas.`];
-  if (colonne === 'filtre_choix' && !CHOIX.has(q.type)) return [`Un filtre de choix porte sur une question à choix ; ${cible} est une question ${q.type}.`];
+  const colonneRefusee = verifierColonne(colonne, cible, def);
+  if (colonneRefusee.length) return colonneRefusee;
 
   const autre = (nom: string, role: string) => {
     const x = ctx.noeuds.get(nom);
@@ -338,7 +374,9 @@ export function verifierLogique(colonne: Colonne, cible: string, l: Logique, def
       break;
     }
     case 'chiffres':
-      if (q.type !== 'text' && q.type !== 'integer') fautes.push(`Un nombre de chiffres porte sur une question texte ou entier ; ${cible} est une question ${q.type}.`);
+      // Sur un texte seulement : un entier perd son zéro de tête (012345 devient 12345,
+      // cinq chiffres) et porte un signe moins, et l'expression refuserait une réponse juste.
+      if (q.type !== 'text') fautes.push(`Un nombre de chiffres porte sur une question texte (un code comme 012345 garde son zéro) ; ${cible} est une question ${q.type}.`);
       if (!Number.isInteger(l.min) || !Number.isInteger(l.max) || l.min < 1 || l.max > 30 || l.min > l.max) fautes.push('Le nombre de chiffres va de 1 à 30, le minimum avant le maximum.');
       break;
     case 'copie':
@@ -382,13 +420,25 @@ export function verifierLogique(colonne: Colonne, cible: string, l: Logique, def
     case 'condition': {
       const x = lisibleDepuisCible(l.question, 'Condition');
       if (x && l.operateur === 'coche' && x.noeud.type !== 'select_multiple') fautes.push(`« a coché » se dit d’un choix multiple ; ${l.question} est une question ${x.noeud.type}.`);
-      for (const v of [l.valeur, l.alors, l.sinon]) if ('question' in v) lisibleDepuisCible(v.question, 'Condition');
+      const valeurs = [l.valeur, l.alors, l.sinon].map((v) => ('question' in v ? lisibleDepuisCible(v.question, 'Condition') : null));
+      // Plus grand, plus petit : entre deux nombres ou entre deux dates. « texte > 'abc' »
+      // ne compare rien de sensé sur le téléphone (XPath y ramène les deux à des nombres).
+      if (x && ORDRES.has(l.operateur)) {
+        const v = l.valeur;
+        const fq = familleOrdonnee(x.noeud.type);
+        const fv = 'question' in v ? (valeurs[0] ? familleOrdonnee(valeurs[0].noeud.type) : fq) : 'nombre' in v ? 'nombre' : /^\d{4}-\d{2}-\d{2}$/.test(v.texte) ? 'date' : null;
+        if (fq === null) fautes.push(`Condition : « ${l.operateur} » compare deux nombres ou deux dates ; ${l.question} est une question ${x.noeud.type}. Employez = ou ≠.`);
+        else if (fv !== fq) fautes.push(`Condition : ${l.question} (${fq === 'nombre' ? 'un nombre' : 'une date'}) se compare à ${fq === 'nombre' ? 'un nombre' : 'une date (AAAA-MM-JJ)'} ou à une question du même genre.`);
+      }
       break;
     }
     case 'valeur_liste': {
       const f = CORRESPONDANCES_FICHIERS[l.fichier];
       if (!f) {
-        fautes.push(`La liste ${l.fichier} n’est pas servie par SIIPI. Listes : ${Object.keys(CORRESPONDANCES_FICHIERS).join(', ')}.`);
+        // La liste du personnel porte des noms d'agents : elle n'est jamais servie, et le dire
+        // avec le point ouvert évite qu'on la croie seulement oubliée.
+        const personnel = /^(siipi_)?personnel$/.test(l.fichier) ? ' : elle porte des noms d’agents (DECISIONS_2026-11-12.md § 3, point ouvert 2, non tranché)' : '';
+        fautes.push(`La liste ${l.fichier} n’est pas servie par SIIPI${personnel}. Listes : ${Object.keys(CORRESPONDANCES_FICHIERS).join(', ')}.`);
         break;
       }
       for (const col of [l.colonne, l.cle]) if (!Object.hasOwn(f.colonnes, col)) fautes.push(`La liste ${l.fichier} n’a pas de colonne ${col}. Colonnes : ${Object.keys(f.colonnes).join(', ')}.`);

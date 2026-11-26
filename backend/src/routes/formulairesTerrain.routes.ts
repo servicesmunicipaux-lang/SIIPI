@@ -20,7 +20,7 @@
 //   POST /formulaires-terrain/{id}/editeur                 F1b : une nouvelle version conçue dans l'éditeur
 //   POST /formulaires-terrain/editeur/expression           F8.1 : une logique choisie par les menus (ou une expression écrite), écrite et contrôlée
 //   POST /formulaires-terrain/editeur/lecture              F8.1 : la logique de chaque expression d'une définition, telle que les menus la disent
-//   POST /formulaires-terrain/editeur/import               F8.2 : un XLSForm ouvert dans l'éditeur (seul le fichier est gardé, rangé par son empreinte)
+//   POST /formulaires-terrain/editeur/import?communeId=…  F8.2 : un XLSForm ouvert dans l'éditeur (l'import inscrit, son fichier gardé, rangé par son empreinte)
 //   GET  /formulaires-terrain/versions/{id}/editeur        F8.2 : une version ouverte dans l'éditeur, avec la preuve qu'elle s'y enregistre sans perte
 //
 // L'ÉDITEUR (F1b) N'A PAS DE CONTRÔLE À LUI : la définition qu'il envoie est écrite
@@ -45,7 +45,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeDemandee, communeRequise } from '../perimetre.js';
 import { cheminAbsolu, empreinte, ecrire, lire } from '../services/fichiers.js';
-import { lireXlsForm, type Definition, type OptionsLecture, type ResultatXlsForm } from '../services/xlsform.js';
+import { lireXlsForm, type Definition, type Neutralisation, type OptionsLecture, type ResultatXlsForm } from '../services/xlsform.js';
 import {
   archiveExport,
   controlerDefinition,
@@ -54,7 +54,7 @@ import {
   type NoeudSaisi,
   type ResultatEdition,
 } from '../services/xlsformEcriture.js';
-import { ecrireLogique, lireLogique, lireLogiques, contexteDe, verifierLogique, type Colonne } from '../services/logiqueFormulaire.js';
+import { ecrireLogique, lireLogique, lireLogiques, contexteDe, verifierLogique, verifierTexte, type Colonne } from '../services/logiqueFormulaire.js';
 
 export const formulairesTerrainRouter = Router();
 
@@ -171,11 +171,12 @@ export const definitionEditeeSchema = z
     trace: z.object({ reglage_kobo: texteEdite(200).nullable().optional() }).nullable().optional(),
   });
 // F8.2 : le XLSForm importé dans l'éditeur, que la version nomme comme son point de départ.
-// Son empreinte et son nom suffisent : le fichier est déjà sur le volume (POST /editeur/import).
+// Par l'identifiant de l'import que SIIPI a gardé (POST /editeur/import, migration 113) :
+// un nom et une empreinte envoyés par l'écran se seraient dits de n'importe quel fichier
+// du volume, celui d'une autre commune compris.
 export const importeSchema = z
   .object({
-    nom: z.string().trim().min(1).max(255).refine(sansOctetNul, OCTET_NUL),
-    sha256: z.string().regex(/^[0-9a-f]{64}$/, 'Empreinte SHA-256 attendue (64 caractères hexadécimaux), celle que rend POST /formulaires-terrain/editeur/import.'),
+    id: z.string().uuid('L’identifiant de l’import, celui que rend POST /formulaires-terrain/editeur/import.'),
   })
   .strict();
 export const editeurSchema = z
@@ -210,7 +211,9 @@ const texteLogique = z
   .max(200)
   .refine((t) => !/['"]/.test(t) && !t.includes('${') && sansOctetNul(t), 'Un texte n’a ni apostrophe droite ni guillemet (employez ’), ni « ${ ».');
 const nomQuestion = z.string().regex(/^[A-Za-z_][A-Za-z0-9_.-]{0,99}$/, 'Une question se désigne par son nom, sans espace.');
-const nombreLogique = z.string().regex(/^-?\d+(\.\d+)?$/, 'Un nombre : 12, 0.5, -3.');
+// 15 caractères au plus : le téléphone garde un nombre en double précision, qui arrondit
+// au-delà de 15 chiffres — une borne de 35 chiffres n'y serait plus celle écrite.
+const nombreLogique = z.string().max(15, 'Un nombre a 15 caractères au plus.').regex(/^-?\d+(\.\d+)?$/, 'Un nombre : 12, 0.5, -3.');
 const operateurSchema = z.enum(['=', '!=', '>', '<', '>=', '<=']);
 const valeurQuestionOuTexte = z.union([z.object({ question: nomQuestion }).strict(), z.object({ texte: texteLogique }).strict()]);
 const valeurSchema = z.union([
@@ -238,7 +241,13 @@ export const logiqueSchema = z.discriminatedUnion('genre', [
     genre: z.literal('cascade'),
     conditions: z.array(z.object({ colonne: nomColonne, valeur: valeurQuestionOuTexte }).strict()).max(5),
   }).strict(),
-]);
+]).superRefine((l, ctx) => {
+  // « a coché » se compare à la valeur d'un choix, écrite en texte : la lecture inverse ne
+  // relit que cette forme, et le menu se perdrait à la réouverture du formulaire.
+  if (l.genre === 'condition' && l.operateur === 'coche' && !('texte' in l.valeur)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['valeur'], message: '« a coché » se compare à la valeur d’un choix, écrite en texte ({texte}).' });
+  }
+});
 export const expressionEditeurSchema = z
   .object({
     definition: definitionEditeeSchema,
@@ -419,7 +428,7 @@ function classeurEdite(octets: Buffer) {
 const COLONNES_VERSION = `v.id, v.formulaire_id, v.commune_id, v.numero, v.etat, v.origine, v.version_xlsform, v.fichier_nom, v.fichier_sha256,
   v.fichier_taille, v.copie_de_version_id, v.avis, v.created_at, v.publie_le, v.retire_le, v.motif_retrait,
   v.edite_depuis_version_id, (SELECT e.numero FROM formulaires_terrain_versions e WHERE e.id = v.edite_depuis_version_id) AS edite_depuis_numero,
-  v.importe_fichier_nom, v.importe_fichier_sha256`;
+  v.importe_fichier_nom, v.importe_fichier_sha256, v.importe_id`;
 
 async function inscrireVersion(
   client: PoolClient,
@@ -429,7 +438,7 @@ async function inscrireVersion(
   origine: 'televersement' | 'copie' | 'editeur',
   copieDe: string | null,
   // F8.2 : d'où part une version de l'éditeur (la version ouverte, ou le fichier importé).
-  provenance: { editeDepuis?: string | null; importe?: { nom: string; sha256: string; chemin: string } | null } = {}
+  provenance: { editeDepuis?: string | null; importe?: { id: string; nom: string; sha256: string; chemin: string } | null } = {}
 ) {
   // Deux téléversements du même formulaire se suivent : le second prend le numéro suivant.
   await client.query(`SELECT pg_advisory_xact_lock(hashtext('formulaire_terrain:' || $1))`, [formulaireId]);
@@ -439,11 +448,12 @@ async function inscrireVersion(
   const v = await client.query(
     `INSERT INTO formulaires_terrain_versions
        (formulaire_id, numero, origine, definition, avis, version_xlsform, fichier_nom, fichier_chemin, fichier_sha256, fichier_taille,
-        copie_de_version_id, televerse_par, edite_depuis_version_id, importe_fichier_nom, importe_fichier_sha256, importe_fichier_chemin)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, app.current_user_id(), $12, $13, $14, $15)
+        copie_de_version_id, televerse_par, edite_depuis_version_id, importe_fichier_nom, importe_fichier_sha256, importe_fichier_chemin, importe_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, app.current_user_id(), $12, $13, $14, $15, $16)
      RETURNING id, numero, etat`,
     [formulaireId, numero, origine, JSON.stringify(r.definition), JSON.stringify(r.avis), r.version, f.nom, f.chemin, f.sha256, f.taille, copieDe,
-     provenance.editeDepuis ?? null, provenance.importe?.nom ?? null, provenance.importe?.sha256 ?? null, provenance.importe?.chemin ?? null]
+     provenance.editeDepuis ?? null, provenance.importe?.nom ?? null, provenance.importe?.sha256 ?? null, provenance.importe?.chemin ?? null,
+     provenance.importe?.id ?? null]
   );
   await client.query('UPDATE formulaires_terrain SET updated_at = now() WHERE id = $1', [formulaireId]);
   return v.rows[0] as { id: string; numero: number; etat: string };
@@ -585,15 +595,21 @@ formulairesTerrainRouter.post(
     if (!cible) throw new ApiError(400, `La question ${d.question} n’est pas dans la définition envoyée. Enregistrez son nom, puis recommencez.`);
     let expression: string;
     let auxiliaires: Array<{ repetition: string; noeud: NoeudSaisi }> = [];
+    // Le menu et le texte passent les MÊMES refus : le texte n'est pas une porte de côté.
     if (d.logique) {
       const fautes = verifierLogique(colonne, d.question, d.logique, saisie);
       if (fautes.length) throw new ApiError(400, `Logique refusée pour ${d.question} : ${fautes.join(' ')}`);
-      if (colonne === 'contrainte' && !d.message_contrainte?.fr?.trim()) {
-        throw new ApiError(400, 'Une contrainte se dit à l’agent quand sa réponse est refusée : donnez son message en français (et en arabe).');
-      }
       ({ expression, auxiliaires } = ecrireLogique(d.logique));
     } else {
       expression = (d.expression ?? '').trim();
+      const fautes = expression ? verifierTexte(colonne, d.question, expression, saisie) : [];
+      if (fautes.length) throw new ApiError(400, `Expression refusée pour ${d.question} : ${fautes.join(' ')}`);
+    }
+    // Le message, en français ET en arabe : un agent arabophone lirait sinon le message de
+    // repli. Celui envoyé, ou, s'il ne l'est pas, celui que la question porte déjà.
+    const message = d.message_contrainte !== undefined ? d.message_contrainte : cible.noeud.message_contrainte ?? null;
+    if (colonne === 'contrainte' && expression && !(message?.fr?.trim() && message?.ar?.trim())) {
+      throw new ApiError(400, 'Une contrainte se dit à l’agent quand sa réponse est refusée : donnez son message en français et en arabe.');
     }
     // Le compteur d'une répétition n'est posé que s'il n'y est pas déjà.
     const presents = new Set(contexteDe(saisie).noeuds.keys());
@@ -614,6 +630,7 @@ formulairesTerrainRouter.post(
       });
     const essai: DefinitionSaisie = { ...saisie, questions: placer(saisie.questions) };
     const r = controlerDefinition(essai);
+    if (expression) exigerSansNeutralise(d.question, expression, r.neutralisations);
     const vises = new Set([d.question, ...auxiliaires.map((a) => a.noeud.nom)]);
     const erreurs = r.erreurs.filter((e) => e.element !== null && vises.has(e.element));
     res.json({
@@ -630,6 +647,24 @@ formulairesTerrainRouter.post(
   })
 );
 
+/**
+ * Une expression qui lirait un élément neutralisé (le nom d'un agent, l'identifiant du
+ * téléphone, pulldata sur la liste du personnel) — ou posée sur un élément neutralisé —
+ * est refusée en 400, avec le point ouvert. Le contrôle de F1 neutraliserait le calcul
+ * en silence : rien ne fuirait, mais l'éditeur laisserait bâtir sur des noms d'agents,
+ * ce que DECISIONS_2026-11-12.md § 3 laisse à une décision écrite. Les neutralisations
+ * sont celles du contrôle du formulaire, rendues même s'il est refusé ailleurs.
+ */
+function exigerSansNeutralise(cible: string, expression: string, neutralisations: Record<string, Neutralisation>) {
+  const dire = (quoi: string, m: Neutralisation): never => {
+    throw new ApiError(400, `${quoi} : ${m.motif_fr} Aucune contrainte, aucun calcul ni aucun filtre ne s’appuie sur un élément neutralisé tant que la FNCT n’a pas tranché (${m.point_ouvert}, non tranché).`);
+  };
+  for (const nom of [...expression.matchAll(/\$\{([^}]*)\}/g)].map((x) => x[1].trim())) {
+    if (nom !== cible && Object.hasOwn(neutralisations, nom)) dire(`L’expression de ${cible} lit ${nom}, neutralisé`, neutralisations[nom]);
+  }
+  if (Object.hasOwn(neutralisations, cible)) dire(`${cible} est neutralisé, ou le deviendrait avec cette expression`, neutralisations[cible]);
+}
+
 // F8.1 : à l'ouverture de l'éditeur, la logique de chaque expression, telle que les menus la disent.
 formulairesTerrainRouter.post(
   '/editeur/lecture',
@@ -640,23 +675,51 @@ formulairesTerrainRouter.post(
   })
 );
 
+/**
+ * La commune où l'appelant conçoit : la FNCT, le national (sans communeId) ; le
+ * directeur, sa commune (comme au téléversement). Hors périmètre : introuvable.
+ */
+async function communeDeConception(req: Request, refusFnct: string): Promise<string | null> {
+  if (estFnct(req)) {
+    if (typeof req.query.communeId === 'string' && req.query.communeId !== '') throw new ApiError(403, refusFnct);
+    return null;
+  }
+  const communeId = communeRequise(req);
+  const ok = await queryOne<{ ok: boolean }>('SELECT app.peut_emettre_document($1) AS ok', [communeId]);
+  if (!ok?.ok) throw new ApiError(404, 'Commune introuvable.');
+  return communeId;
+}
+
 // F8.2 : un XLSForm (Kobo, ou un export de SIIPI) ouvert dans l'éditeur. Le fichier passe
-// le contrôle de F1 ; il est gardé sur le volume, rangé par son empreinte, pour que la
-// version que l'on enregistrera depuis l'éditeur le nomme ; aucune version n'est créée.
-// La définition est réécrite et relue : ce qui ne s'enregistrerait pas à l'identique est nommé.
+// le contrôle de F1 ; il est inscrit (imports_editeur, migration 113 : la commune, le nom
+// tel que déposé, l'empreinte, l'auteur) et gardé sur le volume, rangé par son empreinte,
+// dans la même transaction — un fichier sur le volume a toujours sa ligne. La version que
+// l'on enregistrera depuis l'éditeur nomme cet import par son identifiant ; aucune version
+// n'est créée ici. La définition est réécrite et relue : ce qui ne s'enregistrerait pas à
+// l'identique est nommé.
 formulairesTerrainRouter.post(
   '/editeur/import',
   ...roles,
   asyncHandler(async (req, res) => {
     const d = fichierFormulaireSchema.parse(req.body);
+    const communeId = await communeDeConception(req, 'La FNCT importe pour ses formulaires nationaux ; une commune, pour les siens. Retirez communeId.');
     const f = lireFichier(d.contenu, optionsDe(d));
     if (!f.resultat.valide || !f.resultat.definition) return refuserFichier(res, f.resultat);
     const lue = f.resultat.definition;
     const def = d.code && d.code !== lue.formulaire.id ? { ...lue, formulaire: { ...lue.formulaire, id: d.code } } : lue;
-    await conserver(f);
+    const id = await withTransaction(async (client) => {
+      const r = await client.query<{ id: string }>(
+        `INSERT INTO imports_editeur (commune_id, nom, sha256, chemin, taille, cree_par)
+         VALUES ($1, $2, $3, $4, $5, app.current_user_id()) RETURNING id`,
+        [communeId, d.nomFichier, f.sha256, f.chemin, f.octets.length]
+      );
+      // Dans la transaction, après la ligne : un fichier sur le volume a toujours la sienne.
+      await conserver(f);
+      return r.rows[0].id;
+    }).catch(traduireErreur);
     const o = ouvrirDansEditeur(def);
     res.json({
-      fichier: { nom: d.nomFichier, sha256: f.sha256 },
+      fichier: { id, nom: d.nomFichier, sha256: f.sha256 },
       avis: f.resultat.avis,
       resume: f.resultat.resume,
       definition: o.definition,
@@ -667,30 +730,42 @@ formulairesTerrainRouter.post(
   })
 );
 
+// Ce qui ne dit pas d'où part un formulaire : les métadonnées (start, end… que tout
+// formulaire Kobo porte), les groupes et les répétitions (des contenants).
+const NON_SIGNIFICATIFS = new Set(['start', 'end', 'today', 'deviceid', 'username', 'phonenumber', 'audit', 'start-geopoint', 'simserial', 'subscriberid', 'email', 'groupe', 'repetition']);
+
 /**
- * Le fichier importé que nomme une version de l'éditeur (F8.2), relu sur le volume :
- * la provenance n'est inscrite que si le fichier y est, qu'il passe le contrôle de F1,
- * et que la définition envoyée en garde au moins une question — sans quoi n'importe
- * quelle version se dirait née de n'importe quel fichier.
+ * L'import que nomme une version de l'éditeur (F8.2), par son identifiant : un import
+ * de CE périmètre (la commune du formulaire, ou le national pour la FNCT ; introuvable
+ * sinon, 404 — un autre périmètre ne se devine pas), son fichier relu sur le volume et
+ * passé au contrôle de F1, et une définition qui en garde au moins la moitié des
+ * questions (métadonnées, contenants et éléments neutralisés mis à part) — sans quoi
+ * une version se dirait partie d'un fichier dont elle ne garde que « debut ».
  */
-async function fichierImporte(i: { nom: string; sha256: string }, questions: NoeudSaisi[]) {
-  const chemin = `_formulaires_terrain/${i.sha256.slice(0, 2)}/${i.sha256}.xlsx`;
+async function fichierImporte(importId: string, communeId: string | null, questions: NoeudSaisi[]) {
+  const i = await queryOne<{ id: string; nom: string; sha256: string; chemin: string }>(
+    'SELECT id, nom, sha256, chemin FROM imports_editeur WHERE id = $1 AND commune_id IS NOT DISTINCT FROM $2', [importId, communeId]
+  );
+  if (!i) throw new ApiError(404, 'Fichier importé introuvable dans ce périmètre : importez-le dans l’éditeur (POST /formulaires-terrain/editeur/import), puis enregistrez avec l’identifiant rendu.');
   let octets: Buffer;
   try {
-    octets = await lire(chemin);
+    octets = await lire(i.chemin);
   } catch {
-    throw new ApiError(409, 'Le fichier importé n’est pas sur le volume de stockage : importez-le de nouveau dans l’éditeur, puis enregistrez.');
+    throw new ApiError(409, 'Le fichier importé n’est plus sur le volume de stockage : restaurez-le depuis la sauvegarde, ou importez-le de nouveau.');
   }
   if (empreinte(octets) !== i.sha256) throw new ApiError(409, 'Le fichier importé a changé sur le volume : importez-le de nouveau dans l’éditeur.');
   const lu = lireXlsForm(octets, { nomFichier: i.nom });
   if (!lu.definition) throw new ApiError(409, 'Le fichier importé n’est pas un formulaire accepté par SIIPI : il ne peut pas être le départ d’une version.');
-  const nomsDe = (noeuds: Array<{ nom: string; enfants?: unknown[] }>): string[] =>
-    noeuds.flatMap((q) => [q.nom, ...nomsDe((q.enfants ?? []) as Array<{ nom: string; enfants?: unknown[] }>)]);
-  const depart = new Set(nomsDe(lu.definition.questions));
-  if (!nomsDe(questions).some((n) => depart.has(n))) {
-    throw new ApiError(409, 'La définition envoyée ne garde aucune question du fichier importé : elle n’en est pas partie. Retirez importe, ou partez de ce fichier.');
+  type Lu = { nom: string; type: string; neutralise?: unknown; enfants?: Lu[] };
+  const significatifs = (noeuds: Lu[]): string[] =>
+    noeuds.flatMap((q) => [...(NON_SIGNIFICATIFS.has(q.type) || q.neutralise ? [] : [q.nom]), ...significatifs(q.enfants ?? [])]);
+  const depart = significatifs(lu.definition.questions as Lu[]);
+  const gardees = new Set(significatifs(questions as Lu[]));
+  const partagees = depart.filter((n) => gardees.has(n)).length;
+  if (depart.length === 0 || partagees * 2 < depart.length) {
+    throw new ApiError(409, `La définition envoyée ne garde que ${partagees} des ${depart.length} questions du fichier importé (métadonnées, groupes et éléments neutralisés mis à part) : elle n’en est pas partie. Retirez importe, ou partez de ce fichier.`);
   }
-  return { nom: i.nom, sha256: i.sha256, chemin };
+  return { id: i.id, nom: i.nom, sha256: i.sha256, chemin: i.chemin };
 }
 
 formulairesTerrainRouter.post(
@@ -699,16 +774,7 @@ formulairesTerrainRouter.post(
   asyncHandler(async (req, res) => {
     const d = editeurSchema.parse(req.body);
     // La FNCT conçoit des formulaires nationaux ; une commune, les siens (comme au téléversement).
-    let communeId: string | null = null;
-    if (estFnct(req)) {
-      if (typeof req.query.communeId === 'string' && req.query.communeId !== '') {
-        throw new ApiError(403, 'La FNCT conçoit des formulaires nationaux, qu’elle affecte ensuite ; une commune conçoit les siens. Retirez communeId.');
-      }
-    } else {
-      communeId = communeRequise(req);
-      const ok = await queryOne<{ ok: boolean }>('SELECT app.peut_emettre_document($1) AS ok', [communeId]);
-      if (!ok?.ok) throw new ApiError(404, 'Commune introuvable.');
-    }
+    const communeId = await communeDeConception(req, 'La FNCT conçoit des formulaires nationaux, qu’elle affecte ensuite ; une commune conçoit les siens. Retirez communeId.');
     const saisie = saisieDe(d.definition, 1);
     // F1b.8 : parti d'un formulaire type — pour la commune comme pour la FNCT, la version
     // publiée d'un formulaire type de la bibliothèque nationale. La provenance n'est
@@ -735,10 +801,9 @@ formulairesTerrainRouter.post(
     }
     const r = controlerDefinition(saisie);
     if (!r.valide || !r.definition) return refuserEdition(res, r);
-    const importe = d.importe ? await fichierImporte(d.importe, saisie.questions) : null;
+    const importe = d.importe ? await fichierImporte(d.importe.id, communeId, saisie.questions) : null;
     const def = r.definition;
     const c = classeurEdite(r.octets);
-    await conserver(c);
     try {
       const sortie = await withTransaction(async (client) => {
         const form = await client.query<{ id: string }>(
@@ -752,6 +817,9 @@ formulairesTerrainRouter.post(
           { definition: def, avis: r.avis, version: def.formulaire.version },
           'editeur', null, { importe }
         );
+        // Le classeur s'écrit en dernier, dans la transaction : un code déjà pris (409) ou
+        // un refus de la base ne laisse aucun fichier sans ligne sur le volume.
+        await conserver(c);
         return { formulaireId: form.rows[0].id, version };
       });
       res.status(201).json({ ...sortie, avis: r.avis, resume: r.resume });
@@ -793,7 +861,6 @@ formulairesTerrainRouter.post(
         message: `Le form_id du fichier (${lue.formulaire.id}) n’est pas le code donné (${d.code}) : la définition porte le code donné.`,
       });
     }
-    await conserver(f);
     try {
       const sortie = await withTransaction(async (client) => {
         const form = await client.query<{ id: string }>(
@@ -807,6 +874,8 @@ formulairesTerrainRouter.post(
           { definition: def, avis, version: def.formulaire.version },
           'televersement', null
         );
+        // En dernier, dans la transaction : un refus ne laisse aucun fichier sans ligne.
+        await conserver(f);
         return { formulaireId: form.rows[0].id, version };
       });
       res.status(201).json({ ...sortie, avis, resume: f.resultat.resume });
@@ -923,7 +992,6 @@ formulairesTerrainRouter.put(
     const r = controlerDefinition(saisieDe(d.definition, v.numero, v.code));
     if (!r.valide || !r.definition) return refuserEdition(res, r);
     const c = classeurEdite(r.octets);
-    await conserver(c);
     try {
       const sortie = await withTransaction(async (client) => {
         await client.query(`SELECT pg_advisory_xact_lock(hashtext('formulaire_terrain:' || $1))`, [v.formulaire_id]);
@@ -938,6 +1006,8 @@ formulairesTerrainRouter.put(
         // Publiée ou retirée entre la lecture et l'écriture : rien n'est changé, et c'est dit.
         if (maj.rowCount === 0) throw new ApiError(409, `La version ${v.numero} n’est plus un brouillon : enregistrez une nouvelle version.`);
         await client.query('UPDATE formulaires_terrain SET updated_at = now() WHERE id = $1', [v.formulaire_id]);
+        // En dernier, dans la transaction : un refus ne laisse aucun fichier sans ligne.
+        await conserver(c);
         return maj.rows[0];
       });
       res.json({ formulaireId: v.formulaire_id, version: sortie, avis: r.avis, resume: r.resume });
@@ -1058,16 +1128,18 @@ formulairesTerrainRouter.post(
         message: `Le form_id du fichier (${def.formulaire.id}) n’est pas le code du formulaire (${form.code}) : la version est rangée sous ce formulaire.`,
       });
     }
-    await conserver(f);
     try {
-      const version = await withTransaction((client) =>
-        inscrireVersion(
+      const version = await withTransaction(async (client) => {
+        const v = await inscrireVersion(
           client, form.id,
           { nom: d.nomFichier, chemin: f.chemin, sha256: f.sha256, taille: f.octets.length },
           { definition: def, avis, version: def.formulaire.version },
           'televersement', null
-        )
-      );
+        );
+        // En dernier, dans la transaction : un refus ne laisse aucun fichier sans ligne.
+        await conserver(f);
+        return v;
+      });
       res.status(201).json({ formulaireId: form.id, version, avis, resume: f.resultat.resume });
     } catch (err) {
       traduireErreur(err);
@@ -1103,7 +1175,7 @@ formulairesTerrainRouter.post(
     ))?.n ?? 1;
     const r = controlerDefinition(saisieDe(d.definition, prevu, form.code));
     if (!r.valide || !r.definition) return refuserEdition(res, r);
-    const importe = d.importe ? await fichierImporte(d.importe, saisieDe(d.definition, prevu, form.code).questions) : null;
+    const importe = d.importe ? await fichierImporte(d.importe.id, form.commune_id, saisieDe(d.definition, prevu, form.code).questions) : null;
     const def = r.definition;
     const avis = [...r.avis, ...avisCode];
     const paramsDoublon = [form.id, JSON.stringify(def), !d.definition.formulaire.version];
@@ -1117,7 +1189,6 @@ formulairesTerrainRouter.post(
     const avant = await queryOne<{ id: string; numero: number; etat: string }>(SQL_DOUBLON, paramsDoublon);
     if (avant) return dejaLa(avant);
     const c = classeurEdite(r.octets);
-    await conserver(c);
     try {
       const sortie = await withTransaction(async (client) => {
         await client.query(`SELECT pg_advisory_xact_lock(hashtext('formulaire_terrain:' || $1))`, [form.id]);
@@ -1136,6 +1207,8 @@ formulairesTerrainRouter.post(
           { definition: def, avis, version: def.formulaire.version },
           'editeur', null, { editeDepuis: d.editeDepuisVersionId ?? null, importe }
         );
+        // En dernier, dans la transaction : un 409 ne laisse aucun fichier sans ligne.
+        await conserver(c);
         return { existant: null, version };
       });
       if (sortie.existant) return dejaLa(sortie.existant);

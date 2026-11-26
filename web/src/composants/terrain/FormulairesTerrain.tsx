@@ -200,7 +200,7 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
     setEnCours(true);
     try {
       const lu = await lireFichierLocal(fi);
-      const r = await api.importerDansEditeur(lu);
+      const r = await api.importerDansEditeur(fnct ? null : communeId, lu);
       setEditeur({
         mode: 'import',
         fichier: r.fichier,

@@ -82,7 +82,7 @@ export type DepartEditeur =
   | { mode: 'nouveau' }
   | { mode: 'version'; formulaireId: string; code: string; versionId: string; etat: string; origine: string; definition: unknown; ouverture?: Ouverture }
   | { mode: 'type'; versionId: string; definition: unknown; ouverture?: Ouverture }
-  | { mode: 'import'; fichier: { nom: string; sha256: string }; definition: unknown; ouverture: Ouverture };
+  | { mode: 'import'; fichier: { id: string; nom: string; sha256: string }; definition: unknown; ouverture: Ouverture };
 
 const LISTES_SERVIES = ['siipi_engins', 'siipi_circuits', 'siipi_points'] as const;
 const TYPES_COURANTS = ['text', 'integer', 'decimal', 'date', 'datetime', 'select_one', 'select_multiple', 'image', 'audio', 'geopoint', 'note', 'calculate'] as const;
@@ -188,7 +188,13 @@ export function EditeurFormulaire({
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
   const [apercu, setApercu] = useState(false);
-  const [logiques, setLogiques] = useState<Logiques>(() => (depart.mode === 'nouveau' ? {} : ((depart.ouverture?.logiques ?? {}) as Logiques)));
+  // La logique relue, par la CLÉ d'écran de la question, pas par son nom : renommer une
+  // question ne doit pas lui faire perdre son menu (elle s'afficherait « texte seulement »).
+  const [logiques, setLogiques] = useState<Logiques>(() => {
+    if (depart.mode === 'nouveau') return {};
+    const parNom = (depart.ouverture?.logiques ?? {}) as Logiques;
+    return Object.fromEntries([...tous(etat.questions)].filter((q) => parNom[q.nom]).map((q) => [q.cle, parNom[q.nom]]));
+  });
   const ouverture = depart.mode === 'nouveau' ? null : depart.ouverture ?? null;
   const cadre = useRef<HTMLDivElement>(null);
   // Ouvert depuis le bas de l'écran (une version, un formulaire type) : il vient sous les yeux.
@@ -363,7 +369,7 @@ export function EditeurFormulaire({
   // F8.1 : l'expression rendue par l'API est posée telle quelle ; le compteur d'une
   // répétition (nombre de répétitions) va dans sa répétition, s'il n'y est pas déjà.
   // Sans réponse (r nul), la colonne est effacée.
-  const appliquerLogique = (nom: string, colonne: ColonneLogique, r: ExpressionEditeur | null, message: Libelle | null) => {
+  const appliquerLogique = (cle: string, nom: string, colonne: ColonneLogique, r: ExpressionEditeur | null, message: Libelle | null) => {
     modifier((e) => {
       const c = cheminDe(e.questions, nom);
       if (!c) return e;
@@ -377,7 +383,7 @@ export function EditeurFormulaire({
       }
       return { ...e, questions };
     });
-    setLogiques((l) => ({ ...l, [nom]: { ...l[nom], [colonne]: (r?.logique ?? null) as LogiqueEditeur | null } }));
+    setLogiques((l) => ({ ...l, [cle]: { ...l[cle], [colonne]: (r?.logique ?? null) as LogiqueEditeur | null } }));
   };
   // Ce que les menus proposent : chaque question, et la répétition qui la contient.
   const questionsConnues = useMemo(() => {
@@ -426,7 +432,7 @@ export function EditeurFormulaire({
           : await api.creerFormulaireEditeur(fnct ? null : communeId, {
               definition,
               ...(depart.mode === 'type' ? { depuisVersionId: depart.versionId } : {}),
-              ...(depart.mode === 'import' ? { importe: depart.fichier } : {}),
+              ...(depart.mode === 'import' ? { importe: { id: depart.fichier.id } } : {}),
             });
       onEnregistre(r.formulaireId, t(brouillonEditeur ? 'editeurFormulaire.reenregistre' : 'editeurFormulaire.enregistre', { n: r.version.numero }));
     } catch (err) {
@@ -583,9 +589,9 @@ export function EditeurFormulaire({
               onListe={(nom, choix) => modifier((e) => ({ ...e, listes: { ...e.listes, [nom]: choix } }))}
               logique={{
                 connues: questionsConnues,
-                lues: logiques[choisi.nom] ?? {},
+                lues: logiques[choisi.cle] ?? {},
                 definition: () => versDefinition(etat),
-                onAppliquer: (colonne, r, message) => appliquerLogique(choisi.nom, colonne, r, message),
+                onAppliquer: (colonne, r, message) => appliquerLogique(choisi.cle, choisi.nom, colonne, r, message),
               }}
             />
           ) : (

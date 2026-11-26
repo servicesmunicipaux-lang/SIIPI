@@ -253,14 +253,26 @@ que le téléversement refuserait (`POST /formulaires-terrain/editeur/expression
 **« Nombre de répétitions » ne s'écrit pas `count()`**, que le cadrage (F0 § 3.6) laisse à une décision écrite : il s'écrit `sum()` sur un
 compteur, la façon de faire de Kobo, que toutes les applications lisent.
 
-**Une contrainte choisie par les menus exige son message** à l'agent, en français (et en arabe) : `message_contrainte`.
+**Une contrainte exige son message** à l'agent, **en français et en arabe** (`message_contrainte`), qu'elle vienne des menus ou du texte :
+un message en une seule langue est refusé (400) — un agent arabophone lirait sinon le message de repli.
 
 **Le menu a un sens dans ce formulaire, ou il est refusé** en mots (400), avant tout contrôle : des bornes sur un texte, une cascade sur une
 colonne que la liste n'a pas (les colonnes sont nommées), une somme d'une question qui n'est pas un nombre, une liste que SIIPI ne sert pas,
-une question d'une répétition lue hors d'elle (sauf par une somme), un calcul posé sur une question saisie. Un texte d'un menu ne porte ni
+une question d'une répétition lue hors d'elle (sauf par une somme), un calcul posé sur une question saisie, un nombre de chiffres ailleurs
+que sur un texte (un entier perd son zéro de tête), « plus grand / plus petit que » entre autre chose que deux nombres ou deux dates, « a
+coché » comparé à autre chose qu'un texte, un nombre de plus de 15 caractères (le téléphone l'arrondirait). Un texte d'un menu ne porte ni
 apostrophe droite ni guillemet (l'apostrophe typographique ’ convient).
 
-**L'éditeur d'expression en texte** reste ouvert aux utilisateurs avancés ; le texte est contrôlé par le même serveur. **La lecture inverse**
+**Rien ne s'appuie sur un élément neutralisé** (§ 8) : une expression — menu ou texte — qui lit un élément neutralisé (le compte qui saisit,
+un nom d'agent, `pulldata` sur la liste du personnel), ou posée sur l'un d'eux, est refusée (400) avec le point ouvert de
+`DECISIONS_2026-11-12.md` § 3. Le contrôle de F1 l'aurait neutralisée en silence ; l'éditeur ne laisse pas bâtir dessus.
+
+**L'éditeur d'expression en texte** reste ouvert aux utilisateurs avancés ; le texte est contrôlé par le même serveur, et **passe les mêmes
+refus que les menus** : la colonne sur cette question (un filtre sur une question à choix, un calcul sur une question « Calcul »), un calcul
+qui se lit lui-même, et, quand les menus savent dire l'expression, tous les refus du menu (`. > ${n1}` sur `n1` est une comparaison à
+soi-même). **La grammaire est celle du téléphone** (§ 6) : le contrôle de F1 analyse chaque expression selon les règles de l'analyseur de
+l'application (`mobile/lib/moteur/expression/analyseur.dart`, précédences de XPath 1.0) ; `${a} +`, `${a} ${b}` ou `if(,1,2)` sont
+refusés au serveur, pas au milieu d'une collecte. **La lecture inverse**
 (`POST /formulaires-terrain/editeur/lecture`) reconnaît une expression que les menus savent dire, même écrite dans Kobo avec d'autres
 espaces (`zone=${zone}`), et ne réécrit rien : l'expression gardée reste le texte de son auteur tant qu'on ne change pas le menu. Une
 expression que les menus ne savent pas dire reste du texte.
@@ -269,6 +281,10 @@ expression que les menus ne savent pas dire reste du texte.
 un fichier, `GET /formulaires-terrain/versions/{id}/editeur` pour une version gardée). L'API réécrit la définition comme l'éditeur
 l'enregistrerait, la fait relire par le contrôle de F1, et la compare à la définition lue (hors numéros de ligne) : `sansPerte`, et chaque
 écart nommé — jamais corrigé en silence. Le formulaire de référence de la FNCT s'ouvre et s'enregistre sans modification à l'identique
-(campagne `editeur-complet`). Une version enregistrée depuis l'éditeur dit d'où elle part : `edite_depuis_version_id` (la version du même
-formulaire ouverte) ou `importe_fichier_*` (le fichier importé, gardé sur le volume, rangé par son empreinte) ; cette provenance ne change
-jamais (migration 112).
+(campagne `editeur-complet`). **Un import est inscrit** (`imports_editeur`, migration 113 : sa commune ou le national, le nom tel que
+déposé, l'empreinte, l'auteur), et son fichier écrit sur le volume dans la même transaction. Une version enregistrée depuis l'éditeur dit
+d'où elle part : `edite_depuis_version_id` (la version du même formulaire ouverte) ou **`importe_id`**, un import **de son périmètre**
+(404 sinon), dont la base recopie et vérifie le nom, l'empreinte et le chemin (`importe_fichier_*`), et dont la définition garde au moins
+la moitié des questions (métadonnées, groupes et éléments neutralisés mis à part) ; cette provenance ne change jamais, NULL compris, et la
+version de départ ne s'efface pas (migrations 112 et 113). Un classeur n'est écrit sur le volume qu'avec la ligne qui le nomme, dans la
+même transaction : un refus (un code déjà pris, 409) n'y laisse aucun fichier.

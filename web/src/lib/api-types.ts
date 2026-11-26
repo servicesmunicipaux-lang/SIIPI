@@ -35288,8 +35288,8 @@ export interface paths {
                         /** Format: uuid */
                         depuisVersionId?: string;
                         importe?: {
-                            nom: string;
-                            sha256: string;
+                            /** Format: uuid */
+                            id: string;
                         };
                     };
                 };
@@ -35396,7 +35396,7 @@ export interface paths {
         put?: never;
         /**
          * Créer un formulaire dans l’éditeur (version 1, brouillon) (F1b)
-         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. La FNCT : un formulaire national (sans communeId) ; le directeur : un formulaire de sa commune. Le code est definition.formulaire.id. depuisVersionId (F1b.8) : la version du formulaire type dont il est parti — pour la commune comme pour la FNCT, la version publiée d’un formulaire type (403 sinon) ; la définition envoyée doit en garder au moins une question (409 sinon). Une question qui n’est ni un groupe ni une répétition ne porte pas d’enfants (400). Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, suivie du numéro de la version (AAAAMMJJhhmmss_v1). F8.2 : importe, le fichier importé dans l’éditeur (POST /formulaires-terrain/editeur/import) : 409 s’il n’est plus sur le volume, ou si la définition n’en garde aucune question ; pas avec depuisVersionId (400).
+         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. La FNCT : un formulaire national (sans communeId) ; le directeur : un formulaire de sa commune. Le code est definition.formulaire.id. depuisVersionId (F1b.8) : la version du formulaire type dont il est parti — pour la commune comme pour la FNCT, la version publiée d’un formulaire type (403 sinon) ; la définition envoyée doit en garder au moins une question (409 sinon). Une question qui n’est ni un groupe ni une répétition ne porte pas d’enfants (400). Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, suivie du numéro de la version (AAAAMMJJhhmmss_v1). F8.2 : importe {id}, l’import rendu par POST /formulaires-terrain/editeur/import, de la même commune (ou national pour la FNCT ; 404 sinon) : 409 si son fichier n’est plus sur le volume, ou si la définition n’en garde pas la moitié des questions (métadonnées, groupes et éléments neutralisés mis à part) ; pas avec depuisVersionId (400). Le classeur n’est écrit sur le volume qu’avec la version, dans la même transaction : un refus n’y laisse rien.
          */
         post: {
             parameters: {
@@ -35441,8 +35441,8 @@ export interface paths {
                         /** Format: uuid */
                         depuisVersionId?: string;
                         importe?: {
-                            nom: string;
-                            sha256: string;
+                            /** Format: uuid */
+                            id: string;
                         };
                     };
                 };
@@ -35591,7 +35591,7 @@ export interface paths {
         put?: never;
         /**
          * Enregistrer une nouvelle version conçue dans l’éditeur (F1b)
-         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. Numérotée à la suite, en brouillon ; elle porte le code du formulaire. Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, suivie du numéro de la version (AAAAMMJJhhmmss_v3). Un double envoi ne crée pas de seconde version : quand la dernière version est un brouillon de l’éditeur à la même définition, elle est rendue (200). F8.2 : editeDepuisVersionId, la version de ce formulaire ouverte dans l’éditeur (404 sinon) ; ou importe, le fichier importé dans l’éditeur (409 s’il n’est plus sur le volume, ou si la définition n’en garde aucune question) — pas les deux (400).
+         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. Numérotée à la suite, en brouillon ; elle porte le code du formulaire. Sans version XLSForm envoyée, SIIPI la date à la seconde de Tunis, suivie du numéro de la version (AAAAMMJJhhmmss_v3). Un double envoi ne crée pas de seconde version : quand la dernière version est un brouillon de l’éditeur à la même définition, elle est rendue (200). F8.2 : editeDepuisVersionId, la version de ce formulaire ouverte dans l’éditeur (404 sinon) ; ou importe {id}, un import de la commune du formulaire (404 sinon ; 409 si son fichier n’est plus sur le volume, ou si la définition n’en garde pas la moitié des questions) — pas les deux (400).
          */
         post: {
             parameters: {
@@ -35636,8 +35636,8 @@ export interface paths {
                         /** Format: uuid */
                         editeDepuisVersionId?: string;
                         importe?: {
-                            nom: string;
-                            sha256: string;
+                            /** Format: uuid */
+                            id: string;
                         };
                     };
                 };
@@ -36012,7 +36012,7 @@ export interface paths {
         put?: never;
         /**
          * Écrire et contrôler une contrainte, un calcul ou un filtre de choix (F8.1)
-         * @description Une logique choisie par les menus (logique), ou une expression écrite en texte par un utilisateur avancé (expression) : l’une ou l’autre. La logique est écrite en expression XLSForm — c’est ce texte que garde la définition, jamais la logique —, posée dans la définition envoyée, puis le formulaire entier passe le contrôle de F1 ; les erreurs rendues sont celles de la question (et du compteur posé avec elle). Un menu qui n’a pas de sens dans ce formulaire (des bornes sur un texte, une cascade sur une colonne absente de la liste, une somme d’une question qui n’est pas un nombre) est refusé en 400. Une contrainte choisie par les menus exige son message en français. « Nombre de répétitions » s’écrit sum() sur un compteur (calculate qui vaut 1) posé dans la répétition, rendu dans auxiliaires : count() attend une décision écrite (cadrage F0 § 3.6). Rien n’est enregistré.
+         * @description Une logique choisie par les menus (logique), ou une expression écrite en texte par un utilisateur avancé (expression) : l’une ou l’autre. La logique est écrite en expression XLSForm — c’est ce texte que garde la définition, jamais la logique —, posée dans la définition envoyée, puis le formulaire entier passe le contrôle de F1 ; les erreurs rendues sont celles de la question (et du compteur posé avec elle). Un menu qui n’a pas de sens dans ce formulaire (des bornes sur un texte, une cascade sur une colonne absente de la liste, une somme d’une question qui n’est pas un nombre, « plus grand que » entre autre chose que deux nombres ou deux dates, un nombre de chiffres ailleurs que sur un texte) est refusé en 400. Une expression écrite en texte passe les mêmes refus : la colonne sur cette question, un calcul qui se lit lui-même, et ceux du menu quand les menus savent la dire ; le contrôle de F1 en vérifie la grammaire (celle du téléphone). Une contrainte exige son message en français ET en arabe (400), menu ou texte. Une expression qui lit un élément neutralisé (un nom d’agent, pulldata sur la liste du personnel), ou posée sur l’un d’eux, est refusée en 400 avec le point ouvert de DECISIONS_2026-11-12.md § 3. « Nombre de répétitions » s’écrit sum() sur un compteur (calculate qui vaut 1) posé dans la répétition, rendu dans auxiliaires : count() attend une décision écrite (cadrage F0 § 3.6). Rien n’est enregistré.
          */
         post: {
             parameters: {
@@ -36378,11 +36378,13 @@ export interface paths {
         put?: never;
         /**
          * Ouvrir un XLSForm dans l’éditeur (F8.2)
-         * @description Le fichier passe le contrôle du téléversement (F1) ; il est gardé sur le volume, rangé par son empreinte, pour que la version enregistrée depuis l’éditeur le nomme (importe : {nom, sha256}). Aucun formulaire ni aucune version n’est créé. La définition est réécrite puis relue : sansPerte dit si elle s’enregistrerait à l’identique, ecarts nomme ce qui changerait.
+         * @description Le fichier passe le contrôle du téléversement (F1) ; l’import est inscrit (imports_editeur : la commune, le nom tel que déposé, l’empreinte, l’auteur) et son fichier gardé sur le volume, rangé par son empreinte, dans la même transaction. La FNCT importe pour le national (sans communeId) ; le directeur, pour sa commune. La version enregistrée depuis l’éditeur nomme l’import par son identifiant (importe : {id}). Aucun formulaire ni aucune version n’est créé. La définition est réécrite puis relue : sansPerte dit si elle s’enregistrerait à l’identique, ecarts nomme ce qui changerait.
          */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    communeId?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -36407,6 +36409,11 @@ export interface paths {
                     content: {
                         "application/json": {
                             fichier: {
+                                /**
+                                 * Format: uuid
+                                 * @description L’identifiant de l’import, que la version nommera (importe.id).
+                                 */
+                                id: string;
                                 nom: string;
                                 sha256: string;
                             };

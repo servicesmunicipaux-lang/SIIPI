@@ -51,7 +51,8 @@ téléphone n'apprend rien de nouveau, et le contrôle reste celui de F1. F8.1 e
   sur la définition du formulaire construit par les menus (`mobile/test/donnees/logique_f8.definition.json`, identique
   à `backend/tests/donnees/logique_f8.definition.json`) : cascade, `pulldata`, bornes et leur message en arabe,
   comparaison, nombre de chiffres, somme, condition, assemblage, libellé d'un choix, somme et nombre de répétitions.
-  **Il n'a pas été lancé** : le SDK Flutter n'est pas installé sur le poste.
+  **Lancé le 26/11/2026** avec le SDK Flutter du poste (`C:\flutter`, Dart 3.14.0, `flutter test --no-pub`) : 11 tests
+  réussis, et les 61 tests de `mobile/test/moteur` réussis. C'est le moteur de l'application, pas encore un téléphone.
 - `docs/specs_metier/jalon_f/DEFINITION_FORMULAIRE.md` § 9 : chaque menu et l'expression qu'il écrit.
 
 ### Ce que la campagne `editeur-complet` éprouve
@@ -67,6 +68,42 @@ retéléversé par la route de F1 — **même définition** —, et cette défin
 définition identique** à celle du formulaire type, neutralisations, `engins.csv` et réglage du trajet compris. Tout
 s'écrit dans deux communes de test, avec des comptes temporaires ; aucune ligne d'une commune réelle ne bouge, le
 formulaire type n'est que lu.
+
+### Corrigé (relecture de F8)
+- **La grammaire du téléphone au serveur.** Le contrôle de F1 (`xlsform.ts`, `problemeDeGrammaire`) analyse chaque
+  expression selon les règles de l'analyseur de l'application (`mobile/lib/moteur/expression/analyseur.dart`) : il ne
+  comptait que les jetons et les parenthèses, et `${a} +`, `${a} ${b}` ou `if(,1,2)` étaient acceptés, puis refusés
+  par le téléphone.
+- **Le texte passe les refus des menus** (`verifierTexte`, `verifierColonne`) : un filtre de choix sur une question
+  texte, un calcul sur une question entière, `. > ${n1}` sur `n1`, un calcul qui se lit lui-même sont refusés en 400.
+- **Le message d'une contrainte, en français ET en arabe**, menu ou texte (400 sinon) ; l'écran ne l'envoie que les
+  deux langues remplies.
+- **L'import est inscrit** (migration 113, `imports_editeur`, RLS ENABLE et FORCE) : la commune ou le national, le nom
+  tel que déposé, l'empreinte, l'auteur. La version nomme l'import par son identifiant (`importe : {id}`), d'une
+  commune de son périmètre (404 sinon), et la base vérifie que la provenance recopiée est la sienne. Une empreinte
+  d'un fichier du volume ne suffit plus (celui d'une autre commune, celui du formulaire type), le nom n'est plus
+  libre, un 409 ne dit plus si une empreinte existe ; et la définition doit garder la moitié des questions du fichier
+  (métadonnées, groupes et neutralisés mis à part), plus « debut » seul. `POST /formulaires-terrain/editeur/import`
+  prend `communeId` comme `POST /formulaires-terrain/editeur`.
+- **Aucun fichier sans ligne sur le volume** : l'import, la création, la nouvelle version, le réenregistrement et les
+  téléversements de F1 écrivent leur fichier en dernier, dans la transaction ; un code déjà pris (409) n'y laisse plus
+  rien. Les fichiers sans ligne laissés auparavant sur le volume de développement (16, compte du 26/11/2026) ne sont pas
+  effacés ici : un effacement se décide à part.
+- **Rien ne s'appuie sur un élément neutralisé** : une expression qui lit un élément neutralisé (copie, assemblage,
+  condition, `pulldata('personnel', …)`), ou posée sur l'un d'eux, est refusée en 400 avec le point ouvert
+  (`DECISIONS_2026-11-12.md` § 3) ; le contrôle de F1 rend les neutralisations même quand il refuse le formulaire.
+- **Les menus** : « plus grand / plus petit que » seulement entre deux nombres ou deux dates ; « a coché » comparé à un
+  texte (zod), sans quoi le menu se perdait à la réouverture ; « nombre de chiffres » sur un texte seulement ; un
+  nombre de 15 caractères au plus.
+- **La provenance ne s'efface plus** (migration 113) : `edite_depuis_version_id` passe en `ON DELETE RESTRICT`, et
+  le déclencheur refuse tout changement, NULL compris.
+- **L'écran** : la bascule menus / texte est inactive sur une question verrouillée ; la logique relue est rangée par la
+  clé de la question, et renommer une question ne lui fait plus perdre son menu.
+- **La campagne `editeur-complet`** éprouve en plus : l'ouverture d'une version par un prestataire, un citoyen, un
+  agent de terrain (403) ; l'écriture de la FNCT dans le formulaire d'une commune (403) ; l'import de A nommé par B
+  (404) ; les erreurs de grammaire et le message en deux langues en texte ; les refus ci-dessus ; en base, la
+  provenance effacée, la version de départ effacée, une provenance sans son import ; et le volume — aucun fichier de
+  plus après un 409, aucun fichier sans ligne apparu pendant la campagne.
 
 ## [0.15.100] — 2026-11-23 — Jalon F, F6 : la validation des relevés de terrain et leur intégration dans SIIPI
 

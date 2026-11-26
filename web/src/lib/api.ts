@@ -1493,8 +1493,11 @@ export const api = {
   expressionEditeur: (demande: DemandeExpressionEditeur) =>
     requete<ExpressionEditeur>('/formulaires-terrain/editeur/expression', { method: 'POST', body: JSON.stringify(demande) }),
   /** F8.2 : un XLSForm ouvert dans l'éditeur (seul le fichier est gardé ; aucune version n'est créée). */
-  importerDansEditeur: (saisie: Corps<'/formulaires-terrain/editeur/import', 'post'>) =>
-    requete<ImportEditeur>('/formulaires-terrain/editeur/import', { method: 'POST', body: JSON.stringify(saisie) }),
+  importerDansEditeur: (communeId: string | null, saisie: Corps<'/formulaires-terrain/editeur/import', 'post'>) =>
+    requete<ImportEditeur>(`/formulaires-terrain/editeur/import${communeId ? `?communeId=${encodeURIComponent(communeId)}` : ''}`, {
+      method: 'POST',
+      body: JSON.stringify(saisie),
+    }),
   /** F8.2 : une version ouverte dans l'éditeur, avec la preuve qu'elle s'y enregistre sans perte. */
   versionDansEditeur: (versionId: string) => requete<OuvertureEditeur>(`/formulaires-terrain/versions/${encodeURIComponent(versionId)}/editeur`),
   reenregistrerBrouillonEditeur: (versionId: string, definition: DefinitionEditee) =>
