@@ -12,7 +12,7 @@ change si le contrat retenu diffère.
 définitif est `docs/specs_metier/jalon_f/API_TERRAIN.md`. Il **reprend le contrat supposé ci-dessous** : mêmes chemins, mêmes
 corps, mêmes réponses, même idempotence, mêmes morceaux de 1 Mo, mêmes versions de listes. **Aucun écart de route ni de corps :
 `lib/reseau/client_terrain.dart` n'a pas changé.** La campagne `api-terrain` l'éprouve contre SIIPI par curl ; l'application
-elle-même reste éprouvée contre son faux serveur, pas encore contre SIIPI (à faire avec l'APK, F7). Ce que l'API ajoute ou
+elle-même est éprouvée contre SIIPI depuis le 26/11/2026 (`test/integration/api_reelle_test.dart`, lancé à part, voir § 1 bis) ; sur un téléphone, avec l'APK, c'est F7. Ce que l'API ajoute ou
 précise, sans rien changer pour l'application :
 
 - **Rôle.** `/terrain/…` n'est ouvert qu'au rôle `agent_terrain` (403 pour tout autre) ; un compte d'agent n'ouvre que
@@ -39,6 +39,27 @@ précise, sans rien changer pour l'application :
   **marqué refusé** sur le téléphone (colonne `refus`, base locale en version 5) et **n'est plus déclaré** : le redemander
   toutes les deux minutes n'y changeait rien. Sa collecte reste sur le téléphone, « refusée par SIIPI » (jamais purgée : elle
   n'aura pas d'accusé), et la file n'en fait plus un « nouvel essai ».
+
+## 1 bis. L'application contre l'API réelle (26/11/2026)
+
+`test/integration/api_reelle_test.dart` éprouve les pièces réelles de l'application (session, synchronisation
+descendante, moteur de formulaire, enregistreur de trace, objets libres, base SQLite, file d'envoi) contre `/terrain/…`
+tel que le sert l'API, et lit la zone de dépôt en base. Seuls le GPS, l'appareil photo et le réseau du téléphone sont
+simulés. Il est **sauté sans `SIIPI_API`** : `flutter test` reste vert sans API. Il attend dans l'environnement
+`SIIPI_API`, `SIIPI_EMAIL` et `SIIPI_MDP` (un agent de terrain d'une commune « test… »), `SIIPI_ENGIN` (un engin
+« tracteur » de cette commune) et `SIIPI_PSQL` (la commande psql, la requête suit après `-c`). La commune de test, son
+directeur, son agent, son engin et le formulaire de la FNCT (téléversé tel quel et publié) se posent puis s'effacent
+hors de l'application, comme dans les campagnes ; l'essai ne tourne jamais sur une base de production ou de recette.
+
+Parcours : connexion, formulaire et listes téléchargés (`siipi_personnel` jamais listée), formulaire rempli sans aucun
+élément neutralisé, engin choisi dans la liste servie par SIIPI à travers le `choice_filter` du formulaire, trace de
+huit points coupée en deux tronçons, un point relevé avec sa photo, une photo libre et une note ; envoi par la file
+réelle, l'accusé de la collecte et celui du dernier morceau d'une photo **perdus une fois** ; en base, une session,
+huit points de trace, deux tronçons, un point relevé, trois médias reçus, deux fichiers, aucune réponse neutralisée ;
+renvoi du même envoi : « déjà reçue », même contenu, médias déjà entiers, **aucune ligne de plus**. Aucun défaut de
+l'application ni de l'API n'est apparu. Une commune de test n'étant pas dans la liste `commune` du formulaire de la
+FNCT, sa réponse est son code, celui que SIIPI sert dans le contexte ; l'agent d'une commune réelle la choisit dans la
+liste.
 
 Le contrat supposé reste écrit ci-dessous, pour l'histoire de F3 à F5 ; en cas de doute, `API_TERRAIN.md` fait foi.
 
