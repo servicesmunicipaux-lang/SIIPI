@@ -105,6 +105,28 @@ formulaire type n'est que lu.
   provenance effacée, la version de départ effacée, une provenance sans son import ; et le volume — aucun fichier de
   plus après un 409, aucun fichier sans ligne apparu pendant la campagne.
 
+### Application mobile SIIPI Terrain (F3, F4, F5) — sans changement de version du serveur
+
+L'application de collecte (`mobile/`, Flutter, Android) a sa propre version (`mobile/pubspec.yaml`) ; elle n'a rien
+changé au serveur, dont la version reste 0.15.101. **Développée, non essayée sur téléphone ; APK à construire après
+installation du SDK Android** (`mobile/README.md` § 5 et § 6).
+
+- **F3 — le socle** : connexion d'un agent de terrain (jeton au Keystore, nom de l'agent jamais gardé), formulaires
+  publiés et listes `siipi_engins`, `siipi_circuits`, `siipi_points` téléchargés (**jamais `siipi_personnel`**),
+  moteur XLSForm (pertinence, contraintes, calculs, groupes, répétitions), base locale SQLite, file d'envoi
+  idempotente (identifiants du téléphone, rien purgé avant l'accusé), photo, FR et AR.
+- **F4 — la trace et la carte** : service de premier plan (GPS seul), échantillonnage au temps et à la distance, seuil
+  de précision, tronçons et coupures corrigées point par point, export GPX ; **la trace appartient à la collecte et à
+  son engin, jamais au compte**.
+- **F5 — les objets libres** : note, son (120 s), photo, vidéo pris sans quitter la collecte, avec position et tronçon.
+- **L'écran de collecte** (consigne du 16/11/2026, `docs/specs_metier/jalon_f/MAQUETTE_MOBILE.md`) : une fenêtre de
+  carte fixe en haut, hors du défilement, où la carte vit (position, trajet, tronçons, points posés, objets libres) ;
+  les actions de terrain par-dessus ; les questions dynamiques dessous, dans un panneau qui défile seul et se recompose
+  sans recréer la carte. Éprouvé en portrait, FR et AR, sur 320 × 568 et 320 × 330 points.
+- **Contrôles du 26/11/2026** (SDK Flutter du poste) : `flutter analyze` — « No issues found! » ; `flutter test` —
+  218 tests réussis, 1 sauté (`test/integration/api_reelle_test.dart`, qui ne tourne qu'avec `SIIPI_API` : lancé
+  contre l'API réelle le même jour, collecte du formulaire de la FNCT reçue une fois malgré deux accusés perdus).
+
 ## [0.15.100] — 2026-11-23 — Jalon F, F6 : la validation des relevés de terrain et leur intégration dans SIIPI
 
 Le sous-jalon F6 du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md`, F6.1 à F6.8 ; cadrage F0, §§ 5.2 et 5.3) :

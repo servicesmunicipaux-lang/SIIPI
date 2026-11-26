@@ -88,6 +88,9 @@ hors du défilement (`ecran_collecte.dart`), la carte y vit (position, trajet, t
 `flutter test` l'éprouve en portrait, en FR et en AR, sur 320 × 568 et 320 × 330 points. **Rien de cela n'a été vu sur un
 téléphone** : l'APK reste à construire après installation du SDK Android. Bilan : `BILAN_F1_F8.md` § 3.
 
+Relu de nouveau le 26/11/2026, après F6 et F8 : la mise en page de l'écran de collecte n'a pas changé, et
+`flutter test` passe (`test/ecrans/ecran_collecte_test.dart`, `carte_trace_test.dart`, `objets_libres_ecran_test.dart`).
+
 
 ## 3. À compléter par Karim Larguech, d'après le prototype
 
