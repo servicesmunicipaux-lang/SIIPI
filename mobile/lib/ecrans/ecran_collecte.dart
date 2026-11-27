@@ -390,6 +390,31 @@ class EtatEcranCollecte extends State<EcranCollecte> {
     super.dispose();
   }
 
+  Future<void> _rouvrir(BuildContext context) async {
+    try {
+      await _c.rouvrir();
+    } on CollecteInterdite catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texteInterdiction(Textes.of(context), e))));
+      }
+    }
+  }
+
+  /// « Envoyer » depuis l'écran : le même message que sur l'accueil, pour
+  /// que l'agent lise que la collecte attend le réseau et n'est pas encore
+  /// partie ; et, si elle n'était plus prête (envoyée depuis l'accueil
+  /// entre-temps), il le lit aussi au lieu d'un geste sans réponse.
+  Future<void> _envoyer(BuildContext context) async {
+    final t = Textes.of(context);
+    final messager = ScaffoldMessenger.of(context);
+    if (await _c.envoyer()) {
+      messager.showSnackBar(SnackBar(content: Text(t.envoiDemande(1))));
+      widget.services.file.declencher();
+    } else {
+      messager.showSnackBar(SnackBar(content: Text(t.collectePlusPrete)));
+    }
+  }
+
   Future<void> _terminer() async {
     final t = Textes.of(context);
     if (_c.trace?.actif ?? false) {
@@ -417,7 +442,8 @@ class EtatEcranCollecte extends State<EcranCollecte> {
     final anomalies = await _c.terminer();
     if (!mounted) return;
     if (anomalies.isEmpty) {
-      widget.services.file.declencher();
+      // Rien ne part tout seul : la collecte est « prête », l'agent choisit
+      // de l'envoyer depuis l'accueil (application 0.6.0).
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.collecteTerminee)));
       Navigator.of(context).pop();
       return;
@@ -535,7 +561,14 @@ class EtatEcranCollecte extends State<EcranCollecte> {
             child: Row(children: [
               Expanded(
                 child: Text(
-                  _c.modifiable ? t.enregistreAuFurEtAMesure : t.collecteNonModifiable,
+                  // Une collecte prête se modifie encore : lui dire « n'est
+                  // plus modifiable » à côté du bouton « Modifier » ferait
+                  // croire à l'agent qu'il est trop tard pour la corriger.
+                  _c.modifiable
+                      ? t.enregistreAuFurEtAMesure
+                      : _c.etat == EtatCollecte.prete
+                          ? t.collectePreteAChoisir
+                          : t.collecteNonModifiable,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
@@ -546,18 +579,22 @@ class EtatEcranCollecte extends State<EcranCollecte> {
                   label: Text(t.terminer),
                   onPressed: _terminer,
                 )
-              else if (_c.etat == EtatCollecte.terminee)
+              else if (_c.etat == EtatCollecte.prete) ...[
                 OutlinedButton(
-                  onPressed: () async {
-                    try {
-                      await _c.rouvrir();
-                    } on CollecteInterdite catch (e) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context)
-                            .showSnackBar(SnackBar(content: Text(texteInterdiction(Textes.of(context), e))));
-                      }
-                    }
-                  },
+                  key: const Key('modifier'),
+                  onPressed: () => _rouvrir(context),
+                  child: Text(t.modifier),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  key: const Key('envoyer'),
+                  icon: const Icon(Icons.send),
+                  label: Text(t.envoyer),
+                  onPressed: () => _envoyer(context),
+                ),
+              ] else if (_c.etat == EtatCollecte.terminee)
+                OutlinedButton(
+                  onPressed: () => _rouvrir(context),
                   child: Text(t.rouvrir),
                 ),
             ]),

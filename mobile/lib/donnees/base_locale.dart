@@ -12,19 +12,34 @@ import 'package:sqflite/sqflite.dart';
 /// 1 : F3 (collectes, médias). 2 : F4 (trace, tronçons, points posés).
 /// 3 : F5 (objets libres). 4 : tronçon de prise des objets libres.
 /// 5 : le refus d'un média par SIIPI (`refus`), qui ne se renvoie plus.
-const int versionSchema = 5;
+/// 6 : l'état « prête » (envoi au choix de l'agent, application 0.6.0).
+const int versionSchema = 6;
 
 /// États d'une collecte (F3.5). L'ordre est celui du cycle de vie.
+///
+/// Depuis l'application 0.6.0, l'envoi est au choix de l'agent : « Terminer »
+/// garde la collecte sur le téléphone, **prête** ; elle n'entre dans la file
+/// d'envoi (`terminee`) que quand l'agent choisit « Envoyer ». `terminee`
+/// garde son nom en base, et non « envoi demandé » : une base d'avant la 0.6.0
+/// porte des collectes `terminee` que l'agent avait terminées quand terminer
+/// valait envoyer, et elles doivent continuer à partir sans rien réécrire.
 abstract final class EtatCollecte {
   static const brouillon = 'brouillon';
+
+  /// Terminée, enregistrée sur le téléphone, non envoyée : rien ne la pousse.
+  /// Elle se modifie (elle redevient brouillon) ou s'envoie, au choix.
+  static const prete = 'prete';
+
+  /// Envoi demandé : la file la pousse dès que le réseau le permet.
   static const terminee = 'terminee';
   static const enCoursEnvoi = 'en_cours_envoi';
   static const envoyee = 'envoyee';
   static const recue = 'recue';
 
-  static const tous = [brouillon, terminee, enCoursEnvoi, envoyee, recue];
+  static const tous = [brouillon, prete, terminee, enCoursEnvoi, envoyee, recue];
 
-  /// Ce que la file d'envoi doit encore pousser ou faire accuser.
+  /// Ce que la file d'envoi doit encore pousser ou faire accuser. Une
+  /// collecte prête n'y est jamais : rien ne part sans le choix de l'agent.
   static const aEnvoyer = [terminee, enCoursEnvoi, envoyee];
 }
 
@@ -62,6 +77,7 @@ Future<Database> ouvrirBaseLocale(DatabaseFactory fabrique, String chemin) {
           await _ajouterColonne(db, 'medias', 'refus', 'TEXT');
           await _ajouterColonne(db, 'objets_libres', 'refus', 'TEXT');
         }
+        if (ancienne < 6) await _admettreEtatPrete(db);
       },
     ),
   );
@@ -74,6 +90,61 @@ Future<void> _ajouterColonne(Database db, String table, String colonne, String t
   final colonnes = await db.rawQuery('PRAGMA table_info($table)');
   if (colonnes.isEmpty || colonnes.any((c) => c['name'] == colonne)) return;
   await db.execute('ALTER TABLE $table ADD COLUMN $colonne $type');
+}
+
+/// La table des collectes, telle que la crée la version courante du schéma ;
+/// la migration 6 la recrée à l'identique. La contrainte sur `etat` se lit
+/// dans [EtatCollecte.tous] : un état ajouté là ne peut pas être oublié ici.
+/// terminee_le : le moment où l'agent l'a terminée (prête), qui date aussi le
+/// rappel des collectes prêtes qui attendent.
+final String _tableCollectes = '''
+    CREATE TABLE collectes (
+      id                 TEXT PRIMARY KEY,
+      version_id         TEXT NOT NULL REFERENCES formulaires(version_id),
+      etat               TEXT NOT NULL CHECK (etat IN (${EtatCollecte.tous.map((e) => "'$e'").join(',')})),
+      reponses           TEXT NOT NULL,
+      envoi              TEXT,
+      question_courante  TEXT,
+      cree_le            TEXT NOT NULL,
+      modifie_le         TEXT NOT NULL,
+      terminee_le        TEXT,
+      donnees_envoyees_le TEXT,
+      envoyee_le         TEXT,
+      recue_le           TEXT,
+      tentatives         INTEGER NOT NULL DEFAULT 0,
+      derniere_erreur    TEXT
+    )''';
+
+const String _colonnesCollectes = 'id, version_id, etat, reponses, envoi, question_courante, cree_le, '
+    'modifie_le, terminee_le, donnees_envoyees_le, envoyee_le, recue_le, tentatives, derniere_erreur';
+
+/// Migration 6 : SQLite ne sait pas modifier une contrainte CHECK, la table
+/// des collectes est donc recréée avec « prete » admis, lignes copiées telles
+/// quelles. Aucun état n'est réécrit : une collecte `terminee` d'avant la
+/// 0.6.0 avait été terminée quand terminer valait envoyer, elle reste dans la
+/// file et part comme prévu ; la faire « prête » retiendrait sur le téléphone
+/// ce que l'agent avait déjà envoyé.
+///
+/// Les clés étrangères restent actives (le PRAGMA foreign_keys ne change pas
+/// dans une transaction, et la migration en est une) : elles sont seulement
+/// différées jusqu'à la fin de la transaction. Supprimer l'ancienne table
+/// laisse un moment les médias, traces et objets sans collecte ; la copie dans
+/// la nouvelle table, du même nom, les leur rend avant le contrôle final, qui
+/// échoue — et annule toute la migration — si une seule ligne restait orpheline.
+Future<void> _admettreEtatPrete(Database db) async {
+  // Seule une table dont la contrainte refuse « prete » est recréée : une
+  // table sans contrainte sur l'état n'a rien à gagner à l'être.
+  final sql = (await db.rawQuery("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'collectes'"))
+      .map((l) => l['sql'] as String?)
+      .firstOrNull;
+  if (sql == null || !sql.contains('CHECK') || sql.contains("'${EtatCollecte.prete}'")) return;
+  await db.execute('PRAGMA defer_foreign_keys = ON');
+  await db.execute('CREATE TABLE collectes_avant_6 AS SELECT $_colonnesCollectes FROM collectes');
+  await db.execute('DROP TABLE collectes');
+  await db.execute(_tableCollectes);
+  await db.execute('INSERT INTO collectes ($_colonnesCollectes) SELECT $_colonnesCollectes FROM collectes_avant_6');
+  await db.execute('DROP TABLE collectes_avant_6');
+  await db.execute('CREATE INDEX collectes_etat ON collectes(etat)');
 }
 
 Future<void> _creer(Database db) async {
@@ -112,23 +183,7 @@ Future<void> _creer(Database db) async {
   // terminée ; une collecte rouverte le perd, une collecte envoyée ne se
   // rouvre plus.
   // question_courante : où reprendre une collecte interrompue.
-  lot.execute('''
-    CREATE TABLE collectes (
-      id                 TEXT PRIMARY KEY,
-      version_id         TEXT NOT NULL REFERENCES formulaires(version_id),
-      etat               TEXT NOT NULL CHECK (etat IN ('brouillon','terminee','en_cours_envoi','envoyee','recue')),
-      reponses           TEXT NOT NULL,
-      envoi              TEXT,
-      question_courante  TEXT,
-      cree_le            TEXT NOT NULL,
-      modifie_le         TEXT NOT NULL,
-      terminee_le        TEXT,
-      donnees_envoyees_le TEXT,
-      envoyee_le         TEXT,
-      recue_le           TEXT,
-      tentatives         INTEGER NOT NULL DEFAULT 0,
-      derniere_erreur    TEXT
-    )''');
+  lot.execute(_tableCollectes);
   // Un média appartient à une collecte et à une question ; sa propre
   // empreinte contrôle le transport (cadrage F0 § 6, « Empreintes »).
   // octets_envoyes : la reprise après coupure (F3.7).

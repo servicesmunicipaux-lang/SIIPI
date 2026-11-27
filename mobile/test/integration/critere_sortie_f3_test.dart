@@ -3,6 +3,11 @@
 // (hors trajet), avec une photo. Réseau rétabli : la collecte et la photo
 // arrivent dans la zone de dépôt sans aucune action. »
 //
+// Depuis l'application 0.6.0, l'envoi est au choix de l'agent : « Terminer »
+// garde la collecte prête sur le téléphone, et seul « Envoyer » la met dans
+// la file. Une fois envoyée — même en mode avion —, plus aucune action
+// n'est demandée : elle arrive au retour du réseau.
+//
 // Ce qui reste à éprouver sur un vrai téléphone est écrit dans
 // mobile/README.md (§ « À essayer sur un téléphone »).
 import 'dart:convert';
@@ -52,7 +57,7 @@ void main() {
 
   tearDown(() => b.demonter());
 
-  test('mode avion, formulaire de référence et photo ; réseau rétabli : tout arrive sans action', () async {
+  test('mode avion, formulaire de référence et photo, envoi choisi ; réseau rétabli : tout arrive sans autre action', () async {
     // Mode avion, la file tourne déjà, comme sur le téléphone.
     b.reseau.poser(EtatReseau.horsLigne);
     b.file.demarrer();
@@ -60,13 +65,24 @@ void main() {
     final photo = photoFictive(300 * 1024); // 5 morceaux de 64 Ko
     final c = await remplirReference(b, photo: photo);
     expect(await c.terminer(), isEmpty);
-
+    // Terminée, la collecte est prête : rien ne part sans le choix de l'agent.
+    expect((await b.depot.collecte(c.collecteId))!.etat, EtatCollecte.prete);
+    b.reseau.poser(const EtatReseau(connecte: true, wifi: true));
     await b.file.declencher();
-    expect(b.file.etat.value, EtatFile.horsReseau);
+    expect(b.serveur.collectes, isEmpty, reason: "réseau présent, mais l'agent n'a pas choisi d'envoyer");
+    expect((await b.depot.collecte(c.collecteId))!.etat, EtatCollecte.prete);
+
+    // L'agent choisit « Envoyer » en mode avion.
+    b.reseau.poser(EtatReseau.horsLigne);
+    expect(await c.envoyer(), isTrue);
+    // Le passage lancé par le changement de réseau peut être encore en cours :
+    // on attend celui qui voit la collecte demandée.
+    b.file.declencher();
+    await Banc.attendre(() async => b.file.etat.value == EtatFile.horsReseau);
     expect(b.serveur.collectes, isEmpty);
     expect((await b.depot.collecte(c.collecteId))!.etat, EtatCollecte.terminee);
 
-    // Réseau rétabli : aucun appel de l'agent, la file réagit seule.
+    // Réseau rétabli : aucune autre action de l'agent, la file réagit seule.
     b.reseau.poser(const EtatReseau(connecte: true, wifi: false));
     await Banc.attendre(() async => (await b.depot.collecte(c.collecteId))!.etat == EtatCollecte.recue);
 
@@ -108,6 +124,7 @@ void main() {
     final photo = photoFictive(330 * 1024, graine: 3);
     final c = await remplirReference(b, photo: photo);
     expect(await c.terminer(), isEmpty);
+    expect(await c.envoyer(), isTrue);
     b.serveur.couperAuMorceau = 3;
 
     await b.file.declencher();
@@ -126,6 +143,7 @@ void main() {
   test('accusé perdu : la collecte rejouée n\'existe qu\'une fois', () async {
     final c = await remplirReference(b, photo: photoFictive(10 * 1024));
     expect(await c.terminer(), isEmpty);
+    expect(await c.envoyer(), isTrue);
     b.serveur.perdreReponseCollecte = true;
 
     await b.file.declencher();
@@ -144,6 +162,7 @@ void main() {
     b.reseau.poser(const EtatReseau(connecte: true, wifi: false));
     final c = await remplirReference(b, photo: photoFictive(70 * 1024));
     expect(await c.terminer(), isEmpty);
+    expect(await c.envoyer(), isTrue);
 
     await b.file.declencher();
     expect(b.file.etat.value, EtatFile.attenteWifi);
@@ -159,6 +178,7 @@ void main() {
   test('jeton expiré : la file attend la reconnexion et ne perd rien', () async {
     final c = await remplirReference(b, photo: photoFictive(1024));
     expect(await c.terminer(), isEmpty);
+    expect(await c.envoyer(), isTrue);
     b.serveur.jetonsValides.clear();
 
     await b.file.declencher();
@@ -178,6 +198,7 @@ void main() {
   test('une collecte refusée par le serveur reste sur le téléphone, avec le motif, et se rouvre', () async {
     final c = await remplirReference(b, photo: photoFictive(1024));
     expect(await c.terminer(), isEmpty);
+    expect(await c.envoyer(), isTrue);
     // Le serveur refuse un format qu'il ne connaît pas.
     final ligne = await b.depot.collecte(c.collecteId);
     await b.db.update('collectes', {'envoi': jsonEncode({...ligne!.envoi!, 'format': 'autre/9'})},
@@ -195,6 +216,7 @@ void main() {
   test('une collecte qui a commencé à partir ne se rouvre ni ne se modifie', () async {
     final c = await remplirReference(b, photo: photoFictive(1024));
     expect(await c.terminer(), isEmpty);
+    expect(await c.envoyer(), isTrue);
     await b.file.declencher();
     await expectLater(c.rouvrir(), throwsA(isA<CollecteInterdite>()));
     await expectLater(b.depot.enregistrerReponses(c.collecteId, c.moteur.reponses), throwsA(isA<CollecteInterdite>()));

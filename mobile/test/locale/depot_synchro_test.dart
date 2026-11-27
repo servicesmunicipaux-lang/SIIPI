@@ -195,6 +195,7 @@ void main() {
 
       expect(await b.depot.purger(), 0, reason: 'terminée, jamais envoyée');
 
+      expect(await c.envoyer(), isTrue);
       await b.file.declencher();
       expect((await b.depot.collecte(c.collecteId))!.etat, EtatCollecte.recue);
       h.avancer(const Duration(days: 6, hours: 23));

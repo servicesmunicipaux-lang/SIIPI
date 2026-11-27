@@ -92,7 +92,7 @@ class TextesFr extends Textes {
   String get etatBrouillon => 'Brouillon';
 
   @override
-  String get etatTerminee => 'Terminée';
+  String get etatTerminee => 'Envoi demandé';
 
   @override
   String get etatEnCoursEnvoi => 'En cours d\'envoi';
@@ -160,10 +160,18 @@ class TextesFr extends Textes {
 
   @override
   String get collecteTerminee =>
-      'Collecte terminée : elle partira dès que le réseau le permettra.';
+      'Collecte enregistrée sur le téléphone, prête à envoyer. Elle ne part que si vous choisissez « Envoyer ».';
 
   @override
   String get collecteNonModifiable => 'Cette collecte n\'est plus modifiable.';
+
+  @override
+  String get collectePreteAChoisir =>
+      'Enregistrée sur le téléphone, non envoyée : modifiez-la ou envoyez-la.';
+
+  @override
+  String get collectePlusPrete =>
+      'Cette collecte n\'est plus prête à envoyer : elle est déjà dans la file d\'envoi, ou partie.';
 
   @override
   String get choisir => 'Choisir…';
@@ -282,7 +290,7 @@ class TextesFr extends Textes {
 
   @override
   String get fileRefusees =>
-      'Une collecte a été refusée par SIIPI : ouvrez-la, corrigez-la d\'après le motif et terminez-la de nouveau.';
+      'Une collecte a été refusée par SIIPI : ouvrez-la, corrigez-la d\'après le motif, terminez-la de nouveau et envoyez-la.';
 
   @override
   String get anomalieRequise => 'Réponse requise';
@@ -327,7 +335,7 @@ class TextesFr extends Textes {
 
   @override
   String get interditDejaPartie =>
-      'Cette collecte a commencé à partir vers SIIPI : elle ne se rouvre plus.';
+      'Cette collecte a commencé à partir vers SIIPI : elle ne se modifie plus sur le téléphone. La commune la corrige dans SIIPI (Relevés de terrain).';
 
   @override
   String get interditPasUnePhoto => 'Cette question ne reçoit pas de photo.';
@@ -351,7 +359,7 @@ class TextesFr extends Textes {
 
   @override
   String refusEnvoisEnAttente(int nombre) {
-    return '$nombre collecte(s) attendent leur envoi : laissez-les partir avant de vous déconnecter.';
+    return '$nombre collecte(s) prête(s) ou en attente d\'envoi : envoyez-les et laissez-les partir avant de vous déconnecter.';
   }
 
   @override
@@ -715,4 +723,48 @@ class TextesFr extends Textes {
   @override
   String get objetsRattachementApres =>
       'Ces objets ne répondent à aucune question : SIIPI les rattachera ensuite à un élément du circuit.';
+
+  @override
+  String get etatPrete => 'Prête, non envoyée';
+
+  @override
+  String accueilPretes(int nombre) {
+    return 'Prêtes à envoyer ($nombre)';
+  }
+
+  @override
+  String get accueilPretesExplication =>
+      'Enregistrées sur ce téléphone. Rien ne part vers SIIPI tant que vous ne choisissez pas « Envoyer ».';
+
+  @override
+  String get envoyer => 'Envoyer';
+
+  @override
+  String get envoyerTout => 'Envoyer tout';
+
+  @override
+  String get modifier => 'Modifier';
+
+  @override
+  String get voir => 'Voir';
+
+  @override
+  String termineeLe(String date) {
+    return 'Terminée le $date';
+  }
+
+  @override
+  String rappelPretes(int nombre) {
+    return '$nombre collecte(s) prête(s) attendent depuis plus de 7 jours : envoyez-les, ou modifiez-les avant de les envoyer. Rien ne part tout seul.';
+  }
+
+  @override
+  String envoiDemande(int nombre) {
+    return '$nombre collecte(s) mise(s) dans la file d\'envoi : elles partent dès que le réseau le permet.';
+  }
+
+  @override
+  String filePretesNonEnvoyees(int nombre) {
+    return 'Rien dans la file d\'envoi ; $nombre collecte(s) prête(s), non envoyée(s).';
+  }
 }

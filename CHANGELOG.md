@@ -59,6 +59,42 @@ l'agent ne pouvait jamais y enregistrer de trajet (constaté sur émulateur le 2
 - Les bases déjà installées ne reçoivent un formulaire type nouveau que par le seed ; `mettre_a_jour.sh` ne lance que
   les migrations. Le jalon F n'est encore installé sur aucune base de production (branche non fusionnée).
 
+## Application de terrain 0.6.0 — 2026-11-27 — l'envoi au choix de l'agent
+
+L'application de collecte (`mobile/`) passe à la version 0.6.0 (`pubspec.yaml` 0.6.0+4). **Rien ne change dans l'API ni
+dans le serveur** : les `package.json` du backend et du web ne bougent pas pour elle (développée sur la 0.15.104,
+fusionnée sur `jalon-f/integration` après la 0.15.105). Demande de
+Karim Larguech, étapes validées par écrit le 26/11/2026 : « je veux choisir si j'envoie le formulaire à SIIPI ou non ».
+
+### Changé
+- **« Terminer » n'envoie plus rien.** La collecte est enregistrée sur le téléphone, dans un état nouveau, **« prête,
+  non envoyée »** (`prete`), que la file d'envoi ne voit pas : ni le retour du réseau ni le temps ne la font partir.
+- **L'accueil** : section **« Prêtes à envoyer (N) »** ; pour chaque collecte prête, **Envoyer** (elle entre dans la
+  file), **Modifier** (elle redevient brouillon, trace, photos et objets libres compris), **Voir** ; bouton **« Envoyer
+  tout »**. L'état de l'envoi ne dit plus « à jour » quand des collectes prêtes attendent.
+- **Le rappel** : l'accueil dit combien de collectes prêtes attendent depuis plus de 7 jours (la durée hors réseau) ;
+  aucun envoi automatique.
+- **Une collecte partie ne se modifie plus sur le téléphone** (données parties, envoyée, reçue) : la commune la corrige
+  dans SIIPI (*Relevés de terrain*). Une collecte refusée par SIIPI se rouvre comme avant, puis se termine et s'envoie.
+- La déconnexion est refusée tant qu'une collecte est prête ou attend son envoi.
+- **La base locale passe au schéma 6** : SQLite ne sait pas modifier une contrainte `CHECK`, la table `collectes` est
+  recréée avec `prete` admis, lignes copiées telles quelles, clés étrangères différées jusqu'à la fin de la transaction
+  (aucun `ON DELETE` sur les tables filles : rien ne s'efface). **Aucun état n'est réécrit** : une collecte `terminee`
+  d'avant la 0.6.0 avait été terminée quand terminer valait envoyer, elle reste dans la file et part.
+
+### Éprouvé
+- `mobile/test/locale/envoi_au_choix_test.dart` (rien ne part après Terminer ; Envoyer, Envoyer tout ; modifier puis
+  envoyer ; en cours d'envoi, envoyée, reçue non modifiables ; refusée rouverte ; rappel ; migration d'une base en
+  version 5) et `mobile/test/ecrans/accueil_pretes_test.dart` (FR et AR). Les tests qui supposaient l'envoi automatique
+  appellent « Envoyer », dont `test/integration/api_reelle_test.dart` (non relancé contre l'API réelle).
+- **Contrôles du 27/11/2026** : `flutter analyze` — « No issues found! » ; `flutter test` — 233 réussis, 1 sauté
+  (`api_reelle_test.dart`, sans `SIIPI_API`), 1 échec par délai sur le test connu « (ar) pendant la trace »
+  d'`objets_libres_ecran_test.dart`, réussi relancé seul.
+- **Après la fusion sur `jalon-f/integration` (27/11/2026)** : l'essai de la version 2 de `api_reelle_test.dart` appelle
+  « Envoyer » lui aussi ; `flutter analyze` — « No issues found! » ; `flutter test` — 239 réussis, 2 sautés (les deux
+  essais contre l'API réelle, sans `SIIPI_API`) ; lancés contre l'API de la pile d'essai (`siipi_integ`), les deux essais
+  de `api_reelle_test.dart` passent, et la commune de test et ses comptes sont effacés en partant.
+
 ## [0.15.104] — 2026-11-26 — Jalon F, F8 : l'éditeur complet de formulaires
 
 Le sous-jalon F8 du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md` § F8) : l'éditeur de F1b reçoit la logique

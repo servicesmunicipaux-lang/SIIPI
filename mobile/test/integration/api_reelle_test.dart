@@ -255,9 +255,16 @@ void main() {
     await rouler(6, 2);
     expect(await c.terminer(), isEmpty, reason: 'la collecte se termine sans anomalie');
 
-    // 4. La file d'envoi réelle : l'accusé de la collecte puis celui du
-    // dernier morceau se perdent ; la file renvoie jusqu'à l'accusé de SIIPI.
+    // 4. Terminée, la collecte reste prête sur le téléphone : la file ne la
+    // pousse pas tant que l'agent n'a pas choisi « Envoyer » (0.6.0).
     file.demarrer();
+    await file.declencher();
+    expect(client.envoisCollecte, 0, reason: "rien ne part sans le choix de l'agent");
+    expect((await depot.collecte(c.collecteId))!.etat, EtatCollecte.prete);
+    expect(await c.envoyer(), isTrue, reason: "l'agent choisit « Envoyer »");
+
+    // 5. La file d'envoi réelle : l'accusé de la collecte puis celui du
+    // dernier morceau se perdent ; la file renvoie jusqu'à l'accusé de SIIPI.
     for (var i = 0; i < 10 && (await depot.collecte(c.collecteId))!.etat != EtatCollecte.recue; i++) {
       await file.declencher();
     }
@@ -272,7 +279,7 @@ void main() {
           reason: 'l\'élément neutralisé « $n » ne part jamais');
     }
 
-    // 5. Dans la base : tout est dans la zone de dépôt, une seule fois.
+    // 6. Dans la base : tout est dans la zone de dépôt, une seule fois.
     final id = c.collecteId;
     final points = (corps['trace'] as Map)['points'] as List;
     Future<Map<String, int>> releve() async => {
@@ -313,7 +320,7 @@ void main() {
     expect(await compter("SELECT count(*) FROM terrain_reponses WHERE session_id = '$id' AND question IN ($noms)"), 0,
         reason: 'aucun élément neutralisé en base');
 
-    // 6. Renvoyée de nouveau (un téléphone qui n'aurait pas eu l'accusé) :
+    // 7. Renvoyée de nouveau (un téléphone qui n'aurait pas eu l'accusé) :
     // « déjà reçue », même contenu, médias complets ; rien ne bouge en base.
     final accuse = await reel.envoyerCollecte(jeton, corps);
     expect(accuse.dejaRecue, isTrue);
@@ -399,7 +406,12 @@ void main() {
     }
     expect(await c.terminer(), isEmpty, reason: 'la collecte de la branche terrain se termine');
 
+    // Depuis la 0.6.0, « Terminer » laisse la collecte prête sur le téléphone :
+    // elle ne part que lorsque l'agent choisit « Envoyer ».
     file.demarrer();
+    await file.declencher();
+    expect((await depot.collecte(c.collecteId))!.etat, EtatCollecte.prete);
+    expect(await c.envoyer(), isTrue, reason: "l'agent choisit « Envoyer »");
     for (var i = 0; i < 10 && (await depot.collecte(c.collecteId))!.etat != EtatCollecte.recue; i++) {
       await file.declencher();
     }
