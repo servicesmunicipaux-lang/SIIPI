@@ -315,6 +315,7 @@ F3 livre une application Android qui se connecte, télécharge un formulaire, le
 - **F3.5 — États d'une collecte.** Brouillon, terminée, en cours d'envoi, envoyée, reçue par SIIPI. L'agent voit l'état de chacune.
 
 - **F3.6 — File d'envoi.** Les collectes terminées partent dès qu'une connexion revient, sans action de l'agent. Les données partent avant les médias.
+  *Changé le 26/11/2026 (application 0.6.0, validé par écrit par Karim Larguech) : « Terminer » garde la collecte sur le téléphone, « prête, non envoyée » ; elle n'entre dans la file que quand l'agent choisit « Envoyer » (ou « Envoyer tout »), et se modifie tant qu'elle n'est pas partie.*
 
 - **F3.7 — Envoi des médias.** Par morceaux, avec reprise après coupure, et une option « Wi-Fi seulement ».
 

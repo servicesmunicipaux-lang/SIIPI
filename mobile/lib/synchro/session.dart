@@ -97,6 +97,7 @@ class ConnexionRefusee implements Exception {
 /// circuit de la première.
 const List<String> etatsDeLaCommune = [
   EtatCollecte.brouillon,
+  EtatCollecte.prete,
   EtatCollecte.terminee,
   EtatCollecte.enCoursEnvoi,
   EtatCollecte.envoyee,
@@ -160,10 +161,11 @@ class Session {
     return horloge.maintenant().difference(d) <= saisieHorsReseau;
   }
 
-  /// Ferme la session. Refusé tant qu'une collecte attend son envoi : elle
-  /// partirait sinon sous un autre compte, ou jamais.
+  /// Ferme la session. Refusé tant qu'une collecte attend son envoi, ou
+  /// attend que l'agent choisisse de l'envoyer (prête) : elle partirait sinon
+  /// sous un autre compte, ou jamais.
   Future<void> deconnecter() async {
-    final enAttente = await depot.collectes(etats: EtatCollecte.aEnvoyer);
+    final enAttente = await depot.collectes(etats: [EtatCollecte.prete, ...EtatCollecte.aEnvoyer]);
     if (enAttente.isNotEmpty) {
       throw ConnexionRefusee(MotifRefusConnexion.envoisEnAttente, nombre: enAttente.length);
     }

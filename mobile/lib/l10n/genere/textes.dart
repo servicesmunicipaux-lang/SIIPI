@@ -238,7 +238,7 @@ abstract class Textes {
   /// No description provided for @etatTerminee.
   ///
   /// In fr, this message translates to:
-  /// **'Terminée'**
+  /// **'Envoi demandé'**
   String get etatTerminee;
 
   /// No description provided for @etatEnCoursEnvoi.
@@ -352,7 +352,7 @@ abstract class Textes {
   /// No description provided for @collecteTerminee.
   ///
   /// In fr, this message translates to:
-  /// **'Collecte terminée : elle partira dès que le réseau le permettra.'**
+  /// **'Collecte enregistrée sur le téléphone, prête à envoyer. Elle ne part que si vous choisissez « Envoyer ».'**
   String get collecteTerminee;
 
   /// No description provided for @collecteNonModifiable.
@@ -562,7 +562,7 @@ abstract class Textes {
   /// No description provided for @fileRefusees.
   ///
   /// In fr, this message translates to:
-  /// **'Une collecte a été refusée par SIIPI : ouvrez-la, corrigez-la d\'après le motif et terminez-la de nouveau.'**
+  /// **'Une collecte a été refusée par SIIPI : ouvrez-la, corrigez-la d\'après le motif, terminez-la de nouveau et envoyez-la.'**
   String get fileRefusees;
 
   /// No description provided for @anomalieRequise.
@@ -640,7 +640,7 @@ abstract class Textes {
   /// No description provided for @interditDejaPartie.
   ///
   /// In fr, this message translates to:
-  /// **'Cette collecte a commencé à partir vers SIIPI : elle ne se rouvre plus.'**
+  /// **'Cette collecte a commencé à partir vers SIIPI : elle ne se modifie plus sur le téléphone. La commune la corrige dans SIIPI (Relevés de terrain).'**
   String get interditDejaPartie;
 
   /// No description provided for @interditPasUnePhoto.
@@ -676,7 +676,7 @@ abstract class Textes {
   /// No description provided for @refusEnvoisEnAttente.
   ///
   /// In fr, this message translates to:
-  /// **'{nombre} collecte(s) attendent leur envoi : laissez-les partir avant de vous déconnecter.'**
+  /// **'{nombre} collecte(s) prête(s) ou en attente d\'envoi : envoyez-les et laissez-les partir avant de vous déconnecter.'**
   String refusEnvoisEnAttente(int nombre);
 
   /// No description provided for @trajetDepuisCarte.
@@ -1254,6 +1254,72 @@ abstract class Textes {
   /// In fr, this message translates to:
   /// **'Ces objets ne répondent à aucune question : SIIPI les rattachera ensuite à un élément du circuit.'**
   String get objetsRattachementApres;
+
+  /// No description provided for @etatPrete.
+  ///
+  /// In fr, this message translates to:
+  /// **'Prête, non envoyée'**
+  String get etatPrete;
+
+  /// No description provided for @accueilPretes.
+  ///
+  /// In fr, this message translates to:
+  /// **'Prêtes à envoyer ({nombre})'**
+  String accueilPretes(int nombre);
+
+  /// No description provided for @accueilPretesExplication.
+  ///
+  /// In fr, this message translates to:
+  /// **'Enregistrées sur ce téléphone. Rien ne part vers SIIPI tant que vous ne choisissez pas « Envoyer ».'**
+  String get accueilPretesExplication;
+
+  /// No description provided for @envoyer.
+  ///
+  /// In fr, this message translates to:
+  /// **'Envoyer'**
+  String get envoyer;
+
+  /// No description provided for @envoyerTout.
+  ///
+  /// In fr, this message translates to:
+  /// **'Envoyer tout'**
+  String get envoyerTout;
+
+  /// No description provided for @modifier.
+  ///
+  /// In fr, this message translates to:
+  /// **'Modifier'**
+  String get modifier;
+
+  /// No description provided for @voir.
+  ///
+  /// In fr, this message translates to:
+  /// **'Voir'**
+  String get voir;
+
+  /// No description provided for @termineeLe.
+  ///
+  /// In fr, this message translates to:
+  /// **'Terminée le {date}'**
+  String termineeLe(String date);
+
+  /// No description provided for @rappelPretes.
+  ///
+  /// In fr, this message translates to:
+  /// **'{nombre} collecte(s) prête(s) attendent depuis plus de 7 jours : envoyez-les, ou modifiez-les avant de les envoyer. Rien ne part tout seul.'**
+  String rappelPretes(int nombre);
+
+  /// No description provided for @envoiDemande.
+  ///
+  /// In fr, this message translates to:
+  /// **'{nombre} collecte(s) mise(s) dans la file d\'envoi : elles partent dès que le réseau le permet.'**
+  String envoiDemande(int nombre);
+
+  /// No description provided for @filePretesNonEnvoyees.
+  ///
+  /// In fr, this message translates to:
+  /// **'Rien dans la file d\'envoi ; {nombre} collecte(s) prête(s), non envoyée(s).'**
+  String filePretesNonEnvoyees(int nombre);
 }
 
 class _TextesDelegate extends LocalizationsDelegate<Textes> {

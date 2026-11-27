@@ -92,7 +92,7 @@ class TextesAr extends Textes {
   String get etatBrouillon => 'مسودة';
 
   @override
-  String get etatTerminee => 'منتهية';
+  String get etatTerminee => 'طُلب الإرسال';
 
   @override
   String get etatEnCoursEnvoi => 'قيد الإرسال';
@@ -157,7 +157,8 @@ class TextesAr extends Textes {
   String get compris => 'حسنا';
 
   @override
-  String get collecteTerminee => 'انتهت عملية الجمع: ستُرسل حالما تسمح الشبكة.';
+  String get collecteTerminee =>
+      'حُفظت عملية الجمع على الهاتف وهي جاهزة للإرسال. لا تُرسل إلا إذا اخترت «إرسال».';
 
   @override
   String get collecteNonModifiable => 'لم تعد عملية الجمع هذه قابلة للتعديل.';
@@ -275,7 +276,7 @@ class TextesAr extends Textes {
 
   @override
   String get fileRefusees =>
-      'رفض SIIPI عملية جمع: افتحها وصحّحها حسب السبب ثم أنهِها من جديد.';
+      'رفض SIIPI عملية جمع: افتحها وصحّحها حسب السبب ثم أنهِها من جديد وأرسلها.';
 
   @override
   String get anomalieRequise => 'هذه الإجابة مطلوبة';
@@ -318,7 +319,7 @@ class TextesAr extends Textes {
 
   @override
   String get interditDejaPartie =>
-      'بدأ إرسال عملية الجمع هذه إلى SIIPI: لا يمكن إعادة فتحها.';
+      'بدأ إرسال عملية الجمع هذه إلى SIIPI: لم تعد قابلة للتعديل على الهاتف. تصحّحها البلدية في SIIPI (الرفوعات الميدانية).';
 
   @override
   String get interditPasUnePhoto => 'هذا السؤال لا يقبل صورة.';
@@ -342,7 +343,7 @@ class TextesAr extends Textes {
 
   @override
   String refusEnvoisEnAttente(int nombre) {
-    return '$nombre عملية جمع تنتظر الإرسال: اتركها تُرسل قبل تسجيل الخروج.';
+    return '$nombre عملية جمع جاهزة أو تنتظر الإرسال: أرسلها واتركها تُرسل قبل تسجيل الخروج.';
   }
 
   @override
@@ -702,4 +703,48 @@ class TextesAr extends Textes {
   @override
   String get objetsRattachementApres =>
       'هذه العناصر لا تجيب عن أي سؤال: ستربطها SIIPI لاحقًا بعنصر من الدائرة.';
+
+  @override
+  String get etatPrete => 'جاهزة، غير مُرسلة';
+
+  @override
+  String accueilPretes(int nombre) {
+    return 'جاهزة للإرسال ($nombre)';
+  }
+
+  @override
+  String get accueilPretesExplication =>
+      'محفوظة على هذا الهاتف. لا يُرسل شيء إلى SIIPI ما لم تختر «إرسال».';
+
+  @override
+  String get envoyer => 'إرسال';
+
+  @override
+  String get envoyerTout => 'إرسال الكل';
+
+  @override
+  String get modifier => 'تعديل';
+
+  @override
+  String get voir => 'عرض';
+
+  @override
+  String termineeLe(String date) {
+    return 'انتهت في $date';
+  }
+
+  @override
+  String rappelPretes(int nombre) {
+    return '$nombre عملية جمع جاهزة تنتظر منذ أكثر من 7 أيام: أرسلها، أو عدّلها قبل إرسالها. لا يُرسل شيء تلقائيا.';
+  }
+
+  @override
+  String envoiDemande(int nombre) {
+    return 'وُضعت $nombre عملية جمع في قائمة الإرسال: تُرسل حالما تسمح الشبكة.';
+  }
+
+  @override
+  String filePretesNonEnvoyees(int nombre) {
+    return 'قائمة الإرسال فارغة؛ $nombre عملية جمع جاهزة غير مُرسلة.';
+  }
 }

@@ -91,6 +91,25 @@ téléphone** : l'APK reste à construire après installation du SDK Android. Bi
 Relu de nouveau le 26/11/2026, après F6 et F8 : la mise en page de l'écran de collecte n'a pas changé, et
 `flutter test` passe (`test/ecrans/ecran_collecte_test.dart`, `carte_trace_test.dart`, `objets_libres_ecran_test.dart`).
 
+## 2 quinquies. L'envoi au choix de l'agent (application 0.6.0, 26/11/2026)
+
+Demande de Karim Larguech, validée par écrit le 26/11/2026 : l'agent choisit s'il envoie une collecte à SIIPI.
+
+- **« Terminer » n'envoie rien.** La collecte est enregistrée sur le téléphone, **« prête, non envoyée »** ; ni la file
+  d'envoi, ni le retour du réseau, ni le temps ne la font partir.
+- **L'accueil** porte, sous l'état de l'envoi, la section **« Prêtes à envoyer (N) »** et le bouton **« Envoyer tout »** ;
+  chaque collecte prête a trois gestes : **Envoyer** (elle passe dans la file, qui la pousse dès que le réseau le permet),
+  **Modifier** (elle redevient brouillon, trace, photos et objets libres compris, et s'ouvre), **Voir** (elle s'ouvre
+  sans rien changer ; l'écran de collecte propose alors « Modifier » et « Envoyer »). L'état de l'envoi ne dit pas « tout
+  est envoyé » quand des collectes prêtes attendent.
+- **Le rappel** : l'accueil dit combien de collectes prêtes attendent depuis plus que la durée hors réseau (7 jours).
+  Un rappel, **jamais un envoi automatique**.
+- **Une collecte partie ne se modifie plus sur le téléphone** (envoi commencé, envoyée, reçue) : la commune la corrige
+  dans SIIPI (*Relevés de terrain*). Une collecte refusée par SIIPI se rouvre comme avant, se corrige, se termine et
+  s'envoie de nouveau.
+- La déconnexion reste refusée tant qu'une collecte est prête ou attend son envoi.
+- **Éprouvé** (`mobile/test/locale/envoi_au_choix_test.dart`, `mobile/test/ecrans/accueil_pretes_test.dart`, FR et AR).
+  **Rien de cela n'a été vu sur un téléphone.**
 
 ## 3. À compléter par Karim Larguech, d'après le prototype
 

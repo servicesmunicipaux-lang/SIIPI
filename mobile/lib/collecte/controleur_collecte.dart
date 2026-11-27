@@ -927,7 +927,7 @@ class ControleurCollecte extends ChangeNotifier {
     };
     await depot.retirerMediasNonRetenus(collecteId, _mediasRetenus());
     await depot.terminerCollecte(collecteId, moteur.reponses, envoi);
-    etat = EtatCollecte.terminee;
+    etat = EtatCollecte.prete;
     // Tout ce que le journal portait est dans la base et dans l'envoi.
     await e?.effacerJournal();
     notifyListeners();
@@ -945,5 +945,16 @@ class ControleurCollecte extends ChangeNotifier {
     await depot.rouvrirCollecte(collecteId);
     etat = EtatCollecte.brouillon;
     notifyListeners();
+  }
+
+  /// L'agent choisit d'envoyer la collecte prête : elle entre dans la file
+  /// d'envoi. Rend `false` si elle n'était plus prête.
+  Future<bool> envoyer() async {
+    final ok = await depot.demanderEnvoi(collecteId);
+    if (ok) {
+      etat = EtatCollecte.terminee;
+      notifyListeners();
+    }
+    return ok;
   }
 }

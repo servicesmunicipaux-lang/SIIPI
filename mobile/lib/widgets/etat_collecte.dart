@@ -6,6 +6,7 @@ import '../synchro/file_envoi.dart';
 
 String libelleEtat(Textes t, String etat) => switch (etat) {
       EtatCollecte.brouillon => t.etatBrouillon,
+      EtatCollecte.prete => t.etatPrete,
       EtatCollecte.terminee => t.etatTerminee,
       EtatCollecte.enCoursEnvoi => t.etatEnCoursEnvoi,
       EtatCollecte.envoyee => t.etatEnvoyee,
@@ -24,6 +25,7 @@ class PastilleEtat extends StatelessWidget {
     final t = Textes.of(context);
     final icone = switch (etat) {
       EtatCollecte.brouillon => Icons.edit_note,
+      EtatCollecte.prete => Icons.inventory_2_outlined,
       EtatCollecte.terminee => Icons.schedule_send,
       EtatCollecte.enCoursEnvoi => Icons.cloud_upload_outlined,
       EtatCollecte.envoyee => Icons.cloud_done_outlined,

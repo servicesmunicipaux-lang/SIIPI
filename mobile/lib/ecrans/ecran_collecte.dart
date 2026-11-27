@@ -390,6 +390,16 @@ class EtatEcranCollecte extends State<EcranCollecte> {
     super.dispose();
   }
 
+  Future<void> _rouvrir(BuildContext context) async {
+    try {
+      await _c.rouvrir();
+    } on CollecteInterdite catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texteInterdiction(Textes.of(context), e))));
+      }
+    }
+  }
+
   Future<void> _terminer() async {
     final t = Textes.of(context);
     if (_c.trace?.actif ?? false) {
@@ -417,7 +427,8 @@ class EtatEcranCollecte extends State<EcranCollecte> {
     final anomalies = await _c.terminer();
     if (!mounted) return;
     if (anomalies.isEmpty) {
-      widget.services.file.declencher();
+      // Rien ne part tout seul : la collecte est « prête », l'agent choisit
+      // de l'envoyer depuis l'accueil (application 0.6.0).
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t.collecteTerminee)));
       Navigator.of(context).pop();
       return;
@@ -546,18 +557,24 @@ class EtatEcranCollecte extends State<EcranCollecte> {
                   label: Text(t.terminer),
                   onPressed: _terminer,
                 )
-              else if (_c.etat == EtatCollecte.terminee)
+              else if (_c.etat == EtatCollecte.prete) ...[
                 OutlinedButton(
+                  key: const Key('modifier'),
+                  onPressed: () => _rouvrir(context),
+                  child: Text(t.modifier),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  key: const Key('envoyer'),
+                  icon: const Icon(Icons.send),
+                  label: Text(t.envoyer),
                   onPressed: () async {
-                    try {
-                      await _c.rouvrir();
-                    } on CollecteInterdite catch (e) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context)
-                            .showSnackBar(SnackBar(content: Text(texteInterdiction(Textes.of(context), e))));
-                      }
-                    }
+                    if (await _c.envoyer()) widget.services.file.declencher();
                   },
+                ),
+              ] else if (_c.etat == EtatCollecte.terminee)
+                OutlinedButton(
+                  onPressed: () => _rouvrir(context),
                   child: Text(t.rouvrir),
                 ),
             ]),

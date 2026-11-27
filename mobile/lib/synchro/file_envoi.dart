@@ -1,5 +1,7 @@
-/// La file d'envoi (F3.6, F3.7) : les collectes terminées partent dès que le
-/// réseau revient, sans action de l'agent ; les données avant les médias ;
+/// La file d'envoi (F3.6, F3.7) : les collectes que l'agent a choisi
+/// d'envoyer partent dès que le réseau revient, sans autre action de sa part
+/// (une collecte terminée reste « prête » sur le téléphone tant qu'il ne l'a
+/// pas envoyée : la file ne la voit pas, application 0.6.0) ; les données avant les médias ;
 /// les médias par morceaux, avec reprise après coupure, et l'option
 /// « Wi-Fi seulement ». Une collecte n'est purgée du téléphone qu'après
 /// l'accusé de réception de SIIPI, collecte et médias (`Depot.purger`).
@@ -45,7 +47,8 @@ enum EtatFile {
   nouvelEssai,
 
   /// Plus rien ne part : il ne reste que des collectes refusées par SIIPI,
-  /// que l'agent doit rouvrir et corriger d'après le motif.
+  /// que l'agent doit rouvrir, corriger d'après le motif et envoyer de
+  /// nouveau.
   refusees,
 }
 
@@ -130,7 +133,8 @@ class FileEnvoi {
 
   /// Une collecte refusée par SIIPI et pas modifiée depuis : la renvoyer
   /// telle quelle ne changerait rien. `terminerCollecte` et
-  /// `rouvrirCollecte` effacent le motif : corrigée, elle repart.
+  /// `rouvrirCollecte` effacent le motif : corrigée, terminée et envoyée par
+  /// l'agent, elle repart.
   static bool _refuseeTelleQuelle(CollecteLocale c) =>
       c.etat == EtatCollecte.terminee && c.derniereErreur != null;
 

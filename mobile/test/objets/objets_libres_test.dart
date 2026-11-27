@@ -278,6 +278,7 @@ void main() {
       await c.repondre('Nom_de_circuit', 'Circuit TEST-F5');
       await c.repondre('Type_de_circuit', 'porte___porte');
       expect(await c.terminer(), isEmpty);
+      expect(await c.envoyer(), isTrue);
 
       b.serveur.couperAuMorceau = 3; // la photo est coupée en route
       await b.file.declencher();
@@ -331,6 +332,7 @@ void main() {
       await c.repondre('chiffres_matricule', '12345');
       await c.ajouterPhoto('Photo_001', photoFictive(100));
       expect(await c.terminer(), isEmpty);
+      expect(await c.envoyer(), isTrue);
 
       b.serveur.abimerProchainMorceau = true;
       await b.file.declencher();

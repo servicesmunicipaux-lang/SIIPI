@@ -32,6 +32,7 @@ void main() {
     final c = await nouvelle();
     await c.repondre('Nom_de_circuit', 'Circuit v2');
     expect(await c.terminer(), isEmpty);
+    expect(await c.envoyer(), isTrue);
     b.serveur.collectes[c.collecteId] = {'format': 'siipi-collecte/1', 'id': c.collecteId, 'medias': <Object>[]};
     b.serveur.corpsRecus[c.collecteId] = '{"premier":"envoi"}';
 
@@ -54,6 +55,7 @@ void main() {
     await c.repondre('Comment_souhaitez_vous_aliment', 'collecte_depuis_le_terrain');
     await c.ajouterPhoto('Photo_001', List<int>.generate(150000, (i) => (i * 31 + 7) & 0xff));
     expect(await c.terminer(), isEmpty);
+    expect(await c.envoyer(), isTrue);
     final media = (await b.depot.medias(c.collecteId)).single;
     b.serveur.mediasARefuser.add(media.id);
 

@@ -1,8 +1,10 @@
 /// Les lectures et écritures de la base locale, en un seul endroit.
 ///
-/// Deux règles y vivent, parce qu'elles ne doivent dépendre d'aucun écran :
-/// une collecte qui a commencé à partir ne se modifie plus, et rien ne se
-/// purge avant l'accusé de réception de SIIPI (collecte **et** médias).
+/// Trois règles y vivent, parce qu'elles ne doivent dépendre d'aucun écran :
+/// rien ne part sans le choix de l'agent (une collecte terminée est « prête »,
+/// elle n'entre dans la file d'envoi que par [Depot.demanderEnvoi]) ; une
+/// collecte qui a commencé à partir ne se modifie plus ; et rien ne se purge
+/// avant l'accusé de réception de SIIPI (collecte **et** médias).
 library;
 
 import 'dart:convert';
@@ -418,11 +420,13 @@ class Depot {
     if (n == 0) throw CollecteInterdite(MotifInterdiction.nonModifiable, id);
   }
 
+  /// La collecte terminée reste sur le téléphone, **prête** : rien ne la
+  /// pousse vers SIIPI tant que l'agent n'a pas choisi de l'envoyer.
   Future<void> terminerCollecte(String id, Reponses reponses, Map<String, dynamic> envoi) async {
     final n = await db.update(
       'collectes',
       {
-        'etat': EtatCollecte.terminee,
+        'etat': EtatCollecte.prete,
         'reponses': jsonEncode(reponses.versJson()),
         'envoi': jsonEncode(envoi),
         'terminee_le': _maintenant,
@@ -438,7 +442,46 @@ class Depot {
     if (n == 0) throw CollecteInterdite(MotifInterdiction.nonTerminable, id);
   }
 
-  /// Une collecte terminée se rouvre tant qu'aucun octet n'est parti.
+  /// L'agent choisit d'envoyer une collecte prête : elle entre dans la file
+  /// d'envoi, qui la pousse dès que le réseau le permet. Une collecte qui
+  /// n'est plus prête (rouverte, déjà demandée) n'est pas touchée.
+  Future<bool> demanderEnvoi(String id) async {
+    final n = await db.update(
+      'collectes',
+      {'etat': EtatCollecte.terminee, 'modifie_le': _maintenant},
+      where: 'id = ? AND etat = ?',
+      whereArgs: [id, EtatCollecte.prete],
+    );
+    return n == 1;
+  }
+
+  /// « Envoyer tout » : toutes les collectes prêtes, en une transaction.
+  /// Rend leur nombre.
+  Future<int> demanderEnvoiDeTout() => db.update(
+        'collectes',
+        {'etat': EtatCollecte.terminee, 'modifie_le': _maintenant},
+        where: 'etat = ?',
+        whereArgs: [EtatCollecte.prete],
+      );
+
+  /// Les collectes prêtes qui attendent depuis plus de [depuisPlusDe] (le
+  /// rappel de l'accueil) : un rappel, jamais un envoi.
+  Future<int> pretesEnAttente({required Duration depuisPlusDe}) async {
+    final limite = horloge.maintenant().subtract(depuisPlusDe);
+    var n = 0;
+    for (final c in await collectes(etats: [EtatCollecte.prete])) {
+      final terminee = c.termineeLe == null ? null : DateTime.tryParse(c.termineeLe!);
+      if (terminee != null && terminee.isBefore(limite)) n++;
+    }
+    return n;
+  }
+
+  /// Une collecte prête se modifie : elle redevient brouillon, sa trace, ses
+  /// photos et ses objets libres avec elle. Une collecte dont l'envoi est
+  /// demandé se rouvre aussi tant qu'aucun octet n'est parti (refusée par
+  /// SIIPI, ou en attente du réseau). Une collecte partie, elle, ne se modifie
+  /// plus sur le téléphone : la commune la corrige dans SIIPI (Relevés de
+  /// terrain), qui garde le reçu.
   Future<void> rouvrirCollecte(String id) async {
     final n = await db.update(
       'collectes',
@@ -450,8 +493,8 @@ class Depot {
         'derniere_erreur': null,
         'tentatives': 0,
       },
-      where: 'id = ? AND etat = ? AND donnees_envoyees_le IS NULL',
-      whereArgs: [id, EtatCollecte.terminee],
+      where: 'id = ? AND etat IN (?, ?) AND donnees_envoyees_le IS NULL',
+      whereArgs: [id, EtatCollecte.prete, EtatCollecte.terminee],
     );
     if (n == 0) throw CollecteInterdite(MotifInterdiction.dejaPartie, id);
   }
@@ -496,8 +539,9 @@ class Depot {
         whereArgs: [id, EtatCollecte.envoyee],
       );
 
-  /// Données refusées par le serveur : la collecte redevient « terminée »,
-  /// l'agent peut la rouvrir, la corriger d'après le motif et la renvoyer.
+  /// Données refusées par le serveur : la collecte redevient « terminée »
+  /// (envoi demandé), la file ne la repousse pas telle quelle, et l'agent
+  /// peut la rouvrir, la corriger d'après le motif, la terminer et l'envoyer.
   Future<void> revenirTerminee(String id) => db.update(
         'collectes',
         {'etat': EtatCollecte.terminee},

@@ -70,7 +70,9 @@ void main() {
     await c.repondre('Nom_de_circuit', 'Circuit TEST-F5');
     await c.repondre('Type_de_circuit', 'porte___porte');
     expect(await c.terminer(), isEmpty);
-    // Ce que fait l'écran à « Terminer » (`EcranCollecte._terminer`).
+    // Ce que fait l'écran à « Envoyer » (application 0.6.0 : l'envoi est au
+    // choix de l'agent).
+    expect(await c.envoyer(), isTrue);
     b.file.declencher();
     await Banc.attendre(() async => (await b.depot.collecte(c.collecteId))!.etat == EtatCollecte.recue);
 

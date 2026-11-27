@@ -39,6 +39,7 @@ void main() {
     final c = await nouvelle();
     await c.repondre('Nom_de_circuit', circuit);
     expect(await c.terminer(), isEmpty);
+    expect(await c.envoyer(), isTrue);
     return c;
   }
 
@@ -68,6 +69,7 @@ void main() {
       // Terminée de nouveau, la version corrigée part.
       final c = await reprendre(rouverte!);
       expect(await c.terminer(), isEmpty);
+      expect(await c.envoyer(), isTrue);
       await b.file.declencher();
       expect(circuitRecu(rouverte!), 'corrigé-v2');
       expect((await b.depot.collecte(rouverte!))!.etat, EtatCollecte.recue);
@@ -83,6 +85,7 @@ void main() {
         await c.rouvrir();
         await c.repondre('Nom_de_circuit', 'corrigé-v2');
         expect(await c.terminer(), isEmpty);
+        expect(await c.envoyer(), isTrue);
       };
       await b.file.declencher();
       expect(circuitRecu(corrigee!), 'corrigé-v2', reason: 'l\'envoi relit la collecte après l\'avoir prise');
@@ -111,6 +114,7 @@ void main() {
       expect(locale.tentatives, 0);
       await c.repondre('Nom_de_circuit', 'Circuit TEST-C');
       expect(await c.terminer(), isEmpty);
+      expect(await c.envoyer(), isTrue);
       await b.file.declencher();
       expect(b.serveur.postsCollecte, 2);
       expect(circuitRecu(c.collecteId), 'Circuit TEST-C');
@@ -123,6 +127,7 @@ void main() {
       await c.repondre('Comment_souhaitez_vous_aliment', 'collecte_depuis_le_terrain');
       await c.ajouterPhoto('Photo_001', photoFictive(200000));
       expect(await c.terminer(), isEmpty);
+      expect(await c.envoyer(), isTrue);
       final media = (await b.depot.medias(c.collecteId)).single;
       b.serveur.abimerProchainMorceau = true;
 
@@ -277,6 +282,7 @@ void main() {
     test('une photo retrouvée pour une collecte qui n\'est plus un brouillon n\'est pas rattachée', () async {
       final c = await avecPhoto();
       expect(await c.terminer(), isEmpty);
+      expect(await c.envoyer(), isTrue);
       await b.depot.poserParametre(
           clePhotoEnAttente, jsonEncode({'collecte': c.collecteId, 'question': 'Photo_001', 'index': null}));
       final ok = await ControleurCollecte.recupererPrisesPerdues(
