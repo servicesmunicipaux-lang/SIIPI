@@ -65,9 +65,10 @@ enum EtatEngin {
 
   /// Aucun engin choisi : la liste est pertinente et rien n'y est choisi, ou
   /// elle n'est pas pertinente du tout. Dans la branche « Collecte depuis le
-  /// terrain » du formulaire de la FNCT, seul `Type_d_engin` (un type,
-  /// facultatif) est posé : aucun engin n'y est désigné, la trace ne part
-  /// pas (`ECARTS_CONTRAT.md` § 8, point ouvert 1).
+  /// terrain » de la version 1 du formulaire de la FNCT, seul `Type_d_engin`
+  /// (un type, facultatif) était posé : aucun engin n'y était désigné, la
+  /// trace ne partait pas. La version 2 (26/11/2026) y pose `engin_terrain`,
+  /// un engin de la liste (`ECARTS_CONTRAT.md` § 8, point ouvert 1).
   manquant,
 
   /// Le formulaire n'a aucune question sur la liste des engins.

@@ -326,4 +326,91 @@ void main() {
     expect(Uuid.isValidUUID(fromString: id), isTrue);
   }, skip: _adresse == null ? 'SIIPI_API absent : essai contre l\'API réelle non demandé' : null,
       timeout: const Timeout(Duration(minutes: 3)));
+
+  // La version 2 du formulaire de la FNCT (décision du 26/11/2026) : dans la
+  // branche « Collecte depuis le terrain », la version 1 ne désignait aucun
+  // engin et le trajet ne s'y enregistrait pas (constaté sur émulateur le
+  // 26/11/2026). Ici, la v2 téléversée telle quelle : l'engin de la liste
+  // servie par SIIPI, filtré par le type choisi, et la trace part jusqu'à la
+  // zone de dépôt, rattachée à cet engin.
+  test('branche « Collecte depuis le terrain » (version 2) : engin_terrain désigné, trajet reçu par SIIPI', () async {
+    for (final v in ['SIIPI_EMAIL', 'SIIPI_MDP', 'SIIPI_ENGIN', 'SIIPI_PSQL']) {
+      expect(_env[v], isNotNull, reason: '$v manque : l\'essai contre l\'API ne peut pas se bâtir');
+    }
+    final engin = _env['SIIPI_ENGIN']!;
+
+    sqfliteFfiInit();
+    final dossier = await Directory.systemTemp.createTemp('siipi_api_reelle_v2_');
+    final db = await ouvrirBaseLocale(databaseFactoryFfi, p.join(dossier.path, 'terrain.db'));
+    final depot = Depot(db);
+    final client = ClientTerrainHttp(_adresse!, delai: const Duration(seconds: 30));
+    final session = Session(depot: depot, coffre: CoffreJetonMemoire(), client: client);
+    final reseau = ReseauSimule(const EtatReseau(connecte: true, wifi: true));
+    final synchro = SynchroDescendante(depot: depot, client: client, session: session);
+    final file = FileEnvoi(
+        depot: depot, client: client, session: session, reseau: reseau, relance: const Duration(hours: 1));
+    final source = SourceTraceSimulee();
+    final traces = RegistreTraces(
+        source: source,
+        batterie: BatterieSimulee(const NiveauBatterie(pourcentage: 80, enCharge: false)),
+        textes: textesEssai);
+    addTearDown(() async {
+      await file.arreter();
+      await db.close();
+      await reseau.fermer();
+      await dossier.delete(recursive: true);
+    });
+
+    await session.connecter(_env['SIIPI_EMAIL']!, _env['SIIPI_MDP']!);
+    await synchro.synchroniser();
+    final formulaires = await depot.formulaires();
+    expect(formulaires, hasLength(1));
+    final c = await ControleurCollecte.nouvelle(
+      depot: depot,
+      versionId: formulaires.single.versionId,
+      dossierMedias: p.join(dossier.path, 'medias'),
+      nouvelId: Banc.nouvelId,
+    );
+    final question = c.definition.parNom['engin_terrain'];
+    expect(question, isNotNull, reason: 'la version servie est la version 2 du formulaire de la FNCT');
+    await c.brancherTrace(traces);
+
+    await c.repondre('Nom_de_circuit', 'Circuit TEST branche terrain');
+    await c.repondre('Comment_souhaitez_vous_aliment', 'collecte_depuis_le_terrain');
+    await c.repondre('Type_d_engin', 'tracteur');
+    expect(c.enginPourTrace, EtatEngin.manquant, reason: 'un type ne désigne pas un engin');
+    expect(c.moteur.choix(question!).map((x) => x.nom), contains(engin),
+        reason: 'l\'engin servi par SIIPI passe le filtre type_engin=\${Type_d_engin}');
+    await c.repondre('engin_terrain', engin);
+    expect(c.enginPourTrace, EtatEngin.designe);
+    await c.demarrerTrace();
+    final e = c.trace!;
+    final depart = DateTime.now().toUtc();
+    for (var i = 0; i < 4; i++) {
+      source.emettre(
+        latitude: 36.81 + i * 30 / 111195,
+        longitude: 10.19,
+        instant: depart.add(Duration(seconds: 5 * i)),
+        precision: 4,
+        vitesseMs: 5,
+      );
+      await Future<void>.delayed(Duration.zero);
+      await e.rattraper();
+    }
+    expect(await c.terminer(), isEmpty, reason: 'la collecte de la branche terrain se termine');
+
+    file.demarrer();
+    for (var i = 0; i < 10 && (await depot.collecte(c.collecteId))!.etat != EtatCollecte.recue; i++) {
+      await file.declencher();
+    }
+    final locale = (await depot.collecte(c.collecteId))!;
+    expect(locale.etat, EtatCollecte.recue, reason: 'accusé de SIIPI : ${locale.derniereErreur}');
+    final id = c.collecteId;
+    expect(await sql("SELECT engin_id || '|' || commune_id FROM terrain_sessions WHERE id = '$id'"),
+        '$engin|${_env['SIIPI_COMMUNE'] ?? (await client.contexte((await session.jetonValide())!)).commune['id']}');
+    expect(await compter("SELECT count(*) FROM terrain_points_trace WHERE session_id = '$id'"), 4);
+    expect(await compter("SELECT count(*) FROM terrain_reponses WHERE session_id = '$id' AND question = 'engin_terrain'"), 1,
+        reason: 'la réponse engin_terrain est reçue');
+  }, skip: _adresse == null ? 'SIIPI_API absent : essai contre l\'API réelle non demandé' : null,
+      timeout: const Timeout(Duration(minutes: 3)));
 }

@@ -107,9 +107,10 @@ void main() {
       // « Autre » précisé : engin proposé, la trace est permise.
       await c.preciserAutre('engin', 'Camion TEST prêté');
       expect(c.enginPourTrace, EtatEngin.propose);
-      // Branche « Collecte depuis le terrain » : la liste n'est plus
-      // pertinente, seul un type d'engin facultatif est posé. Aucun engin
-      // n'est désigné : pas de trace.
+      // Branche « Collecte depuis le terrain » de la VERSION 1 du formulaire
+      // de la FNCT : la liste n'est plus pertinente, seul un type d'engin
+      // facultatif est posé. Aucun engin n'est désigné : pas de trace. (La
+      // version 2 y ajoute engin_terrain : formulaire_v2_test.dart.)
       await c.repondre('Comment_souhaitez_vous_aliment', 'collecte_depuis_le_terrain');
       await c.repondre('Type_d_engin', (c.definition.listes[c.definition.parNom['Type_d_engin']!.liste]!.first).nom);
       expect(c.enginPourTrace, EtatEngin.manquant);

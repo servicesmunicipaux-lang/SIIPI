@@ -24,8 +24,16 @@ import 'package:uuid/uuid.dart';
 
 import 'faux_serveur.dart';
 
+/// La version 1 du formulaire de la FNCT (16/11/2026), sur laquelle les essais
+/// de F3 à F5 ont été écrits : ils l'éprouvent telle quelle.
 Map<String, dynamic> definitionReference() => jsonDecode(
     File('test/donnees/collecte_donnees_primaires.definition.json').readAsStringSync()) as Map<String, dynamic>;
+
+/// La version 2 (décision du 26/11/2026), formulaire de référence et formulaire
+/// type depuis : la version 1 plus `engin_terrain`, l'engin de la liste dans la
+/// branche « Collecte depuis le terrain ». Lue en base le 27/11/2026.
+Map<String, dynamic> definitionReferenceV2() => jsonDecode(
+    File('test/donnees/collecte_donnees_primaires_v2.definition.json').readAsStringSync()) as Map<String, dynamic>;
 
 /// Les textes de notification des essais (l'application les tire des
 /// fichiers ARB).
@@ -58,13 +66,13 @@ class Banc {
   static const uuid = Uuid();
   static String nouvelId() => uuid.v4();
 
-  static Future<Banc> monter({int tailleMorceau = 64 * 1024, Horloge? horloge}) async {
+  static Future<Banc> monter({int tailleMorceau = 64 * 1024, Horloge? horloge, Map<String, dynamic>? definition}) async {
     sqfliteFfiInit();
     final dossier = await Directory.systemTemp.createTemp('siipi_terrain_');
     final db = await ouvrirBaseLocale(databaseFactoryFfi, p.join(dossier.path, 'terrain.db'));
     final h = horloge ?? const HorlogeSysteme();
     final depot = Depot(db, horloge: h);
-    final serveur = FauxServeur(definition: definitionReference(), listes: {'siipi_engins': enginsFictifs});
+    final serveur = FauxServeur(definition: definition ?? definitionReference(), listes: {'siipi_engins': enginsFictifs});
     await serveur.demarrer();
     final client = ClientTerrainHttp(serveur.adresse, delai: const Duration(seconds: 5));
     final session = Session(depot: depot, coffre: CoffreJetonMemoire(), client: client, horloge: h);

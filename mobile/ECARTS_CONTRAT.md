@@ -247,9 +247,12 @@ ni de téléphone (DECISIONS_2026-11-12.md § 3, point ouvert 1 non tranché ; v
   niveau de départ (une charge passée entre deux lectures).
 - **Engin.** Une trace ne part pas sans engin (variante B du point ouvert 1) : un engin de `siipi_engins` choisi, ou
   « autre » précisé. Le contrôle est refait à « Terminer » (anomalie `enginAbsent`). **Conséquence pour le formulaire de
-  la FNCT :** la branche « Collecte depuis le terrain » ne pose que `Type_d_engin` (un type, facultatif) ; aucun engin n'y
-  est désigné, et le trajet ne s'y enregistre pas. À trancher avec le point ouvert 1 (`DECISIONS_2026-11-12.md` § 3) : soit
-  la branche reçoit une question d'engin, soit le type suffit — l'application ne le décide pas.
+  la FNCT :** dans sa version 1, la branche « Collecte depuis le terrain » ne pose que `Type_d_engin` (un type, facultatif) ;
+  aucun engin n'y est désigné, et le trajet ne s'y enregistre pas (constaté sur émulateur le 26/11/2026). **Tranché le
+  26/11/2026 par Karim Larguech : la branche reçoit une question d'engin.** La version 2 du formulaire, formulaire de
+  référence et formulaire type depuis, y pose `engin_terrain` (`engins.csv`, filtré par `type_engin=${Type_d_engin}`) ;
+  l'application n'a pas changé. Éprouvé par `test/trace/formulaire_v2_test.dart` (faux serveur) et par le second essai de
+  `test/integration/api_reelle_test.dart` (API réelle : la trace de la branche terrain reçue, rattachée à l'engin).
 - **Journal du service.** À côté des mesures, le journal porte des lignes d'événement sans numéro ni position
   (`{"collecte", "evenement": "gps_coupe" | "gps_retabli" | "ecoute_impossible" | "charge", "horodatage"}`) : la panne
   du GPS se voit dans le bandeau de la carte et dans la notification, même pour une application qui n'écoutait pas. Elles

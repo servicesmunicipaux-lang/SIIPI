@@ -132,7 +132,10 @@ flutter test           # moteur, base locale (sqflite_common_ffi), file d'envoi 
 ```
 
 Les tests du moteur lisent la définition du formulaire de référence telle que SIIPI l'a produite
-(`test/donnees/collecte_donnees_primaires.definition.json`, version 1 du formulaire type, lue en base le 19/11/2026).
+(`test/donnees/collecte_donnees_primaires.definition.json`, version 1 du formulaire type, lue en base le 19/11/2026 ; les
+essais de F3 à F5 l'éprouvent telle quelle). La version 2 (décision du 26/11/2026, `engin_terrain` dans la branche « Collecte
+depuis le terrain ») est dans `test/donnees/collecte_donnees_primaires_v2.definition.json`, lue en base le 27/11/2026 et
+éprouvée par `test/trace/formulaire_v2_test.dart` ; l'essai contre l'API réelle téléverse la version 2.
 `test/integration/critere_sortie_f3_test.dart` éprouve le critère de sortie contre un faux serveur
 (`test/outils/faux_serveur.dart`) : mode avion, formulaire de référence rempli avec une photo, réseau rétabli, la collecte
 et la photo arrivent seules ; plus la coupure au milieu d'une photo, l'accusé perdu, le Wi-Fi seulement, le jeton expiré,
