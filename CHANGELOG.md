@@ -5,6 +5,60 @@ un lot de fonctionnalités groupées par dépendance réelle, pas par rubrique d
 cahier des charges. Chaque entrée renvoie aux identifiants du cahier des
 charges (`B5.5.2`, `C3.1`, …) tels que suivis dans la feuille de route.
 
+## [0.15.105] — 2026-11-27 — Jalon F : la version 2 du formulaire de la FNCT (changement B)
+
+**Décision de Karim Larguech du 26/11/2026, validée par écrit** : la version 2 du formulaire de la FNCT devient le
+formulaire de référence et le formulaire type. Elle est la version 1 plus **une ligne**, dans la branche « Collecte
+depuis le terrain » (groupe `group_kp8ox73` « Engins »), juste après `Type_d_engin` et sa question « Autre » : type
+`select_one_from_file engins.csv`, name `engin_terrain`, label « Engin », required `false`, choice_filter
+`type_engin=${Type_d_engin}`. **Pourquoi :** dans cette branche, la version 1 ne demande qu'un type d'engin, jamais un
+engin de la liste ; or une trace exige un engin désigné ou proposé (point ouvert 1, variante B du cadrage § 1.4) :
+l'agent ne pouvait jamais y enregistrer de trajet (constaté sur émulateur le 26/11/2026). Le formulaire avait été pris
+« sans être modifié » le 16/11/2026 ; c'est sa seule modification, et elle est écrite.
+
+### Changé
+- **Le formulaire de référence** (`docs/specs_metier/jalon_f/formulaire_reference/collecte_donnees_primaires_fnct.xlsx`)
+  est la version 2 (SHA-256 `b784cecb…`) ; **la version 1 est gardée**, nommée,
+  `formulaire_reference/archives/collecte_donnees_primaires_fnct_v1.xlsx` (`534bba4f…`). Le contrôle de F1 l'accepte :
+  0 erreur, 17 avis, 21 éléments neutralisés, 43 questions ; `engin_terrain` est lue comme une question de
+  `siipi_engins` (`definition.fichiers` et `listes_siipi` la nomment). Les numéros de ligne cités à partir de la
+  ligne 52 valent un de plus que dans la version 1.
+- **Le formulaire type** (`backend/seed/data/formulaires_types/`, `backend/seed/formulairesTypes.ts`) : même code,
+  `collecte_donnees_primaires`. Sur une base neuve, la version 2 est sa version 1. **Sur une base qui porte la version 1,
+  le seed inscrit la version 2 comme version suivante, publiée, et retire la version 1 avec le motif de la décision** —
+  jamais effacée ; le motif est lié à l'empreinte de la version 2, et un fichier changé plus tard n'en hériterait pas.
+  **Aucune migration** : le passage `releve_circuit` → `collecte_donnees_primaires` (16/11/2026) s'était fait de même,
+  par le seed. Éprouvé à la main sur la pile d'essai qui portait la version 1 : « version 2 chargée et publiée », la
+  version 1 retirée avec son motif, puis, rejoué, « déjà chargé ».
+- **L'application mobile ne change pas** : elle reconnaissait déjà toute question de `siipi_engins` comme l'engin de la
+  trace. `mobile/ECARTS_CONTRAT.md` § 8 dit le point tranché.
+
+### Ce que les essais éprouvent
+- **La campagne `formulaires-terrain`** contrôle l'empreinte de la version 2 — le fichier de la campagne et celui du
+  seed —, la place d'`engin_terrain` (dans `group_kp8ox73`, dans `group_mb2qr63`, après `Type_d_engin` et `Autre`,
+  ligne 52), son fichier, sa liste, son filtre, son caractère facultatif et non neutralisé, et le compte des questions ;
+  les numéros de ligne des avis sont ceux de la version 2. Le contrôle « un fichier identique n'est écrit qu'une fois »
+  ne compare plus qu'à la version **publiée** du formulaire type : sur une base qui a porté la version 1, le type garde
+  aussi celle-ci, retirée, avec son propre fichier. `backend/tests/donnees/collecte_donnees_primaires_fnct.xlsx` est la
+  version 2 (campagnes `formulaires-terrain`, `api-terrain` ; `editeur-complet` lit le fichier du seed) : aucune
+  campagne n'éprouvait la version 1 en tant que telle.
+- **Mobile** : `test/donnees/collecte_donnees_primaires_v2.definition.json` (lue en base le 27/11/2026) et
+  `test/trace/formulaire_v2_test.dart` — dans la branche terrain, un type seul ne désigne pas d'engin ; `engin_terrain`
+  filtré par le type, désigné, la trace part ; « Autre » comme type ne laisse que le choix « autre », qui, précisé,
+  propose l'engin. Les essais de F3 à F5 restent écrits sur la version 1, qu'ils éprouvent telle quelle.
+  `test/integration/api_reelle_test.dart` reçoit un second essai contre l'API réelle : la version 2 téléversée telle
+  quelle, la trace de la branche terrain reçue dans la zone de dépôt et rattachée à l'engin choisi.
+- **Contrôles mobiles du 27/11/2026** : `flutter analyze` — « No issues found! » ; `flutter test` — 221 réussis, 2
+  sautés (les deux essais contre l'API réelle, sans `SIIPI_API`) ; lancés contre l'API de la pile d'essai
+  (`siipi_integ`), les deux essais de `api_reelle_test.dart` passent.
+
+### Constats, non corrigés
+- Les choix `benne` / `tracteur` des types d'engin du formulaire ne sont pas les types de SIIPI (`benne_tasseuse`…) : le
+  filtre d'`engin_terrain` ne retient pas une benne tasseuse, comme celui d'`engin` (`formulaire_reference/README.md`
+  § 4).
+- Les bases déjà installées ne reçoivent un formulaire type nouveau que par le seed ; `mettre_a_jour.sh` ne lance que
+  les migrations. Le jalon F n'est encore installé sur aucune base de production (branche non fusionnée).
+
 ## [0.15.104] — 2026-11-26 — Jalon F, F8 : l'éditeur complet de formulaires
 
 Le sous-jalon F8 du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md` § F8) : l'éditeur de F1b reçoit la logique

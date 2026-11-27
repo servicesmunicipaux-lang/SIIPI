@@ -12,7 +12,9 @@ La définition est gardée avec sa version (`formulaires_terrain_versions.defini
 pour être rouvert dans Kobo ; l'application ne le lit jamais.
 
 Le contenu admis est le sous-ensemble arrêté au cadrage (`F0_CADRAGE.md` § 3) et ses conventions (§ 4), lus depuis le 16/11/2026 de façon à
-**accepter tel quel le formulaire de la FNCT** (`formulaire_reference/collecte_donnees_primaires_fnct.xlsx`, export Kobo). Ce qui en sort est
+**accepter tel quel le formulaire de la FNCT** (`formulaire_reference/collecte_donnees_primaires_fnct.xlsx`, export Kobo ; depuis le
+26/11/2026, sa version 2, qui ajoute `engin_terrain` à la branche « Collecte depuis le terrain » — la version 1 est dans
+`formulaire_reference/archives/`). Ce qui en sort est
 **refusé au téléversement**, avec la feuille, la ligne et la raison : une définition enregistrée ne contient donc jamais un type, une colonne ou
 une fonction que l'application n'aurait pas à lire. Ce qui désigne une personne n'est pas refusé : il est **neutralisé** (§ 8) — présent dans
 la définition, marqué, jamais affiché, collecté ni envoyé.
@@ -143,15 +145,16 @@ SIIPI de la commune de l'agent, avec les colonnes que le formulaire emploie**, p
 | Fichier du formulaire | Liste SIIPI | Colonnes du fichier ← source dans SIIPI |
 |---|---|---|
 | `siipi_engins.csv`, `siipi_circuits.csv`, `siipi_points.csv` | la liste du même nom | chaque colonne du tableau ci-dessus, telle quelle |
-| `engins.csv` (formulaire de la FNCT) | `siipi_engins` | `name` ← `name` ; `label` ← `label` ; `matricule` ← `immatriculation` ; `id_commune` ← `commune:code_municipalite` (le code municipal de la commune de l'agent, le même sur chaque ligne : celui des choix `commune` du formulaire) ; `type_engin` ← `type` |
+| `engins.csv` (formulaire de la FNCT : questions `engin` et, depuis la version 2, `engin_terrain`) | `siipi_engins` | `name` ← `name` ; `label` ← `label` ; `matricule` ← `immatriculation` ; `id_commune` ← `commune:code_municipalite` (le code municipal de la commune de l'agent, le même sur chaque ligne : celui des choix `commune` du formulaire) ; `type_engin` ← `type` |
 
 Chaque entrée de `fichiers` porte `fichier` (tel qu'écrit), `liste_siipi`, `colonnes` (colonne du fichier → source ; une source `commune:…` est
 une valeur de la commune) et `questions`. Un `pulldata` ou un `choice_filter` ne peut nommer qu'une colonne du fichier. **Un fichier absent de
 la table est refusé, nommé** (« le fichier vehicules.csv ne correspond à aucune liste servie par SIIPI »). **`personnel.csv` n'est jamais
 servi** : il porte des noms d'agents ; la question qui le nomme est neutralisée (§ 8). Le service lui-même (le CSV envoyé au téléphone)
 viendra en F2–F3 ; il suivra cette table. Constat : les choix `benne` et `tracteur` de la liste `type_engin` du formulaire de la FNCT ne sont
-pas des valeurs de `vehicules.type` (`benne_tasseuse`…) ; le filtre `type_engin=${type_engin}` ne retiendrait pas une benne tasseuse. Le
-formulaire ne se modifie pas : à régler au service de la liste (F3) ou par la FNCT.
+pas des valeurs de `vehicules.type` (`benne_tasseuse`…) ; le filtre `type_engin=${type_engin}` ne retiendrait pas une benne tasseuse, ni
+celui d'`engin_terrain`, `type_engin=${Type_d_engin}` (version 2). À régler au service de la liste (F3) ou par la FNCT, pas en modifiant le
+formulaire sans décision écrite.
 
 ## 5. La trace (`trace`) et les noms réservés
 
@@ -166,11 +169,12 @@ formulaire ne se modifie pas : à régler au service de la liste (F3) ou par la 
 
 **La répétition des points repérée.** Sans répétition nommée `point`, la première répétition non neutralisée, hors de `troncon`, qui
 contient un `geopoint` (directement ou dans un groupe) est lue comme la répétition des points relevés : son `role` vaut `point`, son nom va
-dans `definition.point`, et un avis le dit. C'est le cas du formulaire de la FNCT (`group_yr3lt49`, « Points », ligne 66).
+dans `definition.point`, et un avis le dit. C'est le cas du formulaire de la FNCT (`group_yr3lt49`, « Points », ligne 67 de la version 2,
+66 de la version 1).
 
 `trace` vaut `{ "question": "trajet", "intervalle_s": n, "distance_m": n|null, "intervalle_origine": "formulaire"|"defaut", "reglage_kobo": texte|null }` :
 sans réglage, l'intervalle est 5 s (`defaut`, avec un avis). **Le réglage écrit par Kobo dans `default`** du `trajet`
-(`unset capture=location interval=5`, formulaire de la FNCT ligne 65) est lu : `interval=n` (1 à 60) donne l'intervalle (`formulaire`, avis
+(`unset capture=location interval=5`, formulaire de la FNCT ligne 66 de la version 2, 65 de la version 1) est lu : `interval=n` (1 à 60) donne l'intervalle (`formulaire`, avis
 « lu comme un réglage »), le texte est gardé dans `reglage_kobo`, et `defaut` du nœud vaut `null` ; il n'est jamais refusé. Un intervalle
 absent ou hors bornes laisse 5 s, avec un avis ; `trajet_intervalle_s`, s'il existe aussi, l'emporte (avis). Les réglages sont des
 `calculate` (ou le `default` de Kobo) et non la colonne `parameters`

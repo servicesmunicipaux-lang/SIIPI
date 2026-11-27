@@ -80,7 +80,8 @@ campagne de tests ne tourne sur elle pendant l'essai.
 C'est le formulaire de la FNCT, **pris tel quel** : formulaire type « Collecte des données primaires » / « جمع المعطيات
 الأولية », code `collecte_donnees_primaires`, chargé par le seed
 (`docs/specs_metier/jalon_f/formulaire_reference/collecte_donnees_primaires_fnct.xlsx`, empreinte dans le `README.md` du
-même dossier). Il n'est **pas modifié pour l'essai**.
+même dossier) — sa **version 2** depuis la décision du 26/11/2026, qui ajoute l'engin de la liste (`engin_terrain`) à la
+branche « Collecte depuis le terrain ». Il n'est **pas modifié pour l'essai**.
 
 1. Écran *Formulaires de terrain* (observatoire de la FNCT) : copier le formulaire type en formulaire national, le
    **publier**, l'affecter à la commune de l'essai (ou, côté commune, le copier et le publier dans la commune).
@@ -92,10 +93,11 @@ même dossier). Il n'est **pas modifié pour l'essai**.
      `id_commune=${commune} and type_engin=${type_engin}` ne retient aucun engin, **c'est un défaut à consigner**
      (JC), pas à contourner en modifiant le formulaire ;
    - l'agent doit choisir **sa** commune : une autre commune vide la liste.
-4. **Branche à suivre.** Le trajet ne s'enregistre qu'avec un engin désigné (`ECARTS` § 8, variante B du point ouvert 1).
-   Dans le formulaire de la FNCT, seule la branche « Télécharger depuis la plateforme » désigne un engin ; la branche
-   « Collecte depuis le terrain » ne pose qu'un type. **Pour l'essai : la branche « Télécharger depuis la plateforme ».**
-   Ce que devient l'autre branche reste au point ouvert 1.
+4. **Branches.** Le trajet ne s'enregistre qu'avec un engin désigné ou proposé (`ECARTS` § 8, variante B du point ouvert
+   1). Dans la version 1 du formulaire, seule la branche « Télécharger depuis la plateforme » désignait un engin ; depuis la
+   version 2 (26/11/2026), la branche « Collecte depuis le terrain » le désigne aussi (`engin_terrain`, filtré par le type
+   choisi). **Les deux branches peuvent être suivies** ; vérifier avant le jour 1 que la liste d'`engin_terrain` propose les
+   engins de la commune pour chaque type (même constat des types que ci-dessus).
 5. Constat connu, à observer et non à corriger : la contrainte `selected(., 'bon')` sur l'état du conteneur refuse
    « mauvais » sans message (l'agent lit « Valeur refusée »). Compter combien de fois elle gêne.
 
