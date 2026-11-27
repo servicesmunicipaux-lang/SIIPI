@@ -77,10 +77,11 @@ campagne de tests ne tourne sur elle pendant l'essai.
 
 ### 2.3 Le formulaire de référence publié
 
-C'est le formulaire de la FNCT, **pris tel quel** : formulaire type « Collecte des données primaires » / « جمع المعطيات
+C'est le formulaire de la FNCT, **pris tel quel** le 16/11/2026, puis dans sa **version 2** (décision du 26/11/2026) :
+formulaire type « Collecte des données primaires » / « جمع المعطيات
 الأولية », code `collecte_donnees_primaires`, chargé par le seed
 (`docs/specs_metier/jalon_f/formulaire_reference/collecte_donnees_primaires_fnct.xlsx`, empreinte dans le `README.md` du
-même dossier) — sa **version 2** depuis la décision du 26/11/2026, qui ajoute l'engin de la liste (`engin_terrain`) à la
+même dossier) ; la version 2 ajoute l'engin de la liste (`engin_terrain`) à la
 branche « Collecte depuis le terrain ». Il n'est **pas modifié pour l'essai**.
 
 1. Écran *Formulaires de terrain* (observatoire de la FNCT) : copier le formulaire type en formulaire national, le
@@ -288,10 +289,13 @@ Le journal est `docs/recette/JOURNAL_DES_CORRECTIONS.md`. Il ne se remplit **pas
 
 L'essai se fait dans les variantes du cadrage ; il ne tranche rien. Restent écrits comme ouverts, après lui :
 points 1 (trace et personne), 2 (noms d'agents), 3 (INPDP), 4 (heure : instant avec décalage, jour de Tunis — variante C),
-5 (cinquième rôle), 8 (commune de recette, jusqu'à son choix), 9 (téléphones) de `CADRAGE` § 7 ; et, pour le formulaire
-de la FNCT, la branche « Collecte depuis le terrain » sans engin désigné (`ECARTS` § 8). Ce que l'essai **apprend** sur
-eux (par exemple : les agents ont-ils besoin de l'équipe sur le téléphone ?) entre au compte rendu, § « Ce que l'essai
-apprend aux points ouverts », pour la décision.
+5 (cinquième rôle), 8 (commune de recette, jusqu'à son choix), 9 (téléphones) de `CADRAGE` § 7. Ce que l'essai
+**apprend** sur eux (par exemple : les agents ont-ils besoin de l'équipe sur le téléphone ?) entre au compte rendu,
+§ « Ce que l'essai apprend aux points ouverts », pour la décision.
+
+La branche « Collecte depuis le terrain » du formulaire de la FNCT, sans engin désigné, **n'est plus un point ouvert** :
+tranchée le 26/11/2026 par Karim Larguech (version 2 du formulaire, `engin_terrain` ; `ECARTS` § 8). L'essai observe
+seulement si la liste d'`engin_terrain` propose les engins de chaque type (§ 2.3, point 4).
 
 ---
 
