@@ -52,6 +52,8 @@
   "compris": "Compris",
   "collecteTerminee": "Collecte enregistrée sur le téléphone, prête à envoyer. Elle ne part que si vous choisissez « Envoyer ».",
   "collecteNonModifiable": "Cette collecte n'est plus modifiable.",
+  "collectePreteAChoisir": "Enregistrée sur le téléphone, non envoyée : modifiez-la ou envoyez-la.",
+  "collectePlusPrete": "Cette collecte n'est plus prête à envoyer : elle est déjà dans la file d'envoi, ou partie.",
   "choisir": "Choisir…",
   "rechercher": "Rechercher",
   "aucunChoix": "Aucun choix ne correspond aux réponses précédentes.",

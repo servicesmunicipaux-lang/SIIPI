@@ -400,6 +400,21 @@ class EtatEcranCollecte extends State<EcranCollecte> {
     }
   }
 
+  /// « Envoyer » depuis l'écran : le même message que sur l'accueil, pour
+  /// que l'agent lise que la collecte attend le réseau et n'est pas encore
+  /// partie ; et, si elle n'était plus prête (envoyée depuis l'accueil
+  /// entre-temps), il le lit aussi au lieu d'un geste sans réponse.
+  Future<void> _envoyer(BuildContext context) async {
+    final t = Textes.of(context);
+    final messager = ScaffoldMessenger.of(context);
+    if (await _c.envoyer()) {
+      messager.showSnackBar(SnackBar(content: Text(t.envoiDemande(1))));
+      widget.services.file.declencher();
+    } else {
+      messager.showSnackBar(SnackBar(content: Text(t.collectePlusPrete)));
+    }
+  }
+
   Future<void> _terminer() async {
     final t = Textes.of(context);
     if (_c.trace?.actif ?? false) {
@@ -546,7 +561,14 @@ class EtatEcranCollecte extends State<EcranCollecte> {
             child: Row(children: [
               Expanded(
                 child: Text(
-                  _c.modifiable ? t.enregistreAuFurEtAMesure : t.collecteNonModifiable,
+                  // Une collecte prête se modifie encore : lui dire « n'est
+                  // plus modifiable » à côté du bouton « Modifier » ferait
+                  // croire à l'agent qu'il est trop tard pour la corriger.
+                  _c.modifiable
+                      ? t.enregistreAuFurEtAMesure
+                      : _c.etat == EtatCollecte.prete
+                          ? t.collectePreteAChoisir
+                          : t.collecteNonModifiable,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
@@ -568,9 +590,7 @@ class EtatEcranCollecte extends State<EcranCollecte> {
                   key: const Key('envoyer'),
                   icon: const Icon(Icons.send),
                   label: Text(t.envoyer),
-                  onPressed: () async {
-                    if (await _c.envoyer()) widget.services.file.declencher();
-                  },
+                  onPressed: () => _envoyer(context),
                 ),
               ] else if (_c.etat == EtatCollecte.terminee)
                 OutlinedButton(

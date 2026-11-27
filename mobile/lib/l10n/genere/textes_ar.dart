@@ -164,6 +164,14 @@ class TextesAr extends Textes {
   String get collecteNonModifiable => 'لم تعد عملية الجمع هذه قابلة للتعديل.';
 
   @override
+  String get collectePreteAChoisir =>
+      'محفوظة على الهاتف وغير مُرسلة: يمكنك تعديلها أو إرسالها.';
+
+  @override
+  String get collectePlusPrete =>
+      'لم تعد عملية الجمع هذه جاهزة للإرسال: هي في قائمة الإرسال أو أُرسلت.';
+
+  @override
   String get choisir => 'اختر…';
 
   @override

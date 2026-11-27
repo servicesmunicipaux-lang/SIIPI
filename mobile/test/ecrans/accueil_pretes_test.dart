@@ -138,7 +138,10 @@ void main() {
         expect(await etat(tester, recente), EtatCollecte.prete);
         expect(find.byKey(const Key('modifier')), findsOneWidget);
         expect(find.byKey(const Key('envoyer')), findsOneWidget);
-        expect(find.text(t.collecteNonModifiable), findsOneWidget);
+        // Prête, elle se modifie encore : le pied de page le dit, et ne
+        // prétend jamais le contraire à côté du bouton « Modifier ».
+        expect(find.text(t.collectePreteAChoisir), findsOneWidget);
+        expect(find.text(t.collecteNonModifiable), findsNothing);
         // Retour à l'accueil comme le geste système : l'écran n'a pas de
         // bouton propre à chercher.
         tester.state<NavigatorState>(find.byType(Navigator)).pop();
@@ -152,6 +155,38 @@ void main() {
         expect(find.text(t.enregistreAuFurEtAMesure), findsOneWidget);
         expect(b.serveur.collectes, isEmpty);
         expect(tester.takeException(), isNull);
+      });
+
+      testWidgets("« Envoyer » depuis l'écran de collecte dit ce qu'il a fait", (tester) async {
+        await monter(tester);
+
+        // La collecte a été envoyée depuis l'accueil pendant que l'écran
+        // la montrait prête : le geste répond qu'elle ne l'est plus.
+        await tester.tap(find.byKey(ValueKey('voir-$ancienne')));
+        await laisserLire(tester);
+        await tester.runAsync(() => b.depot.demanderEnvoi(ancienne));
+        await tester.tap(find.byKey(const Key('envoyer')));
+        await laisserLire(tester);
+        // Le messager racine montre l'avis sur chaque Scaffold monté (l'accueil
+        // reste dessous) : au moins un.
+        expect(find.text(t.collectePlusPrete), findsWidgets);
+        expect(find.text(t.envoiDemande(1)), findsNothing);
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await laisserLire(tester);
+        ScaffoldMessenger.of(tester.element(find.byType(EcranAccueil))).clearSnackBars();
+        await tester.pump();
+
+        // Envoyée d'ici : l'agent lit qu'elle attend le réseau.
+        await tester.tap(find.byKey(ValueKey('voir-$recente')));
+        await laisserLire(tester);
+        await tester.tap(find.byKey(const Key('envoyer')));
+        await laisserLire(tester);
+        expect(await etat(tester, recente), isNot(EtatCollecte.prete));
+        expect(find.text(t.envoiDemande(1)), findsWidgets);
+        expect(find.text(t.collectePlusPrete), findsNothing);
+        expect(find.text(t.collectePreteAChoisir), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.runAsync(() => b.file.arreter());
       });
     });
   }

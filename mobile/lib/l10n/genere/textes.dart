@@ -361,6 +361,18 @@ abstract class Textes {
   /// **'Cette collecte n\'est plus modifiable.'**
   String get collecteNonModifiable;
 
+  /// No description provided for @collectePreteAChoisir.
+  ///
+  /// In fr, this message translates to:
+  /// **'Enregistrée sur le téléphone, non envoyée : modifiez-la ou envoyez-la.'**
+  String get collectePreteAChoisir;
+
+  /// No description provided for @collectePlusPrete.
+  ///
+  /// In fr, this message translates to:
+  /// **'Cette collecte n\'est plus prête à envoyer : elle est déjà dans la file d\'envoi, ou partie.'**
+  String get collectePlusPrete;
+
   /// No description provided for @choisir.
   ///
   /// In fr, this message translates to:

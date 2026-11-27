@@ -166,6 +166,14 @@ class TextesFr extends Textes {
   String get collecteNonModifiable => 'Cette collecte n\'est plus modifiable.';
 
   @override
+  String get collectePreteAChoisir =>
+      'Enregistrée sur le téléphone, non envoyée : modifiez-la ou envoyez-la.';
+
+  @override
+  String get collectePlusPrete =>
+      'Cette collecte n\'est plus prête à envoyer : elle est déjà dans la file d\'envoi, ou partie.';
+
+  @override
   String get choisir => 'Choisir…';
 
   @override
