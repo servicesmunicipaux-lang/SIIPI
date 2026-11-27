@@ -4,7 +4,8 @@
 # docs/specs_metier/SPEC_F_releve_terrain.md § F1 ; cadrage F0, §§ 3 et 4.
 #
 # Critère de sortie de F1 : le formulaire de référence — LE FORMULAIRE DE LA FNCT,
-# tel que Kobo l'exporte, inchangé (adopté le 16/11/2026) — est téléversé, accepté,
+# tel que Kobo l'exporte (adopté le 16/11/2026), dans sa version 2 du 26/11/2026,
+# qui ajoute l'engin de la liste à la branche « Collecte depuis le terrain » — est téléversé, accepté,
 # publié et affecté à une commune ; un formulaire contenant un type non supporté
 # est refusé avec un message qui nomme la ligne fautive.
 #
@@ -40,7 +41,11 @@ pass=0; fail=0
 T=$(mktemp -d)
 DOSSIER="${SIIPI_FICHIERS_DIR:-/var/siipi/fichiers}"
 REFERENCE=tests/donnees/collecte_donnees_primaires_fnct.xlsx
-REFERENCE_SHA=534bba4fa428dc3b9cb0ff1346e7f18d11a6d49236579b9e6ea34cb2ef921847
+# La version 2 du formulaire de la FNCT (décision du 26/11/2026) : la version 1,
+# plus engin_terrain dans la branche « Collecte depuis le terrain ». La version 1
+# reste dans docs/specs_metier/jalon_f/formulaire_reference/archives/ (534bba4f…).
+REFERENCE_SHA=b784cecb7f76fd1376551f3ebc33379cf90729f97b89e03aeaf1ee56dd905814
+REFERENCE_SEED=seed/data/formulaires_types/collecte_donnees_primaires_fnct.xlsx
 CODE_TYPE=collecte_donnees_primaires
 
 tok() {
@@ -313,8 +318,8 @@ chk "après tous ces refus, aucun formulaire inscrit (A, B, national d'essai)" "
     "$(sql "SELECT count(*) FROM formulaires_terrain WHERE commune_id = '$A'")|$(sql "SELECT count(*) FROM formulaires_terrain WHERE commune_id = '$B'")|$(sql "SELECT count(*) FROM formulaires_terrain WHERE code LIKE 'test_f1_%'")"
 
 echo
-echo "3. Le formulaire de la FNCT, inchangé : contrôlé, téléversé, publié, affecté (critère de sortie)"
-chk "le fichier de la campagne est celui de la FNCT, octet pour octet" "$REFERENCE_SHA" "$(sha256sum "$REFERENCE" | cut -d' ' -f1)"
+echo "3. Le formulaire de la FNCT, version 2 du 26/11/2026 : contrôlé, téléversé, publié, affecté (critère de sortie)"
+chk "le fichier de la campagne est la version 2 du formulaire de la FNCT, octet pour octet ; le seed charge le même" "$REFERENCE_SHA|$REFERENCE_SHA" "$(sha256sum "$REFERENCE" | cut -d' ' -f1)|$(sha256sum "$REFERENCE_SEED" | cut -d' ' -f1)"
 chk "il passe le contrôle : aucune erreur" "200|True|0" \
     "$(controler "$REFERENCE" "$T_F")|$(val "d['valide']")|$(val "len(d['erreurs'])")"
 cp "$T/r.json" "$T/reference.json"
@@ -335,23 +340,29 @@ chk "le groupe « Personnel » de la collecte depuis le terrain (Nom et Prénom,
     "$(ref "'|'.join(str(int(bool(Q[n]['neutralise']))) for n in ['group_ps78j60','Nom_et_Pr_nom','Fonction','Photo_002'])")"
 chk "21 éléments neutralisés, chacun marqué (motif fr, motif ar, point ouvert) ; le résumé les compte" "21|21|21" \
     "$(ref "len(d['definition']['neutralises'])")|$(ref "sum(1 for q in Q.values() if q['neutralise'] and q['neutralise']['motif_fr'] and q['neutralise']['motif_ar'] and q['neutralise']['point_ouvert'])")|$(ref "d['resume']['neutralises']")"
-chk "les lignes neutralisées directement ont leur avis (4 à 9 métadonnées, 34, 44, 45, 58)" "4,6,7,8,9,34,44,45,58" \
+chk "les lignes neutralisées directement ont leur avis (4 à 9 métadonnées, 34, 44, 45, 59)" "4,6,7,8,9,34,44,45,59" \
     "$(ref "','.join(str(l) for l in sorted({a['ligne'] for a in d['avis'] if 'neutralisation' in a['message']}))")"
 chk "ce qui ne désigne personne n'est pas neutralisé (commune, engin, trajet, Localisation, photo)" "0|0|0|0|0" \
     "$(ref "'|'.join(str(int(bool(Q[n]['neutralise']))) for n in ['commune','engin','trajet','Localisation','photo'])")"
 chk "aucun nom de liste personnel servi : listes_siipi = siipi_engins seule, aucun fichier personnel" "siipi_engins|0" \
     "$(ref "','.join(l['nom'] for l in d['definition']['listes_siipi'])")|$(ref "int('personnel' in json.dumps([d['definition']['listes_siipi'], d['definition']['fichiers']]))")"
 chk "engins.csv servi depuis siipi_engins, colonnes du formulaire (matricule ← immatriculation, id_commune ← code municipal, type_engin ← type)" \
-    "engins.csv|siipi_engins|immatriculation|commune:code_municipalite|type|engin,matricule_engin" \
+    "engins.csv|siipi_engins|immatriculation|commune:code_municipalite|type|engin,engin_terrain,matricule_engin" \
     "$(ref "'|'.join([d['definition']['fichiers'][0]['fichier'], d['definition']['fichiers'][0]['liste_siipi'], d['definition']['fichiers'][0]['colonnes']['matricule'], d['definition']['fichiers'][0]['colonnes']['id_commune'], d['definition']['fichiers'][0]['colonnes']['type_engin'], ','.join(d['definition']['fichiers'][0]['questions'])])")"
+chk "version 2 : engin_terrain, dans le groupe Engins (group_kp8ox73) de la branche « Collecte depuis le terrain » (group_mb2qr63), juste après Type_d_engin et Autre" "group_mb2qr63>group_kp8ox73|Type_d_engin,Autre,engin_terrain,Etat|52" \
+    "$(ref "next(g['nom'] + '>' + k['nom'] for g in d['definition']['questions'] for k in g.get('enfants', []) if any(x['nom'] == 'engin_terrain' for x in k.get('enfants', [])))")|$(ref "','.join(x['nom'] for x in [k for g in d['definition']['questions'] for k in g.get('enfants', []) if k['nom'] == 'group_kp8ox73'][0]['enfants'][:4])")|$(ref "Q['engin_terrain']['ligne']")"
+chk "version 2 : engin_terrain est un engin de engins.csv, servi depuis siipi_engins, filtré par le type choisi, facultatif, non neutralisé" "select_one_from_file|engins.csv|siipi_engins|type_engin=\${Type_d_engin}|False|0|Engin" \
+    "$(ref "'|'.join([Q['engin_terrain']['type'], Q['engin_terrain']['fichier'], Q['engin_terrain']['liste_siipi'], Q['engin_terrain']['filtre_choix'], str(Q['engin_terrain']['requis']), str(int(bool(Q['engin_terrain']['neutralise']))), Q['engin_terrain']['libelle']['fr']])")"
+chk "version 2 : la liste siipi_engins nomme engin_terrain parmi ses questions ; rien d'autre ne change (43 questions, 21 neutralisés)" "engin,engin_terrain,matricule_engin|43|21" \
+    "$(ref "','.join(d['definition']['listes_siipi'][0]['questions'])")|$(ref "d['resume']['questions']")|$(ref "d['resume']['neutralises']")"
 chk "choice_filter par colonne (gouv_id, id_commune, type_engin) : gardé tel quel" "gouv_id=\${gouvernorat}|id_commune=\${commune} and type_engin=\${type_engin}" \
     "$(ref "Q['commune']['filtre_choix'] + '|' + Q['engin']['filtre_choix']")"
 chk "le réglage du geotrace écrit par Kobo dans default : lu (5 s), jamais refusé, sorti de default" "5|formulaire|unset capture=location interval=5|None|1" \
-    "$(ref "'|'.join([str(d['definition']['trace']['intervalle_s']), d['definition']['trace']['intervalle_origine'], d['definition']['trace']['reglage_kobo'], str(Q['trajet']['defaut']), str(int(any(a['ligne'] == 65 and 'lu comme un réglage' in a['message'] for a in d['avis'])))])")"
+    "$(ref "'|'.join([str(d['definition']['trace']['intervalle_s']), d['definition']['trace']['intervalle_origine'], d['definition']['trace']['reglage_kobo'], str(Q['trajet']['defaut']), str(int(any(a['ligne'] == 66 and 'lu comme un réglage' in a['message'] for a in d['avis'])))])")"
 chk "la répétition des points repérée par son geopoint (group_yr3lt49), dite" "group_yr3lt49|point|1" \
-    "$(ref "d['definition']['point']")|$(ref "Q['group_yr3lt49']['role']")|$(ref "int(any(a['ligne'] == 66 and 'répétition des points relevés' in a['message'] for a in d['avis']))")"
-chk "style, contraintes sans message (53, 73), aucun libellé arabe : des avis" "1|1|1|1" \
-    "$(ref "int(any('style est propre à Kobo' in a['message'] for a in d['avis']))")|$(ref "int(any(a['ligne'] == 53 and 'contrainte n’a pas de message' in a['message'] for a in d['avis']))")|$(ref "int(any(a['ligne'] == 73 and 'contrainte n’a pas de message' in a['message'] for a in d['avis']))")|$(ref "int(any('Aucun libellé arabe' in a['message'] for a in d['avis']))")"
+    "$(ref "d['definition']['point']")|$(ref "Q['group_yr3lt49']['role']")|$(ref "int(any(a['ligne'] == 67 and 'répétition des points relevés' in a['message'] for a in d['avis']))")"
+chk "style, contraintes sans message (54, 74), aucun libellé arabe : des avis" "1|1|1|1" \
+    "$(ref "int(any('style est propre à Kobo' in a['message'] for a in d['avis']))")|$(ref "int(any(a['ligne'] == 54 and 'contrainte n’a pas de message' in a['message'] for a in d['avis']))")|$(ref "int(any(a['ligne'] == 74 and 'contrainte n’a pas de message' in a['message'] for a in d['avis']))")|$(ref "int(any('Aucun libellé arabe' in a['message'] for a in d['avis']))")"
 chk "le formulaire type du seed porte le code collecte_donnees_primaires : le téléverser sous ce code en national est refusé (409), rien n'est inscrit" "409|1" \
     "$(televerser "$REFERENCE" "$T_F" "" "$CODE_TYPE")|$(sql "SELECT count(*) FROM formulaires_terrain WHERE commune_id IS NULL AND code = '$CODE_TYPE'")"
 chk "la FNCT téléverse le fichier de la FNCT, inchangé, sous le code test_f1_collecte : version 1, brouillon" "201|1|brouillon" \
@@ -420,8 +431,11 @@ echo "6. Un formulaire communal reste dans sa commune"
 chk "le directeur de A téléverse le formulaire de la FNCT dans sa commune, sous le code du formulaire type" "201|brouillon" \
     "$(televerser "$REFERENCE" "$T_A" "?communeId=$A" "$CODE_TYPE")|$(val "d['version']['etat']")"
 F_A=$(val "d['formulaireId']"); VA1=$(val "d['version']['id']")
-chk "un fichier identique n'est écrit qu'une fois (même chemin que le formulaire type)" 1 \
-    "$(sql "SELECT count(DISTINCT fichier_chemin) FROM formulaires_terrain_versions WHERE id = '$VA1' OR formulaire_id = (SELECT id FROM formulaires_terrain WHERE commune_id IS NULL AND code = '$CODE_TYPE')")"
+# La version publiée du formulaire type seulement : sur une base qui a porté la
+# version 1 du formulaire de la FNCT, le type garde aussi cette version, retirée,
+# avec son propre fichier.
+chk "un fichier identique n'est écrit qu'une fois (même chemin que la version publiée du formulaire type)" 1 \
+    "$(sql "SELECT count(DISTINCT fichier_chemin) FROM formulaires_terrain_versions WHERE id = '$VA1' OR (etat = 'publie' AND formulaire_id = (SELECT id FROM formulaires_terrain WHERE commune_id IS NULL AND code = '$CODE_TYPE'))")"
 chk "la FNCT le lit, mais ne le publie pas (403)" "200|403" "$(envoyer GET "/formulaires-terrain/versions/$VA1" "$T_F")|$(envoyer POST "/formulaires-terrain/versions/$VA1/publication" "$T_F")"
 chk "le directeur de B ne le voit pas (404)" "404|404" "$(envoyer GET "/formulaires-terrain/$F_A" "$T_B")|$(envoyer POST "/formulaires-terrain/versions/$VA1/publication" "$T_B")"
 chk "le directeur de A le publie ; il est en service dans A (provenance commune)" "200|commune" \
