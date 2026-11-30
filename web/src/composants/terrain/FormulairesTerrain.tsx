@@ -277,7 +277,7 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
             <input
               ref={champImport}
               type="file"
-              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
               disabled={enCours}
               onChange={(e) => void importerDansEditeur(e.target.files?.[0])}
               className="mt-1 block min-h-11 text-sm"
@@ -293,7 +293,7 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
           <input
             ref={champFichier}
             type="file"
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
             disabled={enCours}
             onChange={(e) => void choisirFichier(e.target.files?.[0])}
             className="mt-3 block min-h-11 text-sm"
@@ -362,6 +362,9 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
                   <td className="px-3 py-2">
                     <span className="font-medium text-ardoise-900">{titre(x)}</span>
                     <span className="ms-2 font-mono text-xs text-ardoise-500">{x.code}</span>
+                    {x.importe_application && (
+                      <span className="ms-2 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-900">{t('formulairesTerrain.importeApplication')}</span>
+                    )}
                   </td>
                   <td className="px-3 py-2">{provenance(x)}</td>
                   <td className="px-3 py-2">{x.version_publiee ? `v${x.version_publiee.numero}` : <span className="text-ardoise-500">{t('formulairesTerrain.aucuneEnService')}</span>}</td>
@@ -396,6 +399,7 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
               {titre(ouvert)} <span className="font-mono text-xs text-ardoise-500">{ouvert.code}</span>
             </h3>
             {ouvert.copie_de_code && <span className="text-xs text-ardoise-600">{t('formulairesTerrain.copieDe', { code: ouvert.copie_de_code, n: ouvert.copie_de_numero })}</span>}
+            {ouvert.importe_application && <span className="text-xs text-amber-900">{t('formulairesTerrain.importeApplicationAide')}</span>}
             {((!fnct && ouvert.commune_id === null && ouvert.est_type && communeId) || fnct) && ouvert.version_publiee && (
               <button type="button" onClick={() => copier(ouvert)} className="min-h-9 rounded-lg border border-ardoise-300 px-3 text-xs">
                 {t(fnct ? 'formulairesTerrain.copierNational' : 'formulairesTerrain.copierCommune')}
@@ -448,6 +452,7 @@ export function FormulairesTerrain({ communeId, fnct }: { communeId: string | nu
                     {v.fichier_nom}
                     {v.origine === 'copie' && <span className="ms-1 text-ardoise-500">· {t('formulairesTerrain.origineCopie')}</span>}
                     {v.origine === 'editeur' && <span className="ms-1 text-ardoise-500">· {t('formulairesTerrain.origineEditeur')}</span>}
+                    {v.origine === 'import_application' && <span className="ms-1 text-amber-900">· {t('formulairesTerrain.origineImportApplication')}</span>}
                   </td>
                   <td className="py-2 text-xs text-ardoise-600">
                     {f.date(v.created_at)}

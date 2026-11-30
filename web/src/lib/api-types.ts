@@ -41019,6 +41019,220 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/terrain/formulaires/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Importer un formulaire (XLSForm .xlsx ou .xls) depuis l’application
+         * @description Le seul rôle agent_terrain, relu en base à chaque requête (compte actif, non retiré, toujours agent de terrain : sinon 401). Aucune réponse ne désigne une personne. Décision du 30/11/2026, partie 2. Le fichier (base64 ; .xlsx, ou .xls Excel 97-2003, reconnu dans ses octets et non par son nom) passe le MÊME contrôle que le portail (F1) : un refus rend chaque erreur avec sa feuille et sa ligne, et rien n’est gardé. Accepté, il devient un formulaire communal de la commune de l’agent, publié aussitôt (en service pour elle seule) ; le directeur le voit dans « Formulaires de terrain », marqué « importé depuis l’application », et peut le retirer. Le même fichier (même empreinte) déjà en service : 200 « deja_en_service », rien n’est créé. Ce qui désigne une personne est neutralisé (F1) ; siipi_personnel n’est jamais servie. Le déposant n’est porté que par la base et n’est rendu par aucune réponse.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        nomFichier: string;
+                        contenu: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Le même fichier est déjà en service dans la commune : rien n’a été créé. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description true : le même fichier (même empreinte) est déjà en service dans la commune ; rien n’a été créé. */
+                            deja_en_service: boolean;
+                            formulaire: {
+                                /** Format: uuid */
+                                formulaire_id: string;
+                                /** Format: uuid */
+                                version_id: string;
+                                code: string;
+                                numero: number;
+                                titre: {
+                                    fr: string;
+                                    ar: string | null;
+                                };
+                            };
+                            /**
+                             * @description Le format reconnu dans les octets du fichier.
+                             * @enum {string}
+                             */
+                            format: "xlsx" | "xls";
+                            avis: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                            resume: {
+                                questions: number;
+                                groupes: number;
+                                repetitions: number;
+                                listes: number;
+                                /** @description Éléments neutralisés : gardés dans la définition, marqués, jamais affichés, collectés ni envoyés (ce qui désigne une personne, DECISIONS_2026-11-12 § 3). */
+                                neutralises: number;
+                                langues: ("fr" | "ar")[];
+                            } | null;
+                        };
+                    };
+                };
+                /** @description Formulaire inscrit et mis en service dans la commune de l’agent. */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description true : le même fichier (même empreinte) est déjà en service dans la commune ; rien n’a été créé. */
+                            deja_en_service: boolean;
+                            formulaire: {
+                                /** Format: uuid */
+                                formulaire_id: string;
+                                /** Format: uuid */
+                                version_id: string;
+                                code: string;
+                                numero: number;
+                                titre: {
+                                    fr: string;
+                                    ar: string | null;
+                                };
+                            };
+                            /**
+                             * @description Le format reconnu dans les octets du fichier.
+                             * @enum {string}
+                             */
+                            format: "xlsx" | "xls";
+                            avis: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                            resume: {
+                                questions: number;
+                                groupes: number;
+                                repetitions: number;
+                                listes: number;
+                                /** @description Éléments neutralisés : gardés dans la définition, marqués, jamais affichés, collectés ni envoyés (ce qui désigne une personne, DECISIONS_2026-11-12 § 3). */
+                                neutralises: number;
+                                langues: ("fr" | "ar")[];
+                            } | null;
+                        };
+                    };
+                };
+                /** @description Corps hors du schéma (une clé inconnue est refusée), fichier vide ou contenu qui n’est pas du base64. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Jeton absent ou expiré, ou compte désactivé, retiré ou changé de rôle : reconnectez-vous. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Un autre rôle que agent_terrain. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Le code du formulaire est celui d’un formulaire conçu dans SIIPI par la commune, ou d’un formulaire de la FNCT en service dans la commune : changez form_id. */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Fichier de plus de 8 Mo. */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Formulaire refusé par le contrôle de F1 (ou fichier qui n’est pas un classeur, classeur chiffré ou illisible) : chaque erreur nomme sa feuille et sa ligne. Rien n’est enregistré. */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            erreurs: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                            avis: {
+                                /** @enum {string} */
+                                feuille: "classeur" | "survey" | "choices" | "settings";
+                                /** @description La ligne du tableur (1 = en-têtes) ; null pour un constat sur la feuille entière. */
+                                ligne: number | null;
+                                colonne: string | null;
+                                /** @description Le message du cadrage F0 : ce qui ne va pas, et quoi faire. */
+                                message: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Le volume de stockage n’a pas pu recevoir le fichier : rien n’est enregistré. */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/terrain/listes": {
         parameters: {
             query?: never;
@@ -46837,10 +47051,10 @@ export interface components {
             /** @enum {string} */
             etat: "brouillon" | "publie" | "retire";
             /**
-             * @description editeur : conçue dans l’éditeur de SIIPI (F1b) ; le fichier est le XLSForm que l’API en a écrit.
+             * @description editeur : conçue dans l’éditeur de SIIPI (F1b) ; le fichier est le XLSForm que l’API en a écrit. import_application : importée par un agent de terrain depuis l’application (décision du 30/11/2026), publiée aussitôt dans sa commune ; aucun auteur n’est rendu.
              * @enum {string}
              */
-            origine: "televersement" | "copie" | "editeur";
+            origine: "televersement" | "copie" | "editeur" | "import_application";
             /** @description La valeur « version » de la feuille settings, telle quelle. */
             version_xlsform: string | null;
             fichier_nom: string;
@@ -46907,6 +47121,8 @@ export interface components {
             communes_affectees: number;
             /** @description Affecté, mais aucune version publiée : rien n’est en service, le téléphone ne reçoit rien. */
             affecte_sans_version: boolean;
+            /** @description Une version au moins est née d’un import depuis l’application de terrain (décision du 30/11/2026). L’agent n’est jamais nommé. */
+            importe_application: boolean;
         };
     };
     responses: never;
