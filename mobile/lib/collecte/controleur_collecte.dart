@@ -63,12 +63,17 @@ enum EtatEngin {
   /// « Autre » avec sa précision : l'engin est proposé, la trace permise.
   propose,
 
-  /// Aucun engin choisi : la liste est pertinente et rien n'y est choisi, ou
-  /// elle n'est pas pertinente du tout. Dans la branche « Collecte depuis le
-  /// terrain » de la version 1 du formulaire de la FNCT, seul `Type_d_engin`
-  /// (un type, facultatif) était posé : aucun engin n'y était désigné, la
-  /// trace ne partait pas. La version 2 (26/11/2026) y pose `engin_terrain`,
-  /// un engin de la liste (`ECARTS_CONTRAT.md` § 8, point ouvert 1).
+  /// L'engin est DÉCRIT (décision du 30/11/2026) : le formulaire porte une
+  /// question du type d'engin et une du matricule (`definition.enginDecrit`),
+  /// pertinentes, le type est choisi (« Autre » compris) et le matricule saisi
+  /// en chiffres. Aucune liste n'est montrée : l'engin part proposé, la
+  /// commune le rattache à un engin de son registre (Relevés de terrain) —
+  /// jamais d'office. C'est la branche « Collecte depuis le terrain » du
+  /// formulaire de la FNCT (version 1).
+  decrit,
+
+  /// Aucun engin : la liste est pertinente et rien n'y est choisi, la
+  /// description est incomplète, ou rien n'est pertinent du tout.
   manquant,
 
   /// Le formulaire n'a aucune question sur la liste des engins.
@@ -145,18 +150,57 @@ class ControleurCollecte extends ChangeNotifier {
       (n.listeSiipi == 'siipi_engins' ||
           (n.fichier != null && definition.fichierPour(fichier: n.fichier)?.listeSiipi == 'siipi_engins')));
 
+  /// Les deux questions qui décrivent l'engin (`definition.enginDecrit`),
+  /// quand le formulaire en porte et qu'elles sont posées à cet endroit de la
+  /// collecte (leur branche choisie) ; nul sinon.
+  ({NoeudFormulaire type, NoeudFormulaire matricule})? get _descriptionPosee {
+    final d = definition.enginDecrit;
+    if (d == null) return null;
+    final type = definition.parNom[d.type];
+    final matricule = definition.parNom[d.matricule];
+    if (type == null || matricule == null || type.estNeutralise || matricule.estNeutralise) return null;
+    if (!moteur.pertinent(type) || !moteur.pertinent(matricule)) return null;
+    return (type: type, matricule: matricule);
+  }
+
+  /// Ce qui manque à l'engin décrit pour que le trajet parte ; nul s'il est
+  /// complet, ou si la description n'est pas posée. Le serveur applique la
+  /// même règle (`API_TERRAIN.md` § 2.2).
+  MotifTraceInterdite? get _manqueDescription {
+    final d = _descriptionPosee;
+    if (d == null) return null;
+    final type = moteur.valeur(d.type.nom).trim();
+    final matricule = chiffresLatins(moteur.valeur(d.matricule.nom).trim());
+    if (type.isEmpty && matricule.isEmpty) return MotifTraceInterdite.enginDecritSansTypeNiMatricule;
+    if (type.isEmpty) return MotifTraceInterdite.enginDecritSansType;
+    if (matricule.isEmpty) return MotifTraceInterdite.enginDecritSansMatricule;
+    if (!_chiffresMatricule.hasMatch(matricule)) return MotifTraceInterdite.enginDecritMatriculeIllisible;
+    return null;
+  }
+
+  static final RegExp _chiffresMatricule = RegExp(r'^[0-9]{1,12}$');
+
+  /// Les chiffres arabes orientaux (٠ à ٩) ramenés aux chiffres latins : un
+  /// clavier arabe les écrit, le registre les lit en latin.
+  static String chiffresLatins(String t) =>
+      t.replaceAllMapped(RegExp('[٠-٩]'), (m) => String.fromCharCode(m[0]!.codeUnitAt(0) - 0x0660 + 0x30));
+
   EtatEngin get enginPourTrace {
     final questions = _questionsEngin.toList();
-    if (questions.isEmpty) return EtatEngin.aucuneQuestion;
-    final pertinentes = questions.where((n) => moteur.pertinent(n)).toList();
-    if (pertinentes.isEmpty) return EtatEngin.manquant;
-    for (final n in pertinentes) {
+    if (questions.isEmpty && definition.enginDecrit == null) return EtatEngin.aucuneQuestion;
+    // Un engin choisi dans une liste l'emporte toujours sur sa description.
+    for (final n in questions.where((n) => moteur.pertinent(n))) {
       final v = moteur.valeur(n.nom);
       if (v == choixAutre && moteur.precisionAutre(n.nom).trim().isNotEmpty) return EtatEngin.propose;
       if (v.isNotEmpty && v != choixAutre) return EtatEngin.designe;
     }
+    if (_descriptionPosee != null && _manqueDescription == null) return EtatEngin.decrit;
     return EtatEngin.manquant;
   }
+
+  /// Pourquoi le trajet ne part pas, quand l'engin manque : ce qui manque à
+  /// sa description si elle est posée, sinon l'engin à choisir.
+  MotifTraceInterdite get _motifEnginManquant => _manqueDescription ?? MotifTraceInterdite.sansEngin;
 
   /// Lance le trajet, ou le reprend (pause, collecte rouverte).
   Future<void> demarrerTrace({ReglageEnregistrement? reglage}) async {
@@ -167,9 +211,10 @@ class ControleurCollecte extends ChangeNotifier {
       case EtatEngin.aucuneQuestion:
         throw const TraceInterdite(MotifTraceInterdite.formulaireSansEngin);
       case EtatEngin.manquant:
-        throw const TraceInterdite(MotifTraceInterdite.sansEngin);
+        throw TraceInterdite(_motifEnginManquant);
       case EtatEngin.designe:
       case EtatEngin.propose:
+      case EtatEngin.decrit:
         break;
     }
     if (e.etat == null) {
@@ -301,11 +346,23 @@ class ControleurCollecte extends ChangeNotifier {
     final resultat = <Anomalie>[];
     final engin = enginPourTrace;
     if (engin == EtatEngin.manquant || engin == EtatEngin.aucuneQuestion) {
-      resultat.add(Anomalie(
-        question: _questionsEngin.firstOrNull?.nom ?? definition.trace?.question ?? '',
-        code: CodeAnomalie.enginAbsent,
-        nature: NatureAnomalie.requise,
-      ));
+      final description = _descriptionPosee;
+      final manque = _manqueDescription;
+      resultat.add(manque != null && description != null
+          // L'engin décrit, incomplet : l'anomalie mène à la question qui manque.
+          ? Anomalie(
+              question: manque == MotifTraceInterdite.enginDecritSansType ||
+                      manque == MotifTraceInterdite.enginDecritSansTypeNiMatricule
+                  ? description.type.nom
+                  : description.matricule.nom,
+              code: CodeAnomalie.enginDecritIncomplet,
+              nature: NatureAnomalie.requise,
+            )
+          : Anomalie(
+              question: _questionsEngin.firstOrNull?.nom ?? definition.trace?.question ?? '',
+              code: CodeAnomalie.enginAbsent,
+              nature: NatureAnomalie.requise,
+            ));
     }
     final groupe = definition.troncon;
     if (groupe == null) return resultat;

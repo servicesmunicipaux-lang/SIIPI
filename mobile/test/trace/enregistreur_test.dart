@@ -108,14 +108,14 @@ void main() {
       await c.preciserAutre('engin', 'Camion TEST prêté');
       expect(c.enginPourTrace, EtatEngin.propose);
       // Branche « Collecte depuis le terrain » de la VERSION 1 du formulaire
-      // de la FNCT : la liste n'est plus pertinente, seul un type d'engin
-      // facultatif est posé. Aucun engin n'est désigné : pas de trace. (La
-      // version 2 y ajoute engin_terrain : formulaire_v2_test.dart.)
+      // de la FNCT : la liste n'est plus pertinente ; l'engin y est DÉCRIT
+      // (type et matricule, décision du 30/11/2026). Le type seul ne suffit
+      // pas : le refus nomme le matricule (engin_decrit_test.dart).
       await c.repondre('Comment_souhaitez_vous_aliment', 'collecte_depuis_le_terrain');
       await c.repondre('Type_d_engin', (c.definition.listes[c.definition.parNom['Type_d_engin']!.liste]!.first).nom);
       expect(c.enginPourTrace, EtatEngin.manquant);
       await expectLater(c.demarrerTrace(),
-          throwsA(isA<TraceInterdite>().having((e) => e.motif, 'motif', MotifTraceInterdite.sansEngin)));
+          throwsA(isA<TraceInterdite>().having((e) => e.motif, 'motif', MotifTraceInterdite.enginDecritSansMatricule)));
       expect(b.sourceTrace.actif, isNull);
       // De retour sur la liste, « Autre » précisé : la trace part.
       await c.repondre('Comment_souhaitez_vous_aliment', 't_l_charger_depuis_la_plateforme');
@@ -164,7 +164,9 @@ void main() {
 
     test('un formulaire qui ne désigne aucun engin ne trace pas', () async {
       final def = definitionReference();
-      // Le même formulaire sans la question des engins.
+      // Le même formulaire sans la question des engins, et sans l'engin décrit
+      // (sa branche terrain le décrit par le type et le matricule).
+      def.remove('engin_decrit');
       void retirer(List<dynamic> l) {
         l.removeWhere((n) => (n as Map)['nom'] == 'engin');
         for (final n in l) {

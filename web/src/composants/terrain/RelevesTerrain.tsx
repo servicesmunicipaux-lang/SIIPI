@@ -778,7 +778,8 @@ function Elements({ fiche, communeId, decide, enCours, decider }: {
           const s = saisie[e.id] ?? { reference: '', motif: '' };
           const pointReleve = e.instance_id ? fiche.points.find((p) => p.id === e.instance_id) : undefined;
           const prerempli: Prerempli =
-            e.nature === 'engin' ? { immatriculation: e.valeur }
+            // Un engin décrit n'a que la fin de son matricule : c'est elle qui préremplit.
+            e.nature === 'engin' ? { immatriculation: e.engin_decrit?.matricule ?? e.valeur }
               : e.nature === 'circuit' ? { nom: e.valeur }
                 : {
                     nom: e.valeur,
@@ -798,6 +799,10 @@ function Elements({ fiche, communeId, decide, enCours, decider }: {
                 {e.motif && <span className="ms-2 text-ardoise-600">{e.motif}</span>}
                 {(e.registre_id ?? e.rapproche_de) && <span className="ms-2 text-ardoise-600">→ {e.registre_id ?? e.rapproche_de}</span>}
               </p>
+              {e.engin_decrit && (
+                <EnginDecrit element={e} actif={decide && e.issue === 'en_attente'} enCours={enCours}
+                  rapprocher={(id) => decider(e.id, { issue: 'rapproche', reference: id })} />
+              )}
               {decide && e.issue === 'en_attente' && (
                 <span className="flex flex-wrap items-end gap-2">
                   <select className={champ} value={s.reference} aria-label={t('relevesTerrain.elementRegistre')}
@@ -821,6 +826,44 @@ function Elements({ fiche, communeId, decide, enCours, decider }: {
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+// L'engin DÉCRIT par l'agent (type et chiffres du matricule, décision du
+// 30/11/2026) : SIIPI montre les engins de la commune dont l'immatriculation se
+// termine par ces chiffres, tous, et n'en choisit aucun. Un candidat se
+// confirme d'un geste du directeur ; la liste complète reste au-dessous, pour
+// en choisir un autre. Le type ne retire aucun candidat : il est dit à côté.
+function EnginDecrit({ element, actif, enCours, rapprocher }: {
+  element: Fiche['elements'][number]; actif: boolean; enCours: boolean; rapprocher: (id: string) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+  const d = element.engin_decrit!;
+  const concorde = (c: Fiche['elements'][number]['candidats'][number]) =>
+    c.type_concorde === null ? 'inconnu' : c.type_concorde ? 'vrai' : 'faux';
+  return (
+    <div className="space-y-1 rounded-md bg-ardoise-50 p-2">
+      <p>{t('relevesTerrain.enginDecrit', { type: d.type, matricule: d.matricule })}</p>
+      {element.candidats.length === 0 ? (
+        <p className="text-xs text-ardoise-600">{t('relevesTerrain.aucunCandidat')}</p>
+      ) : (
+        <>
+          <p className="text-xs text-ardoise-600">{t('relevesTerrain.candidatsEngin')}</p>
+          <ul className="space-y-1">
+            {element.candidats.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-2">
+                <span className="font-medium" dir="ltr">{c.immatriculation}</span>
+                <Pastille ton={c.type_concorde === null ? 'neutre' : c.type_concorde ? 'mesure' : 'attention'}>{t(`relevesTerrain.typeConcorde.${concorde(c)}`)}</Pastille>
+                {actif && (
+                  <button type="button" className={bouton} disabled={enCours}
+                    onClick={() => void rapprocher(c.id)}>{t('relevesTerrain.rapprocherDe', { immatriculation: c.immatriculation })}</button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }

@@ -13,13 +13,15 @@ DefinitionFormulaire chargerReference() => DefinitionFormulaire.lire(jsonDecode(
         File('test/donnees/collecte_donnees_primaires.definition.json').readAsStringSync())
     as Map<String, dynamic>);
 
-/// Engins fictifs, de même forme que la liste `siipi_engins` servie par SIIPI.
+/// Engins fictifs, de même forme que la liste `siipi_engins` servie par SIIPI
+/// (`type_formulaire` : la catégorie du formulaire de la FNCT, migration 117,
+/// que `engins.csv` sert dans `type_engin`).
 final listesFictives = SourceListesMemoire(
   listes: {
     'siipi_engins': [
-      {'name': 'e-1', 'label': 'TEST-001 · benne', 'immatriculation': '111 TU 0001', 'type': 'benne', 'classe_collecte': 'c1', 'capacite_m3': '8'},
-      {'name': 'e-2', 'label': 'TEST-002 · tracteur', 'immatriculation': '222 TU 0002', 'type': 'tracteur', 'classe_collecte': 'c2', 'capacite_m3': '4'},
-      {'name': 'e-3', 'label': 'TEST-003 · benne tasseuse', 'immatriculation': '333 TU 0003', 'type': 'benne_tasseuse', 'classe_collecte': 'c1', 'capacite_m3': '12'},
+      {'name': 'e-1', 'label': 'TEST-001 · benne', 'immatriculation': '111 TU 0001', 'type': 'benne', 'type_formulaire': 'benne', 'classe_collecte': 'c1', 'capacite_m3': '8'},
+      {'name': 'e-2', 'label': 'TEST-002 · tracteur', 'immatriculation': '222 TU 0002', 'type': 'tracteur', 'type_formulaire': 'tracteur', 'classe_collecte': 'c2', 'capacite_m3': '4'},
+      {'name': 'e-3', 'label': 'TEST-003 · benne tasseuse', 'immatriculation': '333 TU 0003', 'type': 'benne_tasseuse', 'type_formulaire': 'benne', 'classe_collecte': 'c1', 'capacite_m3': '12'},
     ],
   },
   commune: {'code_municipalite': '1111'},
@@ -185,12 +187,11 @@ void main() {
       final engin = m.definition.parNom['engin']!;
       expect(m.choix(engin).map((c) => c.nom), ['autre']);
       m.repondre('type_engin', 'benne');
-      expect(m.choix(engin).map((c) => c.nom), ['e-1', 'autre']);
+      // Depuis la migration 117, une benne tasseuse est servie dans la
+      // catégorie « benne » du formulaire : e-3 passe le filtre.
+      expect(m.choix(engin).map((c) => c.nom), ['e-1', 'e-3', 'autre']);
       m.repondre('type_engin', 'tracteur');
       expect(m.choix(engin).map((c) => c.nom), ['e-2', 'autre']);
-      // Constat de DEFINITION_FORMULAIRE.md § 4.1 : « benne_tasseuse » n'est
-      // pas un choix du formulaire, l'engin e-3 n'est donc jamais proposé.
-      expect(m.choix(engin).any((c) => c.nom == 'e-3'), isFalse);
       // Une autre commune : aucune ligne ne porte son code.
       m.repondre('commune', '1112');
       expect(m.choix(engin).map((c) => c.nom), ['autre']);

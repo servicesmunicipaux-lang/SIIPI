@@ -44,7 +44,7 @@ import {
   reconnaitreMediaTerrain,
   type TypeMediaTerrain,
 } from '../services/fichiers.js';
-import { CORRESPONDANCES_FICHIERS, type Definition, type Noeud } from '../services/xlsform.js';
+import { CORRESPONDANCES_FICHIERS, enginDecritDe, type Definition, type EnginDecrit, type Noeud } from '../services/xlsform.js';
 
 export const terrainRouter = Router();
 
@@ -78,21 +78,34 @@ const TYPES_NATURE: Record<'photo' | 'son' | 'video', readonly TypeMediaTerrain[
   video: ['video/mp4', 'video/3gpp', 'video/webm'],
 };
 /**
- * Les colonnes d'un fichier externe se servent d'après la correspondance du jour,
- * pas d'après celle figée à la publication : une version publiée ne se modifie
- * pas, mais la façon dont SIIPI remplit engins.csv est l'affaire du serveur. Sans
- * cela, les versions publiées avant la v0.15.106 filtreraient encore les engins
- * sur leur type SIIPI, et aucune benne tasseuse n'apparaîtrait.
+ * La définition telle que SIIPI la lit et la sert au téléphone. Une version
+ * publiée ne se modifie pas, mais ce que SIIPI en lit est l'affaire du serveur :
+ * - les colonnes d'un fichier externe se servent d'après la correspondance du
+ *   jour, pas d'après celle figée à la publication : sans cela, les versions
+ *   publiées avant la migration 117 filtreraient encore les engins sur leur type
+ *   SIIPI, et aucune benne tasseuse n'apparaîtrait (la fonction était écrite
+ *   depuis cd9c421 sans être appelée) ;
+ * - l'engin décrit (décision du 30/11/2026) est repéré sur une définition
+ *   publiée avant lui, qui ne porte pas le champ : sans cela, la branche
+ *   « Collecte depuis le terrain » d'une version 1 du formulaire de la FNCT,
+ *   copiée par une commune avant cette date, resterait sans trajet. Le repérage
+ *   ne lit que les nœuds (`enginDecritDe`), la même règle qu'au téléversement.
  */
-function avecCorrespondancesDuJour(definition: unknown): unknown {
-  const d = definition as { fichiers?: Array<{ fichier: string; colonnes: Record<string, string> }> } | null;
-  if (!d || !Array.isArray(d.fichiers)) return definition;
+export function definitionServie(definition: unknown): unknown {
+  const d = definition as (Partial<Definition> & { fichiers?: Array<{ fichier: string; colonnes: Record<string, string> }> }) | null;
+  if (!d || typeof d !== 'object') return definition;
+  const decrit: EnginDecrit | null = 'engin_decrit' in d ? d.engin_decrit ?? null : enginDecritDe(d.questions ?? [], d.troncon ?? null);
   return {
     ...d,
-    fichiers: d.fichiers.map((f) => {
-      const c = CORRESPONDANCES_FICHIERS[f.fichier.replace(/\.csv$/i, '')];
-      return c ? { ...f, colonnes: { ...c.colonnes } } : f;
-    }),
+    ...(Array.isArray(d.fichiers)
+      ? {
+          fichiers: d.fichiers.map((f) => {
+            const c = CORRESPONDANCES_FICHIERS[f.fichier.replace(/\.csv$/i, '')];
+            return c ? { ...f, colonnes: { ...c.colonnes } } : f;
+          }),
+        }
+      : {}),
+    engin_decrit: decrit,
   };
 }
 
@@ -331,7 +344,7 @@ terrainRouter.get(
     if (!l?.definition) {
       throw new ApiError(404, 'Formulaire introuvable pour votre commune : il n’est pas (ou plus) en service. Synchronisez la liste des formulaires.');
     }
-    res.json({ version_id: id, definition: l.definition });
+    res.json({ version_id: id, definition: definitionServie(l.definition) });
   })
 );
 
@@ -438,6 +451,27 @@ function controlerReponses(
   }
 }
 
+/** Les chiffres arabes orientaux (٠ à ٩) ramenés aux chiffres latins, comme le téléphone. */
+const chiffresLatins = (t: string) => t.replace(/[٠-٩]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x0660 + 0x30));
+const CHIFFRES_MATRICULE = /^[0-9]{1,12}$/;
+
+/**
+ * L'engin décrit par les réponses de la racine (décision du 30/11/2026) : la même
+ * règle que le téléphone (`controleur_collecte.dart`) — un type choisi, « Autre »
+ * compris, et les chiffres du matricule. `manque` dit ce qui manque à une
+ * description commencée ; null si elle est complète ou si rien n'est décrit.
+ */
+function descriptionDe(reponses: Record<string, string>, d: EnginDecrit) {
+  const type = (reponses[d.type] ?? '').trim();
+  const brut = (reponses[d.matricule] ?? '').trim();
+  const matricule = chiffresLatins(brut);
+  let manque: string | null = null;
+  if (type && !matricule) manque = `le type d’engin est choisi (« ${d.type} »), mais les chiffres du matricule (« ${d.matricule} ») manquent : saisissez-les`;
+  else if (!type && matricule) manque = `les chiffres du matricule sont saisis (« ${d.matricule} »), mais le type d’engin (« ${d.type} ») manque : choisissez-le (« Autre » convient)`;
+  else if (type && !CHIFFRES_MATRICULE.test(matricule)) manque = `le matricule « ${brut.slice(0, 40)} » (« ${d.matricule} ») ne s’écrit pas en chiffres seulement (1 à 12, sans le code) : corrigez-le`;
+  return { type, matricule, complete: Boolean(type) && CHIFFRES_MATRICULE.test(matricule), manque };
+}
+
 /** Les caractères affichés (graphèmes), l'unité du compteur du téléphone. */
 const graphemes = (t: string) => [...new Intl.Segmenter('fr', { granularity: 'grapheme' }).segment(t)].length;
 
@@ -499,7 +533,7 @@ async function preparer(c: Collecte, def: Definition, versionRetiree: boolean, f
 
   // L'engin et le circuit de la session : la première question de la racine qui
   // choisit dans la liste servie (variante B du cadrage § 1.4 : la trace leur appartient).
-  const designe = async (liste: 'siipi_engins' | 'siipi_circuits') => {
+  const designe = async (liste: 'siipi_engins' | 'siipi_circuits'): Promise<{ id: string | null; propose: boolean }> => {
     for (const { noeud, repetition, dansTroncon } of elements.values()) {
       if (noeud.type !== 'select_one_from_file' || noeud.liste_siipi !== liste || noeud.neutralise || repetition || dansTroncon) continue;
       const v = c.reponses[noeud.nom];
@@ -520,8 +554,26 @@ async function preparer(c: Collecte, def: Definition, versionRetiree: boolean, f
     return { id: null, propose: false };
   };
   const inconnus: Lignes = [];
+  const proposesDecrits: Lignes = [];
   const engin = await designe('siipi_engins');
   const circuit = await designe('siipi_circuits');
+
+  // L'engin DÉCRIT (décision du 30/11/2026) : sans engin choisi dans une liste,
+  // le type et les chiffres du matricule le décrivent. Il est PROPOSÉ, jamais
+  // désigné d'office : un élément proposé de nature engin, que la commune
+  // rattache à un engin de son registre (F6). Ce qui manque n'est dit que si la
+  // collecte porte une trace, la seule qui exige un engin.
+  const decrit = def.engin_decrit ?? null;
+  const description = decrit ? descriptionDe(c.reponses, decrit) : null;
+  if (!engin.id && !engin.propose && decrit && description?.complete) {
+    engin.propose = true;
+    proposesDecrits.push({
+      nature: 'engin', liste_siipi: 'siipi_engins', question: decrit.matricule, instance_id: null,
+      valeur: `${description.type} · ${description.matricule}`,
+      engin_type_decrit: description.type, engin_matricule_decrit: description.matricule,
+    });
+    avis.push(`L’engin est décrit (type « ${description.type} », matricule ${description.matricule}), pas choisi dans une liste : il est proposé à la commune, qui le rattache à un engin de son registre ; la collecte n’y est pas rattachée d’office.`);
+  }
   // Le voyage : la réponse de la question « voyage » de la racine, seule
   // convention de nommage de la définition (API_TERRAIN.md § 2.5). Présente
   // mais illisible, elle est gardée telle quelle et signalée.
@@ -539,7 +591,9 @@ async function preparer(c: Collecte, def: Definition, versionRetiree: boolean, f
   const nPoints = t?.points.length ?? 0;
   if (t) {
     if (!engin.id && !engin.propose) {
-      refuser('Une trace appartient à un engin : la collecte porte une trace sans engin désigné dans la liste ni proposé (« autre »). Choisissez l’engin, puis terminez de nouveau la collecte (cadrage F0 § 1.4, variante B).');
+      // Une description commencée : le refus nomme ce qui lui manque.
+      if (description?.manque) refuser(`Une trace appartient à un engin : ${description.manque}, puis terminez de nouveau la collecte (décision du 30/11/2026).`);
+      refuser(`Une trace appartient à un engin : la collecte porte une trace sans engin désigné dans la liste ni proposé (« autre »)${decrit ? `, ni décrit (type d’engin « ${decrit.type} » et chiffres du matricule « ${decrit.matricule} »)` : ''}. Choisissez ${decrit ? 'ou décrivez ' : ''}l’engin, puis terminez de nouveau la collecte (cadrage F0 § 1.4, variante B).`);
     }
     let horsTunisie = 0;
     t.points.forEach((p, i) => {
@@ -623,7 +677,7 @@ async function preparer(c: Collecte, def: Definition, versionRetiree: boolean, f
   };
   proposer(c.reponses, null);
   for (const [id, inst] of instances) proposer(inst.reponses, id);
-  proposes.push(...inconnus);
+  proposes.push(...inconnus, ...proposesDecrits);
 
   // Les médias : les déclarations et les objets libres, contrôlés ensemble.
   const objets = new Map((c.objets_libres ?? []).map((o) => [o.id, o]));
@@ -776,9 +830,11 @@ async function inscrire(client: PoolClient, p: Preparation, commune: string) {
     p.medias
   );
   await lot(
-    `INSERT INTO terrain_elements_proposes (session_id, commune_id, nature, liste_siipi, question, instance_id, valeur)
-     SELECT $1, $2, x.nature, x.liste_siipi, x.question, x.instance_id, x.valeur
-       FROM jsonb_to_recordset($3::jsonb) AS x(nature text, liste_siipi text, question text, instance_id uuid, valeur text)`,
+    `INSERT INTO terrain_elements_proposes (session_id, commune_id, nature, liste_siipi, question, instance_id, valeur,
+                                            engin_type_decrit, engin_matricule_decrit)
+     SELECT $1, $2, x.nature, x.liste_siipi, x.question, x.instance_id, x.valeur, x.engin_type_decrit, x.engin_matricule_decrit
+       FROM jsonb_to_recordset($3::jsonb) AS x(nature text, liste_siipi text, question text, instance_id uuid, valeur text,
+                                               engin_type_decrit text, engin_matricule_decrit text)`,
     p.proposes
   );
 }
@@ -829,7 +885,7 @@ terrainRouter.post(
 
     let p: Preparation;
     try {
-      p = await preparer(c, version.definition, version.etat === 'retire', version.formulaire_id, empreinteEnvoi);
+      p = await preparer(c, definitionServie(version.definition) as Definition, version.etat === 'retire', version.formulaire_id, empreinteEnvoi);
     } catch (e) {
       if (e instanceof Refus) throw new ApiError(422, `Collecte refusée, rien n’est enregistré. ${e.message}`);
       throw e;

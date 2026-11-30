@@ -75,6 +75,7 @@ const AVIS_DEPOT: [RegExp, string, string[]][] = [
   [/^La version du formulaire a été retirée depuis : /, 'version_retiree', []],
   [/^L’engin « (.+) » \(question (.+)\) n’est pas de la commune /, 'engin_hors_commune', ['valeur', 'question']],
   [/^Le circuit « (.+) » \(question (.+)\) n’est pas de la commune /, 'circuit_hors_commune', ['valeur', 'question']],
+  [/^L’engin est décrit \(type « (.+) », matricule (\d+)\), pas choisi dans une liste : /, 'engin_decrit', ['type', 'matricule']],
   [/^Le voyage « (.+) » n’est pas un numéro de 1 à 20 : /, 'voyage_invalide', ['valeur']],
   [/^(\d+) points? de la trace hors de Tunisie : /, 'trace_hors_tunisie', ['n']],
 ];
@@ -195,6 +196,28 @@ export interface ElementPropose {
   rapproche_de: string | null;
   motif: string | null;
   decide_le: string | null;
+  /**
+   * L'engin décrit par l'agent (type et chiffres du matricule, décision du
+   * 30/11/2026) ; null pour un élément saisi après « autre » ou un identifiant
+   * inconnu.
+   */
+  engin_decrit: { type: string; matricule: string } | null;
+  /**
+   * Ce que SIIPI propose pour un engin décrit : les engins de la commune dont
+   * l'immatriculation se termine par ces chiffres (app.engins_candidats_decrits).
+   * Tous, aucun choisi ; vide s'il n'y en a pas, ou pour un autre élément.
+   */
+  candidats: CandidatEngin[];
+}
+
+export interface CandidatEngin {
+  id: string;
+  immatriculation: string;
+  type: string;
+  type_formulaire: string | null;
+  etat: string;
+  /** Vrai : la catégorie de l'engin est le type décrit ; faux : une autre ; null : l'engin n'en a pas. */
+  type_concorde: boolean | null;
 }
 
 export interface Session {
@@ -407,7 +430,8 @@ export async function chargerReleve(client: Requete, id: string): Promise<Releve
       [id]
     ),
     client.query(
-      `SELECT id, nature, liste_siipi, question, instance_id, valeur, issue, registre_id, rapproche_de, motif, decide_le
+      `SELECT id, nature, liste_siipi, question, instance_id, valeur, issue, registre_id, rapproche_de, motif, decide_le,
+              engin_type_decrit, engin_matricule_decrit
          FROM terrain_elements_proposes WHERE session_id = $1 ORDER BY nature, question, id`,
       [id]
     ),
@@ -524,7 +548,18 @@ export async function chargerReleve(client: Requete, id: string): Promise<Releve
     troncons: tronconsLus,
     points: pointsLus,
     medias: mediasLus,
-    elements: elements.rows.map((e: any) => ({ ...e, decide_le: iso(e.decide_le) })),
+    elements: await Promise.all(
+      elements.rows.map(async ({ engin_type_decrit, engin_matricule_decrit, ...e }: any): Promise<ElementPropose> => ({
+        ...e,
+        decide_le: iso(e.decide_le),
+        engin_decrit: engin_matricule_decrit ? { type: engin_type_decrit, matricule: engin_matricule_decrit } : null,
+        // Proposés tant que la commune n'a pas décidé, et rappelés ensuite :
+        // la fiche montre ce qui lui était proposé à côté de ce qu'elle a fait.
+        candidats: engin_matricule_decrit
+          ? (await client.query<CandidatEngin>('SELECT * FROM app.engins_candidats_decrits($1)', [e.id])).rows
+          : [],
+      }))
+    ),
     renvois_differents: renvois.rows.map((r: any) => ({ recu_le: iso(r.recu_le)!, empreinte_envoi: r.empreinte_envoi })),
     decisions: decisions.rows.map((d: any) => ({ ...d, decide_le: iso(d.decide_le)! })),
     arrets,

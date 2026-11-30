@@ -25,13 +25,17 @@ import 'package:uuid/uuid.dart';
 import 'faux_serveur.dart';
 
 /// La version 1 du formulaire de la FNCT (16/11/2026), sur laquelle les essais
-/// de F3 à F5 ont été écrits : ils l'éprouvent telle quelle.
+/// de F3 à F5 ont été écrits : ils l'éprouvent telle quelle. Redevenue le
+/// formulaire de référence le 30/11/2026 : sa branche « Collecte depuis le
+/// terrain » décrit l'engin (`engin_decrit`, relu par le contrôle de F1).
 Map<String, dynamic> definitionReference() => jsonDecode(
     File('test/donnees/collecte_donnees_primaires.definition.json').readAsStringSync()) as Map<String, dynamic>;
 
-/// La version 2 (décision du 26/11/2026), formulaire de référence et formulaire
-/// type depuis : la version 1 plus `engin_terrain`, l'engin de la liste dans la
-/// branche « Collecte depuis le terrain ». Lue en base le 27/11/2026.
+/// La version 2 (décision du 26/11/2026), formulaire de référence jusqu'au
+/// 30/11/2026, retirée depuis : la version 1 plus `engin_terrain`, l'engin de
+/// la liste dans la branche « Collecte depuis le terrain ». Lue en base le
+/// 27/11/2026 ; `engin_decrit` et la correspondance de la migration 117 ajoutés
+/// le 30/11/2026 par le contrôle de F1.
 Map<String, dynamic> definitionReferenceV2() => jsonDecode(
     File('test/donnees/collecte_donnees_primaires_v2.definition.json').readAsStringSync()) as Map<String, dynamic>;
 
@@ -40,10 +44,12 @@ Map<String, dynamic> definitionReferenceV2() => jsonDecode(
 const textesEssai = TextesNotification(
     titre: 'TEST titre', enCours: 'TEST en cours', enPause: 'TEST en pause', gpsCoupe: 'TEST GPS coupé');
 
-/// Engins fictifs, de même forme que `siipi_engins`.
+/// Engins fictifs, de même forme que `siipi_engins` (depuis la migration 117,
+/// `type_formulaire` : la catégorie du formulaire de la FNCT, que `engins.csv`
+/// sert dans `type_engin`).
 final enginsFictifs = <Map<String, String>>[
-  {'name': 'e-1', 'label': 'TEST-001 · benne', 'immatriculation': '111 TU 0001', 'type': 'benne', 'classe_collecte': 'c1', 'capacite_m3': '8'},
-  {'name': 'e-2', 'label': 'TEST-002 · tracteur', 'immatriculation': '222 TU 0002', 'type': 'tracteur', 'classe_collecte': 'c2', 'capacite_m3': '4'},
+  {'name': 'e-1', 'label': 'TEST-001 · benne', 'immatriculation': '111 TU 0001', 'type': 'benne', 'type_formulaire': 'benne', 'classe_collecte': 'c1', 'capacite_m3': '8'},
+  {'name': 'e-2', 'label': 'TEST-002 · tracteur', 'immatriculation': '222 TU 0002', 'type': 'tracteur', 'type_formulaire': 'tracteur', 'classe_collecte': 'c2', 'capacite_m3': '4'},
 ];
 
 class Banc {

@@ -6161,6 +6161,15 @@
     },
     "elementRegistre": "Élément du registre",
     "rapprocher": "Rapprocher",
+    "enginDecrit": "Engin décrit par l’agent : type « {{type}} », matricule terminé par {{matricule}}.",
+    "candidatsEngin": "SIIPI propose les engins de la commune dont l’immatriculation se termine par ces chiffres. Aucun n’est choisi : confirmez celui qui a roulé, ou choisissez-en un autre dans la liste.",
+    "aucunCandidat": "Aucun engin de la commune ne se termine par ces chiffres : choisissez-en un dans la liste, entrez-le au registre, ou rejetez la proposition.",
+    "rapprocherDe": "Rapprocher de {{immatriculation}}",
+    "typeConcorde": {
+      "vrai": "même type",
+      "faux": "autre type que celui décrit",
+      "inconnu": "type non classé"
+    },
     "accepter": "Accepter (entré au registre)",
     "accepterAide": "Ouvre le formulaire du registre, rempli avec la saisie de l’agent ; la proposition est acceptée quand l’élément est enregistré.",
     "elementDecide": "Décision inscrite.",
@@ -6217,6 +6226,7 @@
       "version_retiree": "La version du formulaire a été retirée depuis : la collecte, commencée sous elle, est acceptée et marquée.",
       "engin_hors_commune": "L’engin « {{valeur}} » (question {{question}}) n’est pas de la commune : la réponse est gardée et proposée, la collecte n’y est pas rattachée.",
       "circuit_hors_commune": "Le circuit « {{valeur}} » (question {{question}}) n’est pas de la commune : la réponse est gardée et proposée, la collecte n’y est pas rattachée.",
+      "engin_decrit": "L’engin est décrit (type « {{type}} », matricule {{matricule}}), pas choisi dans une liste : il est proposé à la commune, qui le rattache à un engin de son registre ; la collecte n’y est pas rattachée d’office.",
       "voyage_invalide": "Le voyage « {{valeur}} » n’est pas un numéro de 1 à 20 : la réponse est gardée, la collecte n’a pas de voyage.",
       "trace_hors_tunisie": "{{n}} point(s) de la trace hors de Tunisie : gardé(s) tel(s) quel(s), à vérifier.",
       "troncon_ecarte": "Le tronçon {{numero}} est écarté : il n’entre pas dans le circuit.",

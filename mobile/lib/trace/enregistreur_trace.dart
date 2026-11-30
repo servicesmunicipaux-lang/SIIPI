@@ -38,6 +38,19 @@ enum MotifTraceInterdite {
   /// L'engin n'est pas encore choisi.
   sansEngin,
 
+  /// L'engin est décrit par le formulaire (type et matricule, décision du
+  /// 30/11/2026) : le type n'est pas choisi.
+  enginDecritSansType,
+
+  /// L'engin décrit : les chiffres du matricule ne sont pas saisis.
+  enginDecritSansMatricule,
+
+  /// L'engin décrit : ni le type ni le matricule.
+  enginDecritSansTypeNiMatricule,
+
+  /// L'engin décrit : le matricule saisi n'est pas fait de chiffres.
+  enginDecritMatriculeIllisible,
+
   /// Le service trace déjà une autre collecte.
   autreCollecte,
 

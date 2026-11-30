@@ -143,6 +143,18 @@ const FicheReleve = z.object({
       id: z.string().uuid(), nature: z.enum(['engin', 'circuit', 'point']), liste_siipi: z.string(), question: z.string(),
       instance_id: z.string().uuid().nullable(), valeur: z.string(), issue: z.enum(['en_attente', 'accepte', 'rapproche', 'rejete']),
       registre_id: z.string().nullable(), rapproche_de: z.string().nullable(), motif: z.string().nullable(), decide_le: instant.nullable(),
+      engin_decrit: z
+        .object({ type: z.string(), matricule: z.string() })
+        .nullable()
+        .openapi({ description: 'L’engin décrit par l’agent (type choisi et chiffres du matricule, décision du 30/11/2026) ; null pour un « autre » ou un identifiant inconnu.' }),
+      candidats: z
+        .array(
+          z.object({
+            id: z.string(), immatriculation: z.string(), type: z.string(), type_formulaire: z.string().nullable(), etat: z.string(),
+            type_concorde: z.boolean().nullable(),
+          })
+        )
+        .openapi({ description: 'Ce que SIIPI propose pour un engin décrit : les engins de la commune dont l’immatriculation se termine par les chiffres saisis — tous, aucun choisi. La commune rapproche ou rejette (decision) ; rien n’est rattaché d’office.' }),
     })
   ),
   renvois_differents: z.array(z.object({ recu_le: instant, empreinte_envoi: z.string() })),

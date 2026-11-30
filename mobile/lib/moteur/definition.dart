@@ -268,6 +268,28 @@ class ReglageTrace {
   final bool intervalleParDefaut;
 }
 
+/// L'engin DÉCRIT par le formulaire (décision du 30/11/2026,
+/// `DEFINITION_FORMULAIRE.md` § 5.1) : la question du type d'engin et celle du
+/// matricule. Sans engin choisi dans une liste, le trajet part avec l'engin
+/// ainsi décrit : il est proposé à la commune, jamais désigné d'office.
+class EnginDecrit {
+  const EnginDecrit({required this.type, required this.matricule, this.groupe});
+
+  final String type;
+  final String matricule;
+
+  /// Le groupe qui porte les deux questions ; nul : la racine.
+  final String? groupe;
+
+  static EnginDecrit? lire(Object? j) {
+    if (j is! Map) return null;
+    final type = j['type'];
+    final matricule = j['matricule'];
+    if (type is! String || matricule is! String) return null;
+    return EnginDecrit(type: type, matricule: matricule, groupe: j['groupe'] as String?);
+  }
+}
+
 class DefinitionFormulaire {
   DefinitionFormulaire({
     required this.id,
@@ -281,6 +303,7 @@ class DefinitionFormulaire {
     this.trace,
     this.troncon,
     this.point,
+    this.enginDecrit,
   }) {
     void indexer(List<NoeudFormulaire> noeuds) {
       for (final n in noeuds) {
@@ -303,6 +326,7 @@ class DefinitionFormulaire {
   final ReglageTrace? trace;
   final String? troncon;
   final String? point;
+  final EnginDecrit? enginDecrit;
 
   final Map<String, NoeudFormulaire> parNom = {};
 
@@ -360,6 +384,9 @@ class DefinitionFormulaire {
             ),
       troncon: j['troncon'] as String?,
       point: j['point'] as String?,
+      // Absent d'une définition antérieure au 30/11/2026 servie telle quelle :
+      // aucun engin décrit, le comportement d'avant.
+      enginDecrit: EnginDecrit.lire(j['engin_decrit']),
     );
   }
 }

@@ -4161,7 +4161,7 @@
                 "label": "label",
                 "matricule": "immatriculation",
                 "id_commune": "commune:code_municipalite",
-                "type_engin": "type"
+                "type_engin": "type_formulaire"
             },
             "questions": [
                 "engin",
@@ -6179,6 +6179,7 @@
                 "label",
                 "immatriculation",
                 "type",
+                "type_formulaire",
                 "classe_collecte",
                 "capacite_m3"
             ],
@@ -6188,5 +6189,10 @@
                 "matricule_engin"
             ]
         }
-    ]
+    ],
+    "engin_decrit": {
+        "type": "Type_d_engin",
+        "matricule": "chiffres_matricule",
+        "groupe": "group_kp8ox73"
+    }
 }
