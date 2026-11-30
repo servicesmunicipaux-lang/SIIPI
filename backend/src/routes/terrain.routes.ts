@@ -44,7 +44,7 @@ import {
   reconnaitreMediaTerrain,
   type TypeMediaTerrain,
 } from '../services/fichiers.js';
-import type { Definition, Noeud } from '../services/xlsform.js';
+import { CORRESPONDANCES_FICHIERS, type Definition, type Noeud } from '../services/xlsform.js';
 
 export const terrainRouter = Router();
 
@@ -77,6 +77,25 @@ const TYPES_NATURE: Record<'photo' | 'son' | 'video', readonly TypeMediaTerrain[
   son: ['audio/mp4'],
   video: ['video/mp4', 'video/3gpp', 'video/webm'],
 };
+/**
+ * Les colonnes d'un fichier externe se servent d'après la correspondance du jour,
+ * pas d'après celle figée à la publication : une version publiée ne se modifie
+ * pas, mais la façon dont SIIPI remplit engins.csv est l'affaire du serveur. Sans
+ * cela, les versions publiées avant la v0.15.106 filtreraient encore les engins
+ * sur leur type SIIPI, et aucune benne tasseuse n'apparaîtrait.
+ */
+function avecCorrespondancesDuJour(definition: unknown): unknown {
+  const d = definition as { fichiers?: Array<{ fichier: string; colonnes: Record<string, string> }> } | null;
+  if (!d || !Array.isArray(d.fichiers)) return definition;
+  return {
+    ...d,
+    fichiers: d.fichiers.map((f) => {
+      const c = CORRESPONDANCES_FICHIERS[f.fichier.replace(/\.csv$/i, '')];
+      return c ? { ...f, colonnes: { ...c.colonnes } } : f;
+    }),
+  };
+}
+
 export const LISTES_SERVIES = ['siipi_engins', 'siipi_circuits', 'siipi_points'] as const;
 const LISTE_RESERVEE = 'siipi_personnel';
 

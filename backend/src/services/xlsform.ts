@@ -135,7 +135,7 @@ const FONCTIONS: ReadonlySet<string> = new Set(FONCTIONS_LUES);
 
 /** Les listes que SIIPI sert pour la commune de l'agent, et leurs colonnes (cadrage § 4.2). */
 export const LISTES_SIIPI: Readonly<Record<string, readonly string[]>> = {
-  siipi_engins: ['name', 'label', 'immatriculation', 'type', 'classe_collecte', 'capacite_m3'],
+  siipi_engins: ['name', 'label', 'immatriculation', 'type', 'type_formulaire', 'classe_collecte', 'capacite_m3'],
   siipi_circuits: ['name', 'label', 'code', 'mode_collecte', 'poste', 'voyages_par_jour', 'vehicule_id'],
   siipi_points: ['name', 'label', 'circuit_id', 'voyage', 'ordre', 'type', 'lat', 'lng'],
 };
@@ -159,7 +159,7 @@ export const CORRESPONDANCES_FICHIERS: Readonly<Record<string, { liste: string; 
   siipi_points: { liste: 'siipi_points', colonnes: identite('siipi_points') },
   engins: {
     liste: 'siipi_engins',
-    colonnes: { name: 'name', label: 'label', matricule: 'immatriculation', id_commune: 'commune:code_municipalite', type_engin: 'type' },
+    colonnes: { name: 'name', label: 'label', matricule: 'immatriculation', id_commune: 'commune:code_municipalite', type_engin: 'type_formulaire' },
   },
 };
 const NOMS_FICHIERS = Object.keys(CORRESPONDANCES_FICHIERS).map((f) => `${f}.csv`).join(', ');
