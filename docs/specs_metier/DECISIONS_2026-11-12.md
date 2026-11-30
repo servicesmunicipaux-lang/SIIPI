@@ -73,14 +73,17 @@ aussitôt pour la commune de l'agent** (formulaire communal), puis synchronisé.
 Les lignes rouges tiennent : aucune personne nommée (la neutralisation de F1 est inchangée), `siipi_personnel` jamais servie, l'auteur de
 l'import porté seulement comme le déposant d'une session — jamais affiché, jamais agrégé.
 
-**Ce qui l'applique** : migration `119_import_formulaire_application.sql` (origine `import_application`, `terrain_imports_formulaires`,
+**Ce qui l'applique** : migrations `119_import_formulaire_application.sql` et `120_import_formulaire_retrait.sql` (origine `import_application`, `terrain_imports_formulaires`,
 `app.terrain_importer_formulaire`), `POST /terrain/formulaires/import` (`jalon_f/API_TERRAIN.md` § 4bis), lecteur `.xls`
 (`backend/src/services/xls.ts`, `jalon_f/DEFINITION_FORMULAIRE.md` § 0), écran *Formulaires de terrain* du portail, application mobile
 (`mobile/README.md` § 3 quater), campagne `import-terrain`.
 
-**Deux règles que la décision ne dit pas, posées pour qu'elle ne heurte ni le directeur ni la FNCT — à confirmer :**
+**Trois règles que la décision ne dit pas, posées pour qu'elle ne heurte ni le directeur ni la FNCT — à confirmer :**
 
 1. L'agent ne remplace jamais un formulaire conçu dans SIIPI par la commune (portail, éditeur, copie), ni un formulaire national en service
-   dans sa commune : même code, refus en mots (`409`), il change `form_id`. Un formulaire né de l'application reçoit, lui, une nouvelle
-   version publiée.
+   dans sa commune : même code, refus en mots (`409`), il change `form_id`. Un formulaire né de l'application et en service reçoit, lui,
+   une nouvelle version publiée, qui remplace la précédente et lui donne son titre.
 2. Sans réseau, l'import n'est pas mis en file sur le téléphone : l'agent le recommence avec du réseau.
+3. **Le retrait du directeur tient** (relecture du 30/11/2026, migration `120_import_formulaire_retrait.sql`) : un formulaire né de
+   l'application que la commune a retiré n'est remis en service par aucun import, même du même fichier (`409`, en mots). Sans cette règle,
+   le premier agent qui réimportait le fichier, ou le rejouait, annulait le retrait pour tous les téléphones de la commune.

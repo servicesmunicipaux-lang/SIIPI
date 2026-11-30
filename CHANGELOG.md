@@ -37,8 +37,10 @@ est tranché pour l'engin de la branche « Collecte depuis le terrain »). Deux 
   n'est rattaché d'office**.
 - **Le formulaire de référence et le formulaire type redeviennent la version 1** (SHA-256 `534bba4f…`) ; la version 2 est
   archivée (`formulaire_reference/archives/collecte_donnees_primaires_fnct_v2.xlsx`). Le seed ne tient un fichier pour « déjà
-  chargé » que si la version **publiée** le porte : sur une base qui publie la version 2, il inscrit la version 1 comme version
-  suivante, publiée, et **retire la version 2 avec le motif de la décision du 30/11/2026**, jamais effacée.
+  chargé » que si la version **publiée** le porte, et **ne remplace que la version publiée qu'il connaît** (`remplace` : la version 2,
+  `b784cecb…`) : sur une base qui publie la version 2, il inscrit la version 1 comme version suivante, publiée, et **retire la version
+  2 avec le motif de la décision du 30/11/2026**, jamais effacée. Une version retirée ou publiée par la FNCT au portail reste telle
+  quelle : le seed le dit et ne la défait pas.
 - **Application de terrain** : un état « décrit » ; quatre messages de refus (FR, AR) disent ce qui manque ; « Terminer »
   signale une description incomplète.
 
@@ -52,8 +54,11 @@ est tranché pour l'engin de la branche « Collecte depuis le terrain »). Deux 
 - **`POST /terrain/formulaires/import`** (`jalon_f/API_TERRAIN.md` § 4bis) : **le même contrôle que le portail** (`lireXlsForm`,
   F1). Refus : `422` avec chaque erreur (feuille, ligne, colonne, message), affichées ligne par ligne dans l'application ;
   accepté : `201`, **publié aussitôt pour la commune de l'agent** (formulaire communal), puis synchronisé ; même fichier déjà en
-  service : `200` « déjà en service » ; **code déjà pris par un formulaire de la commune ou de la FNCT : `409`**, l'agent change
-  `form_id`. Sans réseau, rien n'est mis en file : l'agent recommence avec du réseau.
+  service : `200` « déjà en service », qui nomme le formulaire trouvé ; **code d'un formulaire conçu dans SIIPI par la commune, ou
+  d'un formulaire de la FNCT en service : `409`**, l'agent change `form_id` ; un formulaire **né de l'application** et en service
+  reçoit une nouvelle version publiée, qui remplace la précédente et lui donne son titre ; **un formulaire né de l'application que
+  la commune a retiré : `409`**, aucun import ne le remet en service. Sans réseau, rien n'est mis en file : l'agent recommence
+  avec du réseau.
 - **Migration `119_import_formulaire_application.sql`** : origine `import_application`, qui **interdit tout auteur** sur la
   version et sur sa publication ; table `terrain_imports_formulaires`, où le déposant est porté une seule fois et où **l'API n'a
   aucun privilège** ; fonction `app.terrain_importer_formulaire` (SECURITY DEFINER) ; chemins `.xls` admis.
@@ -62,8 +67,31 @@ est tranché pour l'engin de la branche « Collecte depuis le terrain »). Deux 
   affiché ni agrégé.
 
 ### À confirmer par Karim Larguech (`DECISIONS_2026-11-12.md` § 5)
-- Le refus `409` d'un code déjà pris, et l'absence de file hors réseau.
-- Un formulaire retiré par le directeur revient en service si l'agent importe de nouveau le même fichier (nouvelle version).
+- Le refus `409` du code d'un formulaire conçu dans SIIPI ou national, le remplacement d'un formulaire né de l'application par un
+  nouvel import, et l'absence de file hors réseau.
+- Un formulaire né de l'application que le directeur a retiré n'est remis en service par aucun import (migration 120).
+
+### Relecture (30/11/2026)
+- **Le retrait du directeur tient** (migration `120_import_formulaire_retrait.sql`) : `app.terrain_importer_formulaire` refusait
+  seulement le code d'un formulaire conçu dans SIIPI ; un formulaire né de l'application, retiré par le directeur, revenait en service
+  au premier import suivant (même fichier, ou même `form_id`). La fonction rend aussi le code et les titres du formulaire **trouvé**
+  (un fichier renommé, déjà en service, était annoncé sous le nom du fichier), et une nouvelle version importée donne son titre au
+  formulaire (le téléphone et le portail gardaient celui du premier import).
+- **Lecteur `.xls` linéaire** : chaque feuille ne se lit que jusqu'au début de la suivante, deux feuilles au même endroit et plus de
+  255 feuilles sont refusées, seules `survey`, `choices` et `settings` sont lues ; un fichier de 8 Mo qui déclarait des milliers
+  de feuilles pointant au même en-tête faisait relire tout le flux à chacune, et bloquait l'API (`lireClasseurBiff`, éprouvé par
+  `tests/outils/xls_abimes.ts` sur trois flux fabriqués).
+- **Le seed ne défait plus une décision de la FNCT** sur le formulaire type (voir plus haut).
+- **Application de terrain** : une définition gardée par une application antérieure (sans `engin_decrit`) se **retélécharge une fois**,
+  en place (`versionsConnues`) — sans quoi une copie communale de la version 1, synchronisée avant la mise à jour, ne lançait jamais
+  le trajet ; le trajet ne part qu'avec un matricule **conforme à la contrainte de sa question** (4 à 6 chiffres pour la version 1),
+  lue sur les chiffres latins (`MoteurFormulaire.respecteContrainte`, motif `enginDecritMatriculeHorsContrainte`, FR et AR).
+- **Relevés de terrain** : le type d'un engin décrit se dit par le **libellé de son choix** dans la version (« Autre », pas « OTHER »),
+  en français ou en arabe — sur l'élément (`engin_decrit.type_libelle`) et dans l'avis (`type_fr`, `type_ar`).
+- **Ce qui a tourné** (pile d'essai) : `flutter analyze` sans remarque, `flutter test` 267 réussis et 2 sautés ; backend `tsc` et
+  web `npm run lint` : code 0 ; `verifier:contrat` : 519 routes servies, 519 documentées ; campagnes `import-terrain` (52 réussis)
+  et `validation-releves` (92 réussis) seules ; migration 120 appliquée puis rejouée ; le seed des formulaires types éprouvé dans
+  trois transactions annulées (version 2 publiée, version retirée, version publiée par la FNCT). **`npm test` complet n'a pas tourné.**
 
 ### Ce que les essais éprouvent
 - **Campagnes** : `api-terrain`, `validation-releves`, `formulaires-terrain` étendues (engin décrit) ; **`import-terrain`**,

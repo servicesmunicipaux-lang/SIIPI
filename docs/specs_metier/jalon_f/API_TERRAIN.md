@@ -171,7 +171,9 @@ aussi). Une **clé inconnue** (dont toute clé qui désignerait une personne : `
   vrai), un **élément proposé** de nature `engin` porte le type et les chiffres (`engin_type_decrit`, `engin_matricule_decrit`, migration
   118 ; sa `valeur` : « type · chiffres »), et un avis le dit. Une description commencée mais incomplète (type sans matricule, matricule
   sans type, matricule qui n'est pas en chiffres) est refusée avec une trace (`422`, le message nomme ce qui manque) ; sans trace, les
-  réponses sont gardées telles quelles. Un engin désigné ou proposé l'emporte toujours sur la description. Un engin **désigné mais inconnu de la commune**
+  réponses sont gardées telles quelles. Le serveur ne lit pas les contraintes XLSForm : c'est le **téléphone** qui ne lance le trajet
+  qu'une fois le matricule conforme à la contrainte de sa question (la version 1 de la FNCT : `regex(., '^\d{4,6}$')`, 4 à 6 chiffres),
+  lue sur les chiffres latins. Un engin désigné ou proposé l'emporte toujours sur la description. Un engin **désigné mais inconnu de la commune**
   (retiré du registre ou transféré depuis la synchronisation du téléphone) n'est pas une absence d'engin : la collecte est reçue, l'identifiant
   est gardé comme **élément proposé** (§ 2.5) et un avis le dit — elle n'est jamais refusée pour un motif de registre (cadrage § 6).
 - Points numérotés par `rang` **à partir de 1, dans l'ordre, sans trou**. Tous partent, y compris les points écartés (`ecarte: true`,
@@ -328,8 +330,9 @@ documents du système) et l'envoie :
 | Format | `.xlsx` ou `.xls` (Excel 97-2003), **reconnu dans les octets** (`PK` ou `D0 CF 11 E0`), jamais à l'extension. Lecteur `.xls` : `backend/src/services/xls.ts` (`DEFINITION_FORMULAIRE.md` § 0). |
 | Contrôle | **Le même que le portail** (`lireXlsForm`, F1). Refusé (fichier qui n'est pas un classeur, classeur chiffré ou abîmé, formulaire hors du sous-ensemble) : `422 { "error", "erreurs": [ { "feuille", "ligne", "colonne", "message" } ], "avis" }`, **rien n'est gardé** (ni ligne, ni fichier). L'application affiche chaque erreur, ligne par ligne. |
 | Accepté | `201` : un formulaire **communal** de la commune de l'agent, **publié aussitôt** (`app.terrain_importer_formulaire`) ; il descend à la synchronisation suivante (`GET /terrain/formulaires`). |
-| Même fichier | La même empreinte déjà en service dans la commune (même sous un autre nom) : `200 { "deja_en_service": true }`, la version en service, **rien de créé**. |
-| Nouvelle version | Un formulaire **né de l'application** reçoit une nouvelle version publiée ; la précédente est retirée (« Remplacée par la version n (importée depuis l'application) »). |
+| Même fichier | La même empreinte déjà en service dans la commune (même sous un autre nom) : `200 { "deja_en_service": true }`, la version en service, **rien de créé** ; `formulaire.code` et `formulaire.titre` sont ceux du formulaire **trouvé** (un fichier renommé, sans `form_id`, n'en donne pas le code). |
+| Nouvelle version | Un formulaire **né de l'application** et en service reçoit une nouvelle version publiée ; la précédente est retirée (« Remplacée par la version n (importée depuis l'application) »), et le formulaire prend le titre du nouveau fichier. |
+| Retiré | Un formulaire né de l'application que la commune a **retiré** (aucune version en service) : `409`, en mots — un import ne le remet jamais en service, même fichier ou non (migration 120) ; l'agent voit le directeur, ou change `form_id`. |
 | Code protégé | Le code d'un formulaire conçu dans SIIPI par la commune (portail, éditeur, copie), ou d'un formulaire national en service dans la commune : `409`, en mots — l'agent ne remplace jamais le formulaire du directeur ni celui de la FNCT ; il change `form_id`. |
 | Le directeur | Le voit dans *Formulaires de terrain*, marqué « Importé depuis l'application » (`importe_application`, origine `import_application`), et le **retire** comme tout formulaire de sa commune. |
 | Personnes | Ce qui désigne une personne est **neutralisé** par F1 (`DEFINITION_FORMULAIRE.md` § 8) ; `siipi_personnel` n'est jamais servie. Le déposant n'est porté que par la base (`terrain_imports_formulaires.depose_par`, aucun privilège pour l'API) : ni la version, ni sa publication, ni le formulaire, ni le journal d'audit, ni aucune réponse ne le portent. |
