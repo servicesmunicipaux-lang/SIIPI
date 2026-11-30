@@ -5,6 +5,82 @@ un lot de fonctionnalités groupées par dépendance réelle, pas par rubrique d
 cahier des charges. Chaque entrée renvoie aux identifiants du cahier des
 charges (`B5.5.2`, `C3.1`, …) tels que suivis dans la feuille de route.
 
+## [0.15.106] — 2026-11-30 — Jalon F : l'engin décrit, l'import d'un formulaire depuis l'application (application de terrain 0.7.0)
+
+**Décision écrite de Karim Larguech du 30/11/2026** (`docs/specs_metier/DECISIONS_2026-11-12.md` § 4 et § 5 ; le point ouvert 1
+est tranché pour l'engin de la branche « Collecte depuis le terrain »). Deux parties, développées sur `jalon-f/engin-decrit` et
+`jalon-f/import-application`, réunies sur `jalon-f/integration`.
+
+### Changé — la catégorie du formulaire dans `engins.csv` (cd9c421, migration 117)
+- La liste « Engin » du formulaire de la FNCT se filtre par `benne` ou `tracteur` ; `engins.csv` servait le type SIIPI
+  (`benne_tasseuse`, `camion`…) et seuls les tracteurs passaient le filtre. `siipi_engins` gagne **`type_formulaire`**
+  (migration `117_engins_type_formulaire.sql`), servi dans la colonne `type_engin` ; les versions déjà publiées reçoivent la
+  correspondance du jour. La branche « Télécharger depuis la plateforme » garde sa liste `engin`, ainsi filtrée.
+- La fonction qui devait appliquer cette correspondance aux versions publiées n'était appelée nulle part : `definitionServie`
+  (`routes/terrain.routes.ts`) l'applique désormais, et la correspondance benne / tracteur n'a plus qu'une définition,
+  `app.type_formulaire_engin` (migration 118).
+
+### Changé — l'engin décrit (partie 1)
+- **Dans la branche « Collecte depuis le terrain », l'application n'affiche aucune liste d'engin.** Le trajet part dès que le
+  **type d'engin** est choisi (`Type_d_engin` : benne, tracteur, « Autre » — « Autre » suffit) **et** les **chiffres du
+  matricule** saisis (`chiffres_matricule`). L'engin est **décrit** : `definition.engin_decrit = { type, matricule, groupe }`
+  (`services/xlsform.ts`, `enginDecritDe`), règle **générique** de `jalon_f/DEFINITION_FORMULAIRE.md` § 5.1 : un `select_one`
+  nommé comme un type d'engin et un `text` ou `integer` nommé comme un matricule, dans un même groupe, hors répétition, non
+  neutralisés. Un formulaire qui ne les porte pas garde `engin_decrit = null` et son comportement d'avant.
+- **La collecte est reçue sans engin** (`engin_id` NULL, `engin_propose` vrai) ; l'engin décrit devient un **élément proposé**
+  de nature engin qui porte le type et les chiffres (migration `118_engin_decrit.sql` : les deux colonnes ensemble ou aucune).
+  Une description incomplète (type seul, chiffres seuls, autre chose que des chiffres) est refusée **en nommant ce qui manque** ;
+  une trace sans engin ni désigné, ni proposé, ni décrit reste refusée.
+- **Relevés de terrain (F6) : SIIPI propose, le directeur décide.** `app.engins_candidats_decrits` rend **tous** les engins de
+  la commune dont l'immatriculation se termine par ces chiffres, **sans en choisir aucun** ; le type dit s'il concorde, sans
+  écarter personne. Le directeur rapproche (« Rapprocher de… »), accepte ou rejette par les gestes existants de F6 : **rien
+  n'est rattaché d'office**.
+- **Le formulaire de référence et le formulaire type redeviennent la version 1** (SHA-256 `534bba4f…`) ; la version 2 est
+  archivée (`formulaire_reference/archives/collecte_donnees_primaires_fnct_v2.xlsx`). Le seed ne tient un fichier pour « déjà
+  chargé » que si la version **publiée** le porte : sur une base qui publie la version 2, il inscrit la version 1 comme version
+  suivante, publiée, et **retire la version 2 avec le motif de la décision du 30/11/2026**, jamais effacée.
+- **Application de terrain** : un état « décrit » ; quatre messages de refus (FR, AR) disent ce qui manque ; « Terminer »
+  signale une description incomplète.
+
+### Ajouté — importer un formulaire depuis l'application (partie 2)
+- **Bouton « Importer un formulaire »** sur l'accueil de l'application ; sélecteur de documents du système
+  (`ACTION_OPEN_DOCUMENT`, `MainActivity.kt`), **aucune permission de stockage**, **aucun paquet ajouté** (`file_picker` écarté :
+  `file_picker_linux` dépend de `dbus`, MPL-2.0 ; `REGISTRE_LICENCES.md` § 7.3).
+- **`.xlsx` et `.xls` (Excel 97-2003)** : lecteur `services/xls.ts`, sans dépendance, qui rend la même structure que
+  `services/xlsx.ts` ; le format se reconnaît **dans les octets**, jamais à l'extension. Le portail accepte aussi le `.xls`
+  (`services/fichierFormulaire.ts`, partagé ; fichier rangé en `.xls`, servi en `application/vnd.ms-excel`).
+- **`POST /terrain/formulaires/import`** (`jalon_f/API_TERRAIN.md` § 4bis) : **le même contrôle que le portail** (`lireXlsForm`,
+  F1). Refus : `422` avec chaque erreur (feuille, ligne, colonne, message), affichées ligne par ligne dans l'application ;
+  accepté : `201`, **publié aussitôt pour la commune de l'agent** (formulaire communal), puis synchronisé ; même fichier déjà en
+  service : `200` « déjà en service » ; **code déjà pris par un formulaire de la commune ou de la FNCT : `409`**, l'agent change
+  `form_id`. Sans réseau, rien n'est mis en file : l'agent recommence avec du réseau.
+- **Migration `119_import_formulaire_application.sql`** : origine `import_application`, qui **interdit tout auteur** sur la
+  version et sur sa publication ; table `terrain_imports_formulaires`, où le déposant est porté une seule fois et où **l'API n'a
+  aucun privilège** ; fonction `app.terrain_importer_formulaire` (SECURITY DEFINER) ; chemins `.xls` admis.
+- **Portail** : *Formulaires de terrain* marque « Importé depuis l'application » (FR, AR) ; le directeur le retire.
+- Les lignes rouges tiennent : neutralisation de F1 inchangée, `siipi_personnel` jamais servie, l'auteur de l'import jamais
+  affiché ni agrégé.
+
+### À confirmer par Karim Larguech (`DECISIONS_2026-11-12.md` § 5)
+- Le refus `409` d'un code déjà pris, et l'absence de file hors réseau.
+- Un formulaire retiré par le directeur revient en service si l'agent importe de nouveau le même fichier (nouvelle version).
+
+### Ce que les essais éprouvent
+- **Campagnes** : `api-terrain`, `validation-releves`, `formulaires-terrain` étendues (engin décrit) ; **`import-terrain`**,
+  nouvelle, inscrite dans la chaîne `test` de `backend/package.json`. Campagnes présentes : 100 ; enchaînées par `npm test` :
+  100. **Aucune de ces quatre campagnes n'a encore tourné, ni `npm test` complet** ; les migrations 118 et 119 n'ont été
+  éprouvées que dans des transactions annulées sur la pile d'essai, pas rejouées sur une chaîne neuve.
+- **À la réunion** : `flutter analyze` sans remarque ; `flutter test` : 265 réussis, 2 sautés (les essais contre une API
+  réelle) ; backend `tsc` (TypeScript 5.8.3) et `npm run lint` : code 0 ; `verifier:contrat` : 519 routes servies, 519
+  documentées ; web `npm run lint` (TypeScript 5.8.3 et ses trois contrôles) : code 0 ; `api-types.ts` régénéré depuis le
+  contrat réuni, identique à celui de la fusion.
+- **Lecture `.xls`** : le formulaire de la FNCT converti en `.xls` par LibreOffice donne la même définition qu'en `.xlsx` ; cinq
+  `.xls` abîmés donnent cinq refus nommés. Le chemin d'une formule à résultat texte n'est éprouvé par aucun fichier écrit par
+  Excel. Rien n'est essayé sur un vrai téléphone (sélecteur de documents, fichier dans le nuage).
+- **Limites connues** : `chiffres_matricule` est une question `integer`, un zéro de tête se perd (« 0123 » → « 123 ») ;
+  un formulaire dont les questions sont nommées autrement que les variantes reconnues n'est pas « décrit » ; les messages du
+  contrôle de F1 restent en français dans l'écran arabe de l'application.
+
 ## [0.15.105] — 2026-11-27 — Jalon F : la version 2 du formulaire de la FNCT (changement B)
 
 **Décision de Karim Larguech du 26/11/2026, validée par écrit** : la version 2 du formulaire de la FNCT devient le

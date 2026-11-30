@@ -28,7 +28,7 @@ import 'widgets/messages.dart';
 /// construction (`--dart-define=SIIPI_API=https://…/api`) ; l'agent peut la
 /// changer sur l'écran de connexion.
 const String adresseApiParDefaut = String.fromEnvironment('SIIPI_API');
-const String versionApplication = '0.6.0 (envoi au choix)';
+const String versionApplication = "0.7.0 (engin décrit, import d'un formulaire)";
 
 /// Plafond du cache des tuiles déjà vues : 100 Mo (flutter_map en garde 1 Go
 /// par défaut, trop pour un téléphone d'entrée de gamme). Valeur de départ, à
