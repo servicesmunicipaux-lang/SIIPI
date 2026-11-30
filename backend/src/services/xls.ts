@@ -29,6 +29,9 @@ const FIN_DE_CHAINE = 0xfffffffe;
 const SECTEUR_LIBRE = 0xffffffff;
 const MAX_LIGNES = 20_000;
 const MAX_COLONNES = 200;
+// Un XLSForm a trois feuilles ; un classeur ordinaire, quelques dizaines. Au-delà,
+// le fichier n'est pas un formulaire, et chaque feuille déclarée coûte une lecture.
+const MAX_FEUILLES = 255;
 // Un XLSForm tient en quelques centaines de Ko ; le plafond des routes est de 8 Mo.
 const MAX_FLUX = 16 * 1024 * 1024;
 
@@ -298,11 +301,20 @@ type Rangee = { cellules: string[]; ligne: number; numeriques: boolean[] };
 export type FeuilleXls = { nom: string; rangees: Rangee[] };
 
 /**
- * Toutes les feuilles de calcul d'un .xls, par leur nom, dans l'ordre du classeur
- * — la structure que rend `lireFeuillesXlsx`. Les feuilles de graphique et de
- * macros sont laissées.
+ * Les feuilles de calcul d'un .xls, par leur nom, dans l'ordre du classeur — la
+ * structure que rend `lireFeuillesXlsx`. Les feuilles de graphique et de macros
+ * sont laissées. `seulement` (noms en minuscules, sans espaces autour) borne la
+ * lecture aux feuilles nommées : les autres sont rendues vides.
+ *
+ * LA LECTURE EST LINÉAIRE EN LA TAILLE DU FICHIER. Chaque feuille ne se lit que
+ * jusqu'au début de la feuille qui la suit dans le flux, deux feuilles ne
+ * partagent jamais leur position, et leur nombre est plafonné : sans cela, un
+ * fichier de 8 Mo qui déclare des centaines de milliers de feuilles pointant vers
+ * le même en-tête, suivi d'enregistrements sans fin de feuille, ferait relire tout
+ * le flux par chaque feuille, et bloquerait l'API — pour toutes les communes —
+ * pendant des minutes.
  */
-export function lireFeuillesXls(octets: Buffer): FeuilleXls[] {
+export function lireFeuillesXls(octets: Buffer, seulement?: readonly string[]): FeuilleXls[] {
   if (!estCfb(octets)) throw new ErreurXls('Ce fichier n’est pas un classeur Excel 97-2003 (.xls).');
   let flux: Map<string, () => Buffer>;
   try {
@@ -322,9 +334,25 @@ export function lireFeuillesXls(octets: Buffer): FeuilleXls[] {
     }
     throw new ErreurXls('Ce fichier n’est pas un classeur Excel : son conteneur ne porte aucun classeur (document Word ou PowerPoint ?).');
   }
+  let workbook: Buffer;
+  try {
+    workbook = lireWorkbook();
+  } catch (e) {
+    if (e instanceof ErreurXls) throw e;
+    throw illisible('classeur rompu');
+  }
+  return lireClasseurBiff(workbook, seulement);
+}
+
+/**
+ * Le flux « Workbook » d'un .xls (BIFF8), déjà sorti de son conteneur : ses
+ * feuilles, comme `lireFeuillesXls`. Exportée pour que la campagne éprouve la
+ * lecture sur un flux fabriqué (tests/outils/xls_abimes.ts), sans conteneur.
+ */
+export function lireClasseurBiff(flux: Buffer, seulement?: readonly string[]): FeuilleXls[] {
   let liste: Enregistrement[];
   try {
-    liste = enregistrements(lireWorkbook());
+    liste = enregistrements(flux);
   } catch (e) {
     if (e instanceof ErreurXls) throw e;
     throw illisible('classeur rompu');
@@ -349,7 +377,12 @@ export function lireFeuillesXls(octets: Buffer): FeuilleXls[] {
       // Type de feuille : 0 = feuille de calcul ; 2 = graphique ; 1 = macros ; 6 = VBA.
       if (r.donnees[5] !== 0) continue;
       const nom = new Lecteur([r.donnees.subarray(6)]).chaine(false);
-      feuilles.push({ nom, position: r.donnees.readUInt32LE(0) });
+      const position = r.donnees.readUInt32LE(0);
+      if (feuilles.length >= MAX_FEUILLES) {
+        throw new ErreurXls(`Le classeur déclare plus de ${MAX_FEUILLES} feuilles : un XLSForm n'en porte que trois (survey, choices, settings). Enregistrez le formulaire seul dans un classeur.`);
+      }
+      if (feuilles.some((f) => f.position === position)) throw illisible(`deux feuilles déclarées au même endroit (« ${nom} »)`);
+      feuilles.push({ nom, position });
     } else if (r.type === SST) {
       const morceaux = [r.donnees];
       while (i + 1 < liste.length && liste[i + 1].type === CONTINUE) morceaux.push(liste[++i].donnees);
@@ -365,10 +398,25 @@ export function lireFeuillesXls(octets: Buffer): FeuilleXls[] {
   if (feuilles.length === 0) throw new ErreurXls('Le classeur ne contient aucune feuille.');
 
   // --- Chaque feuille, par la position de son en-tête dans le flux ---------
-  const indexParPosition = new Map(liste.map((r, k) => [r.position, k]));
-  return feuilles.map((f) => {
+  // L'index des seules positions déclarées : une table de tout le flux coûterait
+  // autant que le flux lui-même.
+  const positions = new Set(feuilles.map((f) => f.position));
+  const indexParPosition = new Map<number, number>();
+  liste.forEach((r, k) => {
+    if (positions.has(r.position)) indexParPosition.set(r.position, k);
+  });
+  const debuts = feuilles.map((f) => {
     const debut = indexParPosition.get(f.position);
-    if (debut === undefined || liste[debut].type !== BOF) throw illisible(`la feuille « ${f.nom} » est introuvable`);
+    if (debut === undefined || debut === 0 || liste[debut].type !== BOF) throw illisible(`la feuille « ${f.nom} » est introuvable`);
+    return debut;
+  });
+  // La borne de chaque feuille : le début de la feuille suivante dans le flux.
+  const ordonnes = [...debuts].sort((a, b) => a - b);
+  const finDe = (debut: number) => ordonnes.find((d) => d > debut) ?? liste.length;
+  return feuilles.map((f, n) => {
+    const debut = debuts[n];
+    if (seulement && !seulement.includes(f.nom.trim().toLowerCase())) return { nom: f.nom, rangees: [] };
+    const fin = finDe(debut);
     const cellules = new Map<number, Map<number, { v: string; n: boolean }>>();
     const poser = (rangee: number, colonne: number, v: string, numerique: boolean) => {
       if (colonne >= MAX_COLONNES) return;
@@ -381,12 +429,12 @@ export function lireFeuillesXls(octets: Buffer): FeuilleXls[] {
       l.set(colonne, { v, n: numerique && v.trim() !== '' });
     };
     let formuleEnAttente: { rangee: number; colonne: number } | null = null;
-    for (let k = debut + 1; k < liste.length && liste[k].type !== EOF; k++) {
+    for (let k = debut + 1; k < fin && liste[k].type !== EOF; k++) {
       const { type, donnees: b } = liste[k];
       if (type === BOF) {
         // Un objet incorporé (graphique dans la feuille) a son propre BOF … EOF : on le saute.
         let profondeur = 1;
-        while (profondeur > 0 && ++k < liste.length) {
+        while (profondeur > 0 && ++k < fin) {
           if (liste[k].type === BOF) profondeur++;
           else if (liste[k].type === EOF) profondeur--;
         }
@@ -434,7 +482,7 @@ export function lireFeuillesXls(octets: Buffer): FeuilleXls[] {
         case STRING:
           if (formuleEnAttente) {
             const morceaux = [b];
-            while (k + 1 < liste.length && liste[k + 1].type === CONTINUE) morceaux.push(liste[++k].donnees);
+            while (k + 1 < fin && liste[k + 1].type === CONTINUE) morceaux.push(liste[++k].donnees);
             poser(formuleEnAttente.rangee, formuleEnAttente.colonne, new Lecteur(morceaux).chaine(), false);
             formuleEnAttente = null;
           }

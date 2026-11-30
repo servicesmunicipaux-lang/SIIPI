@@ -485,7 +485,7 @@ export function lireXlsForm(octets: Buffer, options: OptionsLecture = {}): Resul
   }
   let feuilles;
   try {
-    feuilles = enXls ? lireFeuillesXls(octets) : lireFeuillesXlsx(octets);
+    feuilles = enXls ? lireFeuillesXls(octets, ['survey', 'choices', 'settings']) : lireFeuillesXlsx(octets);
   } catch (err) {
     refuser('classeur', null, err instanceof ErreurXlsx || err instanceof ErreurXls ? err.message : 'Classeur illisible.');
     return echec();

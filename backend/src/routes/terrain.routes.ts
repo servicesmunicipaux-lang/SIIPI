@@ -371,7 +371,7 @@ terrainRouter.get(
 // octets) passe lireXlsForm ; un refus rend chaque erreur avec sa feuille et sa
 // ligne, et RIEN n'est gardé — ni ligne, ni fichier. Accepté, il devient un
 // formulaire COMMUNAL de la commune de l'agent, publié aussitôt
-// (app.terrain_importer_formulaire, migration 119) : le directeur le voit, marqué
+// (app.terrain_importer_formulaire, migrations 119 et 120) : le directeur le voit, marqué
 // « importé depuis l'application », et peut le retirer. Ce qui désigne une personne
 // est neutralisé par F1, comme au portail ; siipi_personnel n'est jamais servie.
 //
@@ -389,12 +389,15 @@ terrainRouter.post(
       return;
     }
     const def = f.resultat.definition;
-    type Inscrit = { formulaire_id: string; version_id: string; numero: number; publie_le: string; deja_en_service: boolean };
+    type Inscrit = {
+      formulaire_id: string; version_id: string; numero: number; publie_le: string; deja_en_service: boolean;
+      code: string; titre_fr: string; titre_ar: string | null;
+    };
     let r: Inscrit;
     try {
       r = await withTransaction(async (client) => {
         const l = (await client.query<Inscrit>(
-          `SELECT formulaire_id, version_id, numero, publie_le, deja_en_service
+          `SELECT formulaire_id, version_id, numero, publie_le, deja_en_service, code, titre_fr, titre_ar
              FROM app.terrain_importer_formulaire($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
           [def.formulaire.id, def.formulaire.titre.fr ?? def.formulaire.id, def.formulaire.titre.ar, JSON.stringify(def),
            JSON.stringify(f.resultat.avis), def.formulaire.version, d.nomFichier, f.chemin, f.sha256, f.octets.length]
@@ -420,9 +423,12 @@ terrainRouter.post(
       formulaire: {
         formulaire_id: r.formulaire_id,
         version_id: r.version_id,
-        code: def.formulaire.id,
+        // Le formulaire trouvé ou inscrit, tel que la base le nomme : le même
+        // fichier déjà en service peut l'être sous un autre code (un fichier
+        // renommé, sans form_id), et c'est sous celui-là que l'agent le trouvera.
+        code: r.code,
         numero: r.numero,
-        titre: { fr: def.formulaire.titre.fr ?? def.formulaire.id, ar: def.formulaire.titre.ar },
+        titre: { fr: r.titre_fr, ar: r.titre_ar },
       },
       format: f.format,
       avis: f.resultat.avis,

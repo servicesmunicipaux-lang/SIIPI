@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # Un formulaire importé depuis l'application de terrain (décision écrite de
-# Karim Larguech du 30/11/2026, partie 2 ; migration 119).
+# Karim Larguech du 30/11/2026, partie 2 ; migrations 119 et 120).
 #
 # POST /terrain/formulaires/import : l'agent de terrain envoie un XLSForm (.xlsx,
 # ou .xls Excel 97-2003, reconnu dans ses octets) ; SIIPI lui applique le MÊME
@@ -17,7 +17,8 @@
 # siipi_personnel, le code d'un formulaire conçu au portail — et rien n'est écrit.
 # Puis l'import .xlsx et .xls (la même définition, témoin compris), en service
 # pour la seule commune de l'agent, invisible d'une autre, le rejeu « déjà en
-# service », le retrait par le directeur, et les lignes rouges : aucun compte sur
+# service » (qui nomme le formulaire trouvé), le retrait par le directeur, qui tient
+# (un nouvel import ne le remet pas en service, migration 120), et les lignes rouges : aucun compte sur
 # la version ni sa publication, ni au journal ; le déposant porté par la base
 # seule, illisible par l'API, absent de toute réponse.
 #
@@ -189,7 +190,10 @@ chk "feuille d'essai (nombres entiers et décimaux, négatifs, booléens, formul
     "$(python3 -c "import json;d=json.load(open('$T/temoin2.json'));print('|'.join(map(str,[d['cellules_egales'],d['egal'],d['xls']['valide']])))" 2>/dev/null)"
 npx tsx tests/outils/xls_abimes.ts "$XLS" > "$T/abimes.json" 2>/dev/null
 chk "cinq .xls abîmés (tronqués, brouillés, table en boucle) : cinq refus nommés sur le classeur, aucune exception" "5|5" \
-    "$(grep -c '"valide":false,"feuille":"classeur"' "$T/abimes.json")|$(grep -c 'Excel 97-2003' "$T/abimes.json")"
+    "$(grep -c '"valide":false,"feuille":"classeur"' "$T/abimes.json")|$(grep '"valide"' "$T/abimes.json" | grep -c 'Excel 97-2003')"
+chk "plus de 255 feuilles déclarées : refusé en le disant" 1 "$(grep '"cas":"feuilles_innombrables"' "$T/abimes.json" | grep -c 'plus de 255 feuilles')"
+chk "dix mille feuilles au même endroit, sur 1,5 million d'enregistrements : refusé, jamais relu dix mille fois" 1     "$(grep '"cas":"feuilles_superposees"' "$T/abimes.json" | grep -c 'au même endroit')"
+chk "255 feuilles puis 1,5 million d'enregistrements sans fin de feuille : lu en moins de 10 s (chaque feuille s'arrête à la suivante)" "255|1"     "$(python3 -c "import json;l=[json.loads(x) for x in open('$T/abimes.json') if 'feuilles_sans_fin' in x][0];print(f\"{l['feuilles']}|{int(l['ms'] < 10000)}\")" 2>/dev/null)"
 
 echo
 echo "Import accepté : en service aussitôt, pour la seule commune de l'agent"
@@ -220,6 +224,7 @@ N_AVANT=$(sql "SELECT count(*) FROM formulaires_terrain_versions WHERE commune_i
 CODE=$(importer "$T_A" "$XLSX" autre_nom.xlsx)
 chk "le même fichier, renvoyé (même sous un autre nom) : 200 « déjà en service », la même version, rien de créé" "200|True|$V1|$N_AVANT" \
     "$CODE|$(val "d['deja_en_service']")|$(val "d['formulaire']['version_id']")|$(sql "SELECT count(*) FROM formulaires_terrain_versions WHERE commune_id IN ($ESSAI_C)")"
+chk "… et la réponse nomme le formulaire trouvé (son code et son titre en base), pas le fichier renommé"     "$(sql "SELECT code || '|' || titre_fr FROM formulaires_terrain WHERE id = '$F_A'")" "$(val "d['formulaire']['code'] + '|' + d['formulaire']['titre']['fr'].replace(' ', '')")"
 
 CODE=$(importer "$T_A" "$XLS" collecte_donnees_primaires_fnct_v1.xls)
 V2=$(val "d['formulaire']['version_id']")
@@ -250,6 +255,11 @@ chk "le directeur A la retire, avec son motif" "200|retire" \
     "$(envoyer POST "/formulaires-terrain/versions/$V2/retrait" "$T_DA" "$T/m.json")|$(val "d['etat']")"
 envoyer GET /terrain/formulaires "$T_A" >/dev/null
 chk "retirée, elle ne descend plus vers les téléphones de A" 0 "$(val "sum(1 for f in d['formulaires'] if f['formulaire_id'] == '$F_A')")"
+N_AVANT=$(sql "SELECT count(*) FROM formulaires_terrain_versions WHERE commune_id IN ($ESSAI_C)")
+CODE=$(importer "$T_A" "$XLS" collecte_donnees_primaires_fnct_v1.xls)
+chk "le retrait tient : le même fichier réimporté est refusé (409, « retiré par votre commune »), rien de créé" "409|1|$N_AVANT|0"     "$CODE|$(val "int('retiré par votre commune' in d['error'])")|$(sql "SELECT count(*) FROM formulaires_terrain_versions WHERE commune_id IN ($ESSAI_C)")|$(sql "SELECT count(*) FROM formulaires_terrain_versions WHERE formulaire_id = '$F_A' AND etat = 'publie'")"
+CODE=$(importer "$T_A" "$XLSX" collecte_donnees_primaires_fnct_v1.xlsx)
+chk "… et un autre fichier du même code aussi" "409|$N_AVANT" "$CODE|$(sql "SELECT count(*) FROM formulaires_terrain_versions WHERE commune_id IN ($ESSAI_C)")"
 chk "le journal garde les gestes de l'agent sans son compte (changed_by NULL), jamais le déposant" "0|0" \
     "$(sql "SELECT count(*) FROM audit_log WHERE commune_id = '$A' AND changed_by_role = 'agent_terrain' AND changed_by IS NOT NULL")|$(sql "SELECT count(*) FROM audit_log WHERE (old_data::text LIKE '%$AG_A%' OR new_data::text LIKE '%$AG_A%') AND table_name LIKE 'formulaires_terrain%'")"
 chk "les gestes de l'agent sont au journal" 1 "$(sql "SELECT (count(*) >= 2)::int FROM audit_log WHERE commune_id = '$A' AND changed_by_role = 'agent_terrain' AND table_name LIKE 'formulaires_terrain%'")"
