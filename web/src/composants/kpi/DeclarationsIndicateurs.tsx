@@ -13,6 +13,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ErreurApi, type DeclarationsKpi } from '../../lib/api';
 import { useFormats } from '../../lib/formats';
+import { useUniteIndicateur } from '../../lib/uniteIndicateur';
 import { Chargement } from '../Elements';
 
 type ClefProfil = 'a_abattoir' | 'decharge_controlee_anged';
@@ -53,6 +54,7 @@ export function DeclarationsIndicateurs({
   onModifiee: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const uniteIndicateur = useUniteIndicateur();
   const f = useFormats();
   const [catalogue, setCatalogue] = useState<Record<string, any>[] | null>(null);
   const [donnees, setDonnees] = useState<DeclarationsKpi | null>(null);
@@ -247,7 +249,7 @@ export function DeclarationsIndicateurs({
                           <>
                             {declaree.valeur}
                             {declaree.cible != null && <span className="text-ardoise-500"> / {declaree.cible}</span>}
-                            {i.unite && <span className="ms-1 text-xs text-ardoise-500">{i.unite}</span>}
+                            {i.unite && <span className="ms-1 text-xs text-ardoise-500">{uniteIndicateur(i.unite, Number(declaree.valeur))}</span>}
                           </>
                         ) : (
                           <span className="text-ardoise-400">{t('kpi.statuts.non_renseigne')}</span>
@@ -285,7 +287,7 @@ export function DeclarationsIndicateurs({
                       <label className="text-xs text-ardoise-600">
                         <span className="block">
                           {i.saisie === 'taux' ? t('kpi.declarations.taux') : i.libelle_valeur}
-                          {i.unite && i.saisie !== 'taux' ? ` (${i.unite})` : i.saisie === 'taux' ? ' (%)' : ''}
+                          {i.unite && i.saisie !== 'taux' ? ` (${uniteIndicateur(i.unite)})` : i.saisie === 'taux' ? ' (%)' : ''}
                         </span>
                         <input
                           inputMode="decimal"

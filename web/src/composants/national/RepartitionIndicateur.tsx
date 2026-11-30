@@ -26,6 +26,7 @@ import {
   type LigneRepartition,
 } from '../../lib/api';
 import { formaterNombre } from '../../i18n';
+import { useUniteIndicateur } from '../../lib/uniteIndicateur';
 import { BoutonExport } from '../BoutonExport';
 import { Chargement, Erreur } from '../Elements';
 
@@ -40,6 +41,7 @@ const GRIS = '#d1d5db';
 
 export function RepartitionIndicateur({ annee, onOuvrirCommune }: { annee: number; onOuvrirCommune: (communeId: string) => void }) {
   const { t, i18n } = useTranslation();
+  const uniteIndicateur = useUniteIndicateur();
   const ar = i18n.language.startsWith('ar');
   const [catalogue, setCatalogue] = useState<IndicateurCatalogue[]>([]);
   const [code, setCode] = useState('M3-1');
@@ -78,8 +80,11 @@ export function RepartitionIndicateur({ annee, onOuvrirCommune }: { annee: numbe
   // une donnée (tonnage, coût…) par sa valeur.
   const enTaux = (groupes ?? []).some((g) => g.taux_moyen != null);
   const mesure = (g: Groupe) => (enTaux ? (g.taux_moyen == null ? null : 100 * g.taux_moyen) : g.valeur_moyenne);
-  const unite = enTaux ? '%' : (indicateur?.unite ?? '');
-  const affiche = (v: number | null) => (v == null ? t('kpi.statuts.non_renseigne') : `${formaterNombre(v, Math.abs(v) < 10 && !Number.isInteger(v) ? 2 : 1)}${unite ? ` ${unite}` : ''}`);
+  const affiche = (v: number | null) => {
+    if (v == null) return t('kpi.statuts.non_renseigne');
+    const unite = enTaux ? '%' : uniteIndicateur(indicateur?.unite, v);
+    return `${formaterNombre(v, Math.abs(v) < 10 && !Number.isInteger(v) ? 2 : 1)}${unite ? ` ${unite}` : ''}`;
+  };
   // Une fourchette (lot K) se lit avec ses deux bornes : la moyenne des basses et celle des hautes.
   const afficheFourchette = (v: number | null, max: number | null | undefined) =>
     v == null || max == null || enTaux || max === v

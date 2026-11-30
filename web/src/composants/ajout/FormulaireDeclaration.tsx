@@ -15,6 +15,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ErreurApi, type IndicateurCatalogue } from '../../lib/api';
+import { useUniteIndicateur } from '../../lib/uniteIndicateur';
 import { CadreAjout, champAjout } from './CadreAjout';
 
 /** « 12,5 » ou « 12.5 » → 12.5 ; vide → null. */
@@ -36,6 +37,7 @@ export function FormulaireDeclaration({
   onAnnuler: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const uniteIndicateur = useUniteIndicateur();
   const [valeur, setValeur] = useState('');
   const [cible, setCible] = useState('');
   const [commentaire, setCommentaire] = useState('');
@@ -92,7 +94,7 @@ export function FormulaireDeclaration({
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm" htmlFor={`decl-valeur-${indicateur.code}`}>
           {indicateur.libelle_valeur ?? t('ajout.declaration.valeur')}
-          {indicateur.unite && <span className="text-ardoise-500"> ({indicateur.unite})</span>}
+          {indicateur.unite && <span className="text-ardoise-500"> ({uniteIndicateur(indicateur.unite)})</span>}
           <input
             id={`decl-valeur-${indicateur.code}`}
             inputMode="decimal"

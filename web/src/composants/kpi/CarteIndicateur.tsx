@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { Line, LineChart, YAxis } from 'recharts';
 import type { IndicateurCatalogue, ResultatIndicateur } from '../../lib/api';
 import { formaterNombre } from '../../i18n';
+import { useUniteIndicateur } from '../../lib/uniteIndicateur';
 import { ChiffreCle } from '../ui/ChiffreCle';
 import { Pastille } from '../ui/Pastille';
 import { DetailConventions } from './DetailConventions';
@@ -121,6 +122,7 @@ export function CarteIndicateur({
   onChoisir: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const uniteIndicateur = useUniteIndicateur();
   const libelle = i18n.language.startsWith('ar') ? r.libelle_ar : r.libelle_fr;
   const renseigne = r.statut === 'renseigne' && r.valeur != null;
   const renseignes = courbe ? courbe.filter((v) => v !== null).length : 0;
@@ -129,7 +131,7 @@ export function CarteIndicateur({
 
   const ecartTexte = (e: number) => {
     const signe = e > 0 ? '+' : '−';
-    return `${signe}${formaterNombre(Math.abs(e), 1)}${unite === '%' ? ' pts' : unite ? ` ${unite}` : ''}`;
+    return `${signe}${formaterNombre(Math.abs(e), 1)}${unite === '%' ? ' pts' : unite ? ` ${uniteIndicateur(unite, Math.abs(e))}` : ''}`;
   };
   const stable = evolution != null && Math.abs(evolution.ecart) < 0.05;
 
@@ -154,7 +156,10 @@ export function CarteIndicateur({
 
       {renseigne ? (
         <span className="flex flex-wrap items-baseline gap-x-2">
-          <ChiffreCle valeur={texteValeurOuFourchette(r.valeur as number, r.detail)} unite={unite} />
+          <ChiffreCle
+            valeur={texteValeurOuFourchette(r.valeur as number, r.detail)}
+            unite={uniteIndicateur(unite, borneHaute(r.detail) ?? (r.valeur as number))}
+          />
           {r.cible != null && <span className="chiffre-cle text-sm text-ardoise-500">/ {formaterNombre(r.cible, 0)}</span>}
         </span>
       ) : (

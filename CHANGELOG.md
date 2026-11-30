@@ -5,6 +5,39 @@ un lot de fonctionnalités groupées par dépendance réelle, pas par rubrique d
 cahier des charges. Chaque entrée renvoie aux identifiants du cahier des
 charges (`B5.5.2`, `C3.1`, …) tels que suivis dans la feuille de route.
 
+## [0.15.100] — 2026-11-27 — Les unités des indicateurs, dans la langue de l'écran et accordées au nombre
+
+Constaté le 27 novembre 2026 sur l'accueil du portail communal (JC-017) : la carte « Indicateurs calculés » disait
+pour M2-2 « 1 établissements » — en français sur un écran arabe, et sans accord en français. L'unité venait telle
+quelle du catalogue national (`indicateurs_kpi.unite`), où elle est écrite en français, et l'écran la recopiait.
+Quatorze unités du catalogue sont des mots (`établissements`, `ouvriers`, `bennes`, `jours`, `réclamations`…), sept des
+symboles (`t`, `TND`, `TND/t`, `h`, `kg/hab/j`, `kg/hab/an`, `ml/j`) ; toutes paraissaient en français en arabe.
+
+### Corrigé
+- **Une seule voie pour dire l'unité d'un indicateur** (`web/src/lib/uniteIndicateur.ts`, `useUniteIndicateur`) :
+  l'unité du catalogue y est nommée par une clé de `unitesIndicateurs` (fr.json, ar.json), accordée au nombre qu'elle
+  suit par les pluriels d'i18next — deux formes en français (« 1 établissement », « 2 établissements »), six en arabe
+  (« 1 مؤسسة »، « 2 مؤسستان »، « 3 مؤسسات »، « 11 مؤسسة ») —, et dite sans nombre sous sa forme générale (en-têtes,
+  champs de saisie). Une fourchette s'accorde à sa borne haute. `%` reste tel quel.
+- Écrans corrigés : l'accueil du portail (« Objectifs atteints », « Indicateurs calculés »), l'écran *Indicateurs*
+  (carte, écart de tendance, panneau, graphique et tableau de ses données), la répartition nationale d'un indicateur,
+  les déclarations d'indicateurs et le formulaire de déclaration.
+- **La base ne change pas** : `indicateurs_kpi.unite` reste l'identifiant de l'unité, en français, tel que l'API et les
+  exports le rendent ; aucune migration. Une unité ajoutée plus tard au catalogue sans entrée dans la table s'affiche
+  telle que la base la donne, plutôt que de disparaître.
+
+### Vérifié
+- `npm run lint` (web) enchaîne `scripts/verifier-unites-indicateurs.mjs` : chaque unité de la table a sa forme
+  générale dans les deux langues, et un mot qui se compte toutes ses formes dans sa langue (`_one`, `_other` en
+  français ; `_zero` à `_other` en arabe) ; une clé de traduction que la table ne nomme pas est refusée. Éprouvé par un
+  mutant (une forme arabe retirée : échec, qui la nomme).
+- Rendu des pluriels contrôlé avec i18next sur 0, 1, 1,5, 2, 3, 11, 100 et 1 000 000, dans les deux langues.
+
+### Reste
+- Le libellé de la valeur à déclarer (`indicateurs_kpi.libelle_valeur`, « Établissements conventionnés ») n'existe
+  qu'en français : il paraît en français dans les déclarations sur un écran arabe. Il demande une colonne arabe, donc
+  une migration — lot à part.
+
 ## [0.15.99] — 2026-11-24 — Jalon G, lot G7a : les manquements des établissements
 
 Le lot G7a du jalon G (`docs/specs_metier/SPEC_G_assimiles_conventions.md`, § 3.7 ; décision du 23 novembre 2026 :

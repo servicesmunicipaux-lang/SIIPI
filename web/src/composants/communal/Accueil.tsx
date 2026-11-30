@@ -26,6 +26,7 @@ import { api, ErreurApi, type AccueilCommune } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useFormats, PREFERENCES_DEFAUT } from '../../lib/formats';
 import { formaterNombre } from '../../i18n';
+import { useUniteIndicateur } from '../../lib/uniteIndicateur';
 import { Chargement, Erreur } from '../Elements';
 import { ChiffreCle } from '../ui/ChiffreCle';
 import { Pastille } from '../ui/Pastille';
@@ -159,6 +160,7 @@ export function Accueil({
   onOuvrirIndicateur: (code: string) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const uniteIndicateur = useUniteIndicateur();
   const ar = i18n.language.startsWith('ar');
   const f = useFormats();
   const { utilisateur } = useAuth();
@@ -218,7 +220,9 @@ export function Accueil({
   const constatComplet = constat.attendus > 0 && constat.saisis >= constat.attendus;
 
   const valeur = (i: Indicateur) =>
-    i.valeur == null ? null : `${formaterNombre(i.valeur, Number.isInteger(i.valeur) ? 0 : i.valeur < 10 ? 2 : 1)}${i.unite ? ` ${i.unite}` : ''}`;
+    i.valeur == null
+      ? null
+      : `${formaterNombre(i.valeur, Number.isInteger(i.valeur) ? 0 : i.valeur < 10 ? 2 : 1)}${i.unite ? ` ${uniteIndicateur(i.unite, i.valeur)}` : ''}`;
 
   const ligneIndicateur = (i: Indicateur, avecObjectif: boolean) => (
     <li key={i.code} className="flex items-center justify-between gap-3 rounded-lg border border-ardoise-200 bg-white p-3">

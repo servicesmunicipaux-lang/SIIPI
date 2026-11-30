@@ -34,6 +34,7 @@ import {
 import { formaterNombre } from '../../i18n';
 import { BoutonExport } from '../BoutonExport';
 import { useFormats } from '../../lib/formats';
+import { useUniteIndicateur } from '../../lib/uniteIndicateur';
 import { Chargement } from '../Elements';
 import { ChiffreCle } from '../ui/ChiffreCle';
 import { AtteinteObjectif, borneHaute, natureDuDetail, PastilleNature, PastilleSource, texteValeur } from './CarteIndicateur';
@@ -81,6 +82,7 @@ export function PanneauIndicateur({
   onOuvrirEcran?: (ecran: string) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const uniteIndicateur = useUniteIndicateur();
   const f = useFormats();
   const ar = i18n.language.startsWith('ar');
   const mensuel = indicateur?.granularite === 'mensuelle';
@@ -178,9 +180,12 @@ export function PanneauIndicateur({
   const avecValeur = lignes.some((l) => l.valeur !== null);
   const avecReference = lignes.some((l) => l.reference !== null);
   const fourchette = lignes.some((l) => l.valeurMax !== null);
-  const unite = r.unite ?? '';
   const chiffre = (v: number) => formaterNombre(v, Math.abs(v) < 10 && !Number.isInteger(v) ? 2 : Number.isInteger(v) ? 0 : 1);
-  const nombre = (v: number | null) => (v === null ? '—' : `${chiffre(v)}${unite ? ` ${unite}` : ''}`);
+  const nombre = (v: number | null) => {
+    if (v === null) return '—';
+    const unite = uniteIndicateur(r.unite, v);
+    return `${chiffre(v)}${unite ? ` ${unite}` : ''}`;
+  };
   // « 80 – 100 % » : les deux bornes, jamais un point milieu.
   const nombreFourchette = (v: number, max: number | null) =>
     max === null || max === v ? nombre(v) : `${chiffre(v)} – ${nombre(max)}`;
@@ -198,7 +203,7 @@ export function PanneauIndicateur({
             <p className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <ChiffreCle
                 valeur={valeurMaxR !== null && valeurMaxR !== r.valeur ? `${texteValeur(r.valeur)} – ${texteValeur(valeurMaxR)}` : texteValeur(r.valeur)}
-                unite={r.unite && r.unite.trim() !== '' ? r.unite : null}
+                unite={uniteIndicateur(r.unite, valeurMaxR ?? r.valeur)}
               />
               <PastilleSource r={r} />
               <PastilleNature r={r} />

@@ -262,3 +262,17 @@ montre un (loi organique n° 2004-63). Un engin se désigne par son identifiant 
 | **Gravité** | Bloquant (fausse une donnée lue : un zéro mesuré pour un registre non tenu) |
 | **Correction** | v0.15.93, migration 101 : une période ne connaît que les établissements inscrits au plus tard à sa fin (jour de Tunis) |
 | **Contrôle ajouté** | `kpi-sources` : en 2022, sous une convention qui la couvre, M2-2 « non renseigné », source `commerces` non tenue (année et mois), série annuelle à un seul point, aucune ligne M2-2 le mois d'avant l'inscription ; éprouvé par un mutant (les définitions de 100 remises : quatre échecs) |
+
+### JC-017
+
+| | |
+|---|---|
+| **Date** | 27 novembre 2026 |
+| **Trouvé par** | Relecture (accueil du portail, interface en arabe) |
+| **Où** | Accueil du portail communal, carte « Indicateurs calculés » ; `GET /communes/{id}/accueil` ; toute commune |
+| **Constat** | Pour M2-2 (« اتفاقيات النظافة مع المحلات والمؤسسات »), la valeur disait « 1 établissements » : en français sur un écran arabe, et sans accord en français. On attendait « 1 مؤسسة » en arabe, « 1 établissement » en français. |
+| **Cause** | L'unité d'un indicateur vient du catalogue national (`indicateurs_kpi.unite`), écrite en français depuis 050, et chaque écran la recopiait après le nombre, sans traduction ni accord. |
+| **Portée** | Les 21 unités du catalogue autres que `%` (14 mots, 7 symboles), sur tous les écrans qui affichent un indicateur : accueil du portail, écran *Indicateurs* (carte, panneau, graphique, tableau), répartition nationale, déclarations. Lecture seulement : aucune donnée en base n'est fausse, et l'API comme les exports gardent l'unité du catalogue, en français. |
+| **Gravité** | D'apparence |
+| **Correction** | v0.15.100 : `web/src/lib/uniteIndicateur.ts`, clés `unitesIndicateurs` dans fr.json et ar.json, avec les pluriels d'i18next (deux formes en français, six en arabe), employé par chacun de ces écrans ; aucune migration |
+| **Contrôle ajouté** | `web/scripts/verifier-unites-indicateurs.mjs`, dans `npm run lint` (web) : chaque unité de la table dans les deux langues, avec toutes ses formes ; éprouvé par un mutant (une forme arabe retirée). Il ne voit pas une unité ajoutée au catalogue de la base sans entrée dans la table : elle s'afficherait telle que la base la donne. |
