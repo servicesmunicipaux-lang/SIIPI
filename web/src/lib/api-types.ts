@@ -42251,6 +42251,20 @@ export interface paths {
                                 motif: string | null;
                                 /** @description Instant ISO 8601 (UTC). */
                                 decide_le: string | null;
+                                /** @description L’engin décrit par l’agent (type choisi et chiffres du matricule, décision du 30/11/2026) ; null pour un « autre » ou un identifiant inconnu. */
+                                engin_decrit: {
+                                    type: string;
+                                    matricule: string;
+                                } | null;
+                                /** @description Ce que SIIPI propose pour un engin décrit : les engins de la commune dont l’immatriculation se termine par les chiffres saisis — tous, aucun choisi. La commune rapproche ou rejette (decision) ; rien n’est rattaché d’office. */
+                                candidats: {
+                                    id: string;
+                                    immatriculation: string;
+                                    type: string;
+                                    type_formulaire: string | null;
+                                    etat: string;
+                                    type_concorde: boolean | null;
+                                }[];
                             }[];
                             renvois_differents: {
                                 /** @description Instant ISO 8601 (UTC). */

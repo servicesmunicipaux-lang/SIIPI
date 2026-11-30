@@ -95,8 +95,19 @@ export type Definition = {
   } | null;
   troncon: string | null;
   point: string | null;
+  /**
+   * L'engin DÉCRIT par le formulaire (décision du 30/11/2026) : une question de
+   * choix du type d'engin et une question du matricule, dans le même groupe. Sans
+   * engin choisi dans une liste servie, une trace part avec l'engin ainsi décrit :
+   * il est PROPOSÉ, jamais désigné d'office ; la commune le rattache (F6).
+   * `null` si le formulaire ne le décrit pas. Voir `enginDecritDe`.
+   */
+  engin_decrit: EnginDecrit | null;
   neutralises: Array<{ nom: string; ligne: number; type: string } & Neutralisation>;
 };
+
+/** Les deux questions qui décrivent l'engin, et le groupe qui les porte (null : la racine). */
+export type EnginDecrit = { type: string; matricule: string; groupe: string | null };
 
 export type ResultatXlsForm = {
   valide: boolean;
@@ -217,6 +228,48 @@ const estNomDePersonne = (nom: string, libelleFr: string | null) => {
     || /\bnoms?\b[^.?]{0,20}\bprenoms?\b/.test(l)
     || /\bnom (du|de l'|de l’|de la|des) (chauffeur|conducteur|agent|personnel|ouvrier|employe)/.test(l);
 };
+
+// ---------------------------------------------------------------------------
+// L'engin décrit (décision du 30/11/2026, DEFINITION_FORMULAIRE.md § 5.1)
+// ---------------------------------------------------------------------------
+// Le repérage se fait par les NOMS des questions, ramenés sans accents, sans
+// casse ni séparateurs : ce sont les noms que Kobo écrit d'après le libellé
+// (Type_d_engin, chiffres_matricule) et que l'éditeur de SIIPI propose. Un
+// libellé ne suffit pas : « Type » ou « Matricule » seuls nommeraient aussi bien
+// un type de point ou le matricule d'un agent. Aucune colonne XLSForm ne dit
+// « cette question décrit l'engin », et une colonne de plus serait refusée par
+// Kobo à la réouverture du fichier.
+const NOMS_TYPE_ENGIN: ReadonlySet<string> = new Set(['typedengin', 'typeengin', 'typedengins', 'typeengins', 'typedelengin']);
+const NOMS_MATRICULE: ReadonlySet<string> = new Set([
+  'matricule', 'chiffresmatricule', 'chiffresdumatricule', 'matriculeengin', 'matriculedelengin',
+  'immatriculation', 'chiffresimmatriculation', 'chiffresdelimmatriculation',
+]);
+const nomRamene = (nom: string) => normaliser(nom).replace(/[^a-z0-9]/g, '');
+
+/**
+ * Le premier groupe (ou la racine), hors de toute répétition et hors du tronçon,
+ * qui porte DIRECTEMENT, non neutralisées, une question `select_one` (une liste de
+ * la feuille choices, jamais un fichier servi) nommée comme un type d'engin et une
+ * question `text` ou `integer` nommée comme un matricule. Dans une répétition,
+ * l'engin changerait d'une instance à l'autre ; une trace n'a qu'un engin.
+ *
+ * Fonction pure, exportée : l'API l'applique aussi aux définitions publiées avant
+ * le 30/11/2026, qui ne portent pas le champ (le repérage ne lit que les nœuds).
+ */
+export function enginDecritDe(questions: Noeud[], troncon: string | null = null): EnginDecrit | null {
+  const chercher = (liste: Noeud[], groupe: string | null): EnginDecrit | null => {
+    const type = liste.find((q) => !q.neutralise && q.type === 'select_one' && NOMS_TYPE_ENGIN.has(nomRamene(q.nom)));
+    const matricule = liste.find((q) => !q.neutralise && (q.type === 'text' || q.type === 'integer') && NOMS_MATRICULE.has(nomRamene(q.nom)));
+    if (type && matricule) return { type: type.nom, matricule: matricule.nom, groupe };
+    for (const q of liste) {
+      if (q.type !== 'groupe' || q.neutralise || q.role === 'troncon' || (troncon !== null && q.nom === troncon)) continue;
+      const trouve = chercher(q.enfants ?? [], q.nom);
+      if (trouve) return trouve;
+    }
+    return null;
+  };
+  return chercher(questions, null);
+}
 
 /** « test_v3.xlsx » → « test_v3 » ; un identifiant XLSForm tiré d'un nom de fichier. */
 function identifiantDeFichier(nomFichier: string): string | null {
@@ -1060,6 +1113,15 @@ export function lireXlsForm(octets: Buffer, options: OptionsLecture = {}): Resul
     }
   }
 
+  // --- L'engin décrit (décision du 30/11/2026) : dit, pour que l'auteur sache
+  // qu'une trace peut partir sans engin choisi dans une liste.
+  const enginDecrit = enginDecritDe(racine, reserves.troncon?.nom ?? null);
+  if (enginDecrit) {
+    const ligneDe = (nom: string) => tousLesNoeuds.find((q) => q.nom === nom)?.ligne ?? null;
+    signaler('survey', ligneDe(enginDecrit.type),
+      `Lignes ${ligneDe(enginDecrit.type)} et ${ligneDe(enginDecrit.matricule)} : ${enginDecrit.type} (type d’engin) et ${enginDecrit.matricule} (matricule)${enginDecrit.groupe ? `, dans le groupe ${enginDecrit.groupe},` : ''} décrivent l’engin : sans engin choisi dans une liste, le trajet part avec l’engin décrit, proposé à la commune, qui le rattache à un engin de son registre (Relevés de terrain). Il n’est jamais rattaché d’office.`, 'name');
+  }
+
   // --- Les réglages de la trace (cadrage § 4.3, option B ; ou le réglage écrit par Kobo dans default)
   const nombreDe = (q: Noeud | null) => {
     const brut = (q?.calcul ?? '').trim().replace(/^'(.*)'$/, '$1').replace(/^"(.*)"$/, '$1').trim();
@@ -1157,6 +1219,7 @@ export function lireXlsForm(octets: Buffer, options: OptionsLecture = {}): Resul
     trace,
     troncon: reserves.troncon ? reserves.troncon.nom : null,
     point: reserves.point ? reserves.point.nom : null,
+    engin_decrit: enginDecrit,
     neutralises,
   };
   return {

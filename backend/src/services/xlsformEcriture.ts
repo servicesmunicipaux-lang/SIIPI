@@ -28,6 +28,7 @@
 import { classeurTexte, zip } from './export.js';
 import {
   CORRESPONDANCES_FICHIERS,
+  enginDecritDe,
   lireXlsForm,
   type Choix,
   type Constat,
@@ -386,7 +387,13 @@ export function ecartsDefinitions(a: unknown, b: unknown, chemin = 'definition',
 export function ouvrirDansEditeur(def: Definition): { definition: DefinitionSaisie & { questions: NoeudOuvert[] }; sansPerte: boolean; ecarts: string[] } {
   const saisie = versSaisie(def);
   const relue = controlerDefinition(saisie);
-  const ecarts = relue.definition ? ecartsDefinitions(def, relue.definition) : relue.erreurs.map((e) => `${e.element ?? e.feuille} : ${e.message}`);
+  // Une définition gardée avant le 30/11/2026 ne porte pas engin_decrit : le
+  // champ est calculé, pas saisi ; il est repéré ici par la même règle que le
+  // contrôle, pour qu'il ne passe pas pour une perte.
+  const gardee: Definition = (def as Partial<Definition>).engin_decrit !== undefined
+    ? def
+    : { ...def, engin_decrit: enginDecritDe(def.questions ?? [], def.troncon ?? null) };
+  const ecarts = relue.definition ? ecartsDefinitions(gardee, relue.definition) : relue.erreurs.map((e) => `${e.element ?? e.feuille} : ${e.message}`);
   const marquer = (s: NoeudSaisi[], d: Definition['questions']): NoeudOuvert[] =>
     s.map((q, i) => ({
       ...q,

@@ -6,20 +6,24 @@
 // tel que Kobo l'exporte, adopté le 16/11/2026 comme formulaire de référence
 // (docs/specs_metier/jalon_f/formulaire_reference/). SIIPI le lit tel quel, et
 // neutralise ce qui désigne une personne (DECISIONS_2026-11-12 § 3, non tranché).
-// Depuis le 26/11/2026, c'est sa VERSION 2 : la décision de Karim Larguech ajoute,
-// dans la branche « Collecte depuis le terrain », la question engin_terrain (un
-// engin de engins.csv, filtré par le type choisi). Sans elle, cette branche ne
-// désignait aucun engin, et une trace en exige un (point ouvert 1, variante B) :
-// l'agent ne pouvait y enregistrer aucun trajet. La version 1 reste dans le dépôt
-// (formulaire_reference/archives/) et, sur une base qui la porte, devient une
-// version retirée, avec son motif — jamais effacée.
+// Du 26/11 au 30/11/2026, ce fut sa VERSION 2, qui ajoutait engin_terrain (un
+// engin de engins.csv) à la branche « Collecte depuis le terrain ». Depuis la
+// décision de Karim Larguech du 30/11/2026, c'est de nouveau la VERSION 1 : dans
+// cette branche, l'application n'affiche aucune liste d'engin ; le type choisi et
+// les chiffres du matricule DÉCRIVENT l'engin (definition.engin_decrit), le trajet
+// part, et la commune rattache l'engin décrit dans « Relevés de terrain ». La
+// version 2 reste dans le dépôt (formulaire_reference/archives/) et, sur une base
+// qui la porte publiée, devient une version retirée, avec son motif — jamais
+// effacée ; la version 1 y revient comme version suivante, publiée.
 // Il passe par le même contrôle que tout téléversement : un formulaire type que
 // SIIPI refuserait à une commune ne se charge pas non plus ici.
 // Sa feuille settings ne porte ni form_id ni form_title : le code et les titres
 // viennent d'ici.
 //
-// REJOUABLE. Le même fichier ne crée rien ; un fichier changé devient la version
+// REJOUABLE. Le fichier de la version publiée ne crée rien ; un autre fichier —
+// nouveau, ou celui d'une version retirée qui revient — devient la version
 // suivante, publiée, et la précédente est retirée (« Remplacée par la version n »).
+// Une version retirée ne se republie pas : elle reste ce qu'elle a été.
 // Le fichier d'origine est écrit sur le volume, rangé par son empreinte, comme
 // par la route de téléversement.
 //
@@ -45,10 +49,16 @@ const FORMULAIRES_TYPES = [
     // Le motif du retrait de la version précédente, quand CE fichier la remplace.
     // Il est lié à l'empreinte du fichier qui remplace : un fichier changé plus
     // tard n'hériterait pas d'un motif qui ne serait plus le sien.
-    remplacement: {
-      sha256: 'b784cecb7f76fd1376551f3ebc33379cf90729f97b89e03aeaf1ee56dd905814',
-      motif: 'décision du 26/11/2026 : la version 2 du formulaire de la FNCT ajoute, dans la branche « Collecte depuis le terrain », l’engin de la liste (engin_terrain) ; sans lui, aucune trace ne pouvait y partir.',
-    },
+    remplacements: [
+      {
+        sha256: 'b784cecb7f76fd1376551f3ebc33379cf90729f97b89e03aeaf1ee56dd905814',
+        motif: 'décision du 26/11/2026 : la version 2 du formulaire de la FNCT ajoute, dans la branche « Collecte depuis le terrain », l’engin de la liste (engin_terrain) ; sans lui, aucune trace ne pouvait y partir.',
+      },
+      {
+        sha256: '534bba4fa428dc3b9cb0ff1346e7f18d11a6d49236579b9e6ea34cb2ef921847',
+        motif: 'décision du 30/11/2026 : la version 1 du formulaire de la FNCT redevient le formulaire de référence ; dans la branche « Collecte depuis le terrain », aucune liste d’engin n’est affichée, le type et les chiffres du matricule décrivent l’engin, que la commune rattache (Relevés de terrain).',
+      },
+    ],
   },
 ];
 
@@ -72,7 +82,11 @@ export async function seedFormulairesTypes(client: pg.PoolClient): Promise<void>
     let form = (await client.query<{ id: string }>(
       'SELECT id FROM formulaires_terrain WHERE commune_id IS NULL AND code = $1 AND deleted_at IS NULL', [code]
     )).rows[0];
-    if (form && (await client.query('SELECT 1 FROM formulaires_terrain_versions WHERE formulaire_id = $1 AND fichier_sha256 = $2', [form.id, sha])).rowCount) {
+    // « Déjà chargé » : la version PUBLIÉE porte ce fichier. Une version retirée qui
+    // le porte ne suffit pas : le 30/11/2026, la version 1 revient après la 2.
+    if (form && (await client.query(
+      `SELECT 1 FROM formulaires_terrain_versions WHERE formulaire_id = $1 AND fichier_sha256 = $2 AND etat = 'publie'`, [form.id, sha]
+    )).rowCount) {
       console.log(`[seed] Formulaire type ${code} : déjà chargé.`);
     } else {
       await ecrire(chemin, octets);
@@ -90,7 +104,9 @@ export async function seedFormulairesTypes(client: pg.PoolClient): Promise<void>
       await client.query(
         `UPDATE formulaires_terrain_versions SET etat = 'retire', retire_le = now(), motif_retrait = $2
           WHERE formulaire_id = $1 AND etat = 'publie'`,
-        [form.id, t.remplacement?.sha256 === sha ? `Remplacée par la version ${numero} — ${t.remplacement.motif}` : `Remplacée par la version ${numero}.`]
+        [form.id, ((m) => (m ? `Remplacée par la version ${numero} — ${m}` : `Remplacée par la version ${numero}.`))(
+          t.remplacements.find((r) => r.sha256 === sha)?.motif
+        )]
       );
       await client.query(
         `INSERT INTO formulaires_terrain_versions

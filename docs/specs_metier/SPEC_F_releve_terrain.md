@@ -236,7 +236,7 @@ F1 permet de téléverser un XLSForm dans SIIPI, de le contrôler et de le mettr
 
 | Formulaire type                   | Objet                           | État                                  |
 |-----------------------------------|---------------------------------|---------------------------------------|
-| Collecte des données primaires    | Le formulaire actuel            | Premier formulaire type : le formulaire de la FNCT, adopté tel quel le 16/11/2026 (`jalon_f/formulaire_reference/`) ; depuis le 26/11/2026, sa version 2 (décision de Karim Larguech), qui ajoute l'engin de la liste (`engin_terrain`) à la branche « Collecte depuis le terrain », où aucune trace ne pouvait partir sans engin désigné |
+| Collecte des données primaires    | Le formulaire actuel            | Premier formulaire type : le formulaire de la FNCT, adopté tel quel le 16/11/2026 (`jalon_f/formulaire_reference/`) ; du 26 au 30/11/2026, sa version 2, qui ajoutait l'engin de la liste (`engin_terrain`) à la branche « Collecte depuis le terrain » ; depuis le 30/11/2026 (décision de Karim Larguech, `DECISIONS_2026-11-12.md` § 4), de nouveau sa version 1 : cette branche n'affiche aucune liste d'engin, le type et les chiffres du matricule **décrivent** l'engin (`engin_decrit`, `DEFINITION_FORMULAIRE.md` § 5.1), le trajet part, et la commune rattache l'engin décrit dans « Relevés de terrain » (F6), jamais d'office (migration 118) |
 | Collecte des circuits de commerce | Relevé des circuits de commerce | À établir                             |
 | Formulaire citoyen                | À définir                       | Plus tard                             |
 

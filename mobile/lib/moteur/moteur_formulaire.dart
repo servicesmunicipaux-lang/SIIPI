@@ -100,6 +100,10 @@ enum CodeAnomalie {
   /// Le trajet a été enregistré, et l'engin n'est plus choisi : une trace
   /// appartient à la collecte et à son engin (cadrage F0 § 1.4).
   enginAbsent,
+
+  /// Le trajet a été enregistré avec l'engin décrit (type et matricule,
+  /// décision du 30/11/2026), et sa description n'est plus complète.
+  enginDecritIncomplet,
 }
 
 class MoteurFormulaire {

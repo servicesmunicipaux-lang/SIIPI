@@ -558,6 +558,22 @@ class TextesFr extends Textes {
       'Ce formulaire ne désigne aucun engin : le trajet ne s\'enregistre pas.';
 
   @override
+  String get interditTraceEnginDecritSansType =>
+      'Choisissez d\'abord le type d\'engin (« Autre » convient) : avec les chiffres du matricule, il décrit l\'engin du trajet.';
+
+  @override
+  String get interditTraceEnginDecritSansMatricule =>
+      'Saisissez d\'abord les chiffres du matricule : avec le type d\'engin, ils décrivent l\'engin du trajet.';
+
+  @override
+  String get interditTraceEnginDecritSansTypeNiMatricule =>
+      'Choisissez d\'abord le type d\'engin et saisissez les chiffres du matricule : ils décrivent l\'engin du trajet.';
+
+  @override
+  String get interditTraceEnginDecritMatriculeIllisible =>
+      'Le matricule s\'écrit en chiffres seulement (sans le code) : corrigez-le pour lancer le trajet.';
+
+  @override
   String get interditTraceAutreCollecte =>
       'Un trajet est déjà en cours pour une autre collecte : arrêtez-le d\'abord.';
 
@@ -612,6 +628,10 @@ class TextesFr extends Textes {
   @override
   String get anomalieEnginAbsent =>
       'L\'engin n\'est plus choisi : un trajet appartient à la collecte et à son engin. Choisissez-le de nouveau.';
+
+  @override
+  String get anomalieEnginDecritIncomplet =>
+      'Le type d\'engin et les chiffres du matricule décrivent l\'engin du trajet : renseignez-les de nouveau.';
 
   @override
   String get fermer => 'Fermer';

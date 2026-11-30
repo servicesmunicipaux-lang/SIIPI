@@ -5,6 +5,9 @@
 // (constaté sur émulateur le 26/11/2026). La version 2 y ajoute `engin_terrain`,
 // un engin de `engins.csv` filtré par le type choisi. Les essais de F3 à F5
 // restent écrits sur la version 1, qu'ils éprouvent telle quelle (`banc.dart`).
+// Le 30/11/2026, la version 1 redevient le formulaire de référence (l'engin y
+// est décrit, engin_decrit_test.dart) ; la version 2, retirée, reste lisible
+// par les collectes commencées sous elle : ces essais la gardent.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:siipi_terrain/collecte/controleur_collecte.dart';
 import 'package:siipi_terrain/trace/enregistreur_trace.dart';
@@ -41,8 +44,10 @@ void main() {
     expect(c.moteur.pertinent(c.definition.parNom['engin']!), isFalse, reason: 'la liste de l\'autre branche ne l\'est pas');
     await c.repondre('Type_d_engin', 'tracteur');
     expect(c.enginPourTrace, EtatEngin.manquant, reason: 'un type ne désigne pas un engin');
+    // La version 2 décrit aussi l'engin (type et matricule) : le refus nomme
+    // le matricule qui manque (décision du 30/11/2026).
     await expectLater(c.demarrerTrace(),
-        throwsA(isA<TraceInterdite>().having((e) => e.motif, 'motif', MotifTraceInterdite.sansEngin)));
+        throwsA(isA<TraceInterdite>().having((e) => e.motif, 'motif', MotifTraceInterdite.enginDecritSansMatricule)));
     expect(b.sourceTrace.actif, isNull);
   });
 

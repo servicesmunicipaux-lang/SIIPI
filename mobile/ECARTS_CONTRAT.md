@@ -251,8 +251,16 @@ ni de téléphone (DECISIONS_2026-11-12.md § 3, point ouvert 1 non tranché ; v
   aucun engin n'y est désigné, et le trajet ne s'y enregistre pas (constaté sur émulateur le 26/11/2026). **Tranché le
   26/11/2026 par Karim Larguech : la branche reçoit une question d'engin.** La version 2 du formulaire, formulaire de
   référence et formulaire type depuis, y pose `engin_terrain` (`engins.csv`, filtré par `type_engin=${Type_d_engin}`) ;
-  l'application n'a pas changé. Éprouvé par `test/trace/formulaire_v2_test.dart` (faux serveur) et par le second essai de
-  `test/integration/api_reelle_test.dart` (API réelle : la trace de la branche terrain reçue, rattachée à l'engin).
+  l'application n'a pas changé. Éprouvé par `test/trace/formulaire_v2_test.dart` (faux serveur).
+  **Remplacé le 30/11/2026 par une décision écrite de Karim Larguech : l'engin décrit** (application 0.7.0). La version 1
+  redevient le formulaire de référence ; dans la branche « Collecte depuis le terrain », aucune liste d'engin : le type
+  (« Autre » compris) et les chiffres du matricule **décrivent** l'engin (`definition.engin_decrit`), et le trajet part
+  (`EtatEngin.decrit`). Un engin choisi dans une liste l'emporte toujours. Le refus nomme ce qui manque
+  (`enginDecritSansType`, `enginDecritSansMatricule`, `enginDecritSansTypeNiMatricule`, `enginDecritMatriculeIllisible`),
+  et « Terminer » le redit (anomalie `enginDecritIncomplet`, qui mène à la question). SIIPI reçoit la collecte sans engin,
+  l'engin décrit est proposé à la commune, qui le rattache — jamais d'office (`API_TERRAIN.md` § 2.2). Éprouvé par
+  `test/trace/engin_decrit_test.dart` (faux serveur) et par le second essai de `test/integration/api_reelle_test.dart`
+  (API réelle : trace reçue sans engin, élément proposé, l'engin de test parmi les candidats).
 - **Journal du service.** À côté des mesures, le journal porte des lignes d'événement sans numéro ni position
   (`{"collecte", "evenement": "gps_coupe" | "gps_retabli" | "ecoute_impossible" | "charge", "horodatage"}`) : la panne
   du GPS se voit dans le bandeau de la carte et dans la notification, même pour une application qui n'écoutait pas. Elles

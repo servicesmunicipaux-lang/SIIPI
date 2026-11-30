@@ -334,13 +334,14 @@ void main() {
   }, skip: _adresse == null ? 'SIIPI_API absent : essai contre l\'API réelle non demandé' : null,
       timeout: const Timeout(Duration(minutes: 3)));
 
-  // La version 2 du formulaire de la FNCT (décision du 26/11/2026) : dans la
-  // branche « Collecte depuis le terrain », la version 1 ne désignait aucun
-  // engin et le trajet ne s'y enregistrait pas (constaté sur émulateur le
-  // 26/11/2026). Ici, la v2 téléversée telle quelle : l'engin de la liste
-  // servie par SIIPI, filtré par le type choisi, et la trace part jusqu'à la
-  // zone de dépôt, rattachée à cet engin.
-  test('branche « Collecte depuis le terrain » (version 2) : engin_terrain désigné, trajet reçu par SIIPI', () async {
+  // La version 1 du formulaire de la FNCT, redevenue la référence le 30/11/2026
+  // (décision de Karim Larguech) : dans la branche « Collecte depuis le
+  // terrain », aucune liste d'engin ; le type et les chiffres du matricule
+  // DÉCRIVENT l'engin, le trajet part et SIIPI le reçoit sans engin désigné.
+  // L'engin décrit devient un élément proposé : SIIPI propose l'engin de la
+  // commune dont l'immatriculation se termine par ces chiffres, et rien n'est
+  // rattaché d'office.
+  test('branche « Collecte depuis le terrain » (version 1) : engin décrit, trajet reçu, engin proposé et jamais rattaché d\'office', () async {
     for (final v in ['SIIPI_EMAIL', 'SIIPI_MDP', 'SIIPI_ENGIN', 'SIIPI_PSQL']) {
       expect(_env[v], isNotNull, reason: '$v manque : l\'essai contre l\'API ne peut pas se bâtir');
     }
@@ -378,18 +379,19 @@ void main() {
       dossierMedias: p.join(dossier.path, 'medias'),
       nouvelId: Banc.nouvelId,
     );
-    final question = c.definition.parNom['engin_terrain'];
-    expect(question, isNotNull, reason: 'la version servie est la version 2 du formulaire de la FNCT');
+    expect(c.definition.parNom['engin_terrain'], isNull, reason: 'la version servie est la version 1 du formulaire de la FNCT');
+    expect(c.definition.enginDecrit?.matricule, 'chiffres_matricule', reason: 'SIIPI sert la description de l\'engin');
     await c.brancherTrace(traces);
+    // Les quatre derniers chiffres de l'immatriculation de l'engin de test.
+    final chiffres = (await sql("SELECT right(regexp_replace(registration, '[^0-9]', '', 'g'), 4) FROM vehicules WHERE id = '$engin'"));
+    expect(chiffres, matches(RegExp(r'^\d{4}$')), reason: 'l\'engin de test porte au moins quatre chiffres');
 
     await c.repondre('Nom_de_circuit', 'Circuit TEST branche terrain');
     await c.repondre('Comment_souhaitez_vous_aliment', 'collecte_depuis_le_terrain');
     await c.repondre('Type_d_engin', 'tracteur');
-    expect(c.enginPourTrace, EtatEngin.manquant, reason: 'un type ne désigne pas un engin');
-    expect(c.moteur.choix(question!).map((x) => x.nom), contains(engin),
-        reason: 'l\'engin servi par SIIPI passe le filtre type_engin=\${Type_d_engin}');
-    await c.repondre('engin_terrain', engin);
-    expect(c.enginPourTrace, EtatEngin.designe);
+    expect(c.enginPourTrace, EtatEngin.manquant, reason: 'un type sans matricule ne décrit pas l\'engin');
+    await c.repondre('chiffres_matricule', chiffres);
+    expect(c.enginPourTrace, EtatEngin.decrit);
     await c.demarrerTrace();
     final e = c.trace!;
     final depart = DateTime.now().toUtc();
@@ -418,11 +420,18 @@ void main() {
     final locale = (await depot.collecte(c.collecteId))!;
     expect(locale.etat, EtatCollecte.recue, reason: 'accusé de SIIPI : ${locale.derniereErreur}');
     final id = c.collecteId;
-    expect(await sql("SELECT engin_id || '|' || commune_id FROM terrain_sessions WHERE id = '$id'"),
-        '$engin|${_env['SIIPI_COMMUNE'] ?? (await client.contexte((await session.jetonValide())!)).commune['id']}');
+    expect(await sql("SELECT coalesce(engin_id, 'aucun') || '|' || engin_propose FROM terrain_sessions WHERE id = '$id'"), 'aucun|true',
+        reason: 'l\'engin décrit est proposé, jamais désigné d\'office');
     expect(await compter("SELECT count(*) FROM terrain_points_trace WHERE session_id = '$id'"), 4);
-    expect(await compter("SELECT count(*) FROM terrain_reponses WHERE session_id = '$id' AND question = 'engin_terrain'"), 1,
-        reason: 'la réponse engin_terrain est reçue');
+    expect(
+        await sql("SELECT engin_type_decrit || '|' || engin_matricule_decrit || '|' || issue FROM terrain_elements_proposes "
+            "WHERE session_id = '$id' AND nature = 'engin'"),
+        'tracteur|$chiffres|en_attente');
+    expect(
+        await compter("SELECT count(*) FROM app.engins_candidats_decrits((SELECT id FROM terrain_elements_proposes "
+            "WHERE session_id = '$id' AND nature = 'engin')) WHERE id = '$engin'"),
+        1,
+        reason: 'SIIPI propose l\'engin de test parmi les candidats');
   }, skip: _adresse == null ? 'SIIPI_API absent : essai contre l\'API réelle non demandé' : null,
       timeout: const Timeout(Duration(minutes: 3)));
 }

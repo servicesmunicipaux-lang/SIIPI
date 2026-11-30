@@ -65,6 +65,9 @@ Une version publiée ne change jamais (F1) : **son identifiant est sa version**.
 ```
 
 La définition est celle de `DEFINITION_FORMULAIRE.md`. Une version qui n'est pas en service dans la commune de l'agent : `404`.
+Elle est servie **telle que SIIPI la lit aujourd'hui** (`definitionServie`, `terrain.routes.ts`) : les colonnes des fichiers externes
+d'après la correspondance du jour (`engins.csv` : `type_engin` ← `type_formulaire`, migration 117), et `engin_decrit` repéré sur une
+définition publiée avant le 30/11/2026 qui ne le porte pas (`DEFINITION_FORMULAIRE.md` § 5.1). La version publiée, elle, ne change pas.
 
 ### 1.4 `GET /terrain/listes` et `GET /terrain/listes/{nom}`
 
@@ -132,7 +135,7 @@ La définition est celle de `DEFINITION_FORMULAIRE.md`. Une version qui n'est pa
 **Refusé (`422`, rien n'est enregistré)** : une réponse à une question inconnue de la version, à un groupe, à une note ; une réponse à un
 **élément neutralisé** (`username`, `deviceid`, `phonenumber`, `audit`, `start-geopoint`, le groupe du personnel, « Nom et Prénom »…,
 `DEFINITION_FORMULAIRE.md` § 8) ; une question à un autre endroit que le sien ; `@autre` sans le choix `autre` ou sur une question qui ne sert
-pas une liste ; une **trace sans engin** désigné ni proposé ; des points de trace numérotés avec un trou ; un tronçon hors de la trace ; un point
+pas une liste ; une **trace sans engin** désigné, proposé ni décrit ; un **engin décrit à moitié** (type sans matricule, matricule sans type, matricule qui ne s'écrit pas en chiffres), le message nommant ce qui manque ; des points de trace numérotés avec un trou ; un tronçon hors de la trace ; un point
 posé qui ne renvoie à aucune instance de la répétition des points ; une note avec un fichier ; un fichier libre sans son objet, ou un objet
 libre sans sa déclaration identique ; un média trop gros (photo et son 8 Mo, vidéo 50 Mo) ou de plus de 200 Mo pour la collecte ; un son de
 plus de 120 s ou une vidéo de plus de 30 s (`duree_s`, quand elle est mesurée) ; une `duree_s` sur une note ou une photo ; un point posé deux
@@ -161,7 +164,14 @@ aussi). Une **clé inconnue** (dont toute clé qui désignerait une personne : `
 ```
 
 - **Une trace appartient à la session et à son engin, jamais au compte** (point ouvert 1, variante B du cadrage § 1.4). Sans engin désigné
-  (réponse d'une question qui sert `siipi_engins`) ni proposé (`autre` précisé) : `422`. Un engin **désigné mais inconnu de la commune**
+  (réponse d'une question qui sert `siipi_engins`), ni proposé (`autre` précisé), ni **décrit** : `422`.
+- **L'engin décrit** (décision du 30/11/2026, `DEFINITION_FORMULAIRE.md` § 5.1) : sans engin choisi dans une liste, les réponses aux deux
+  questions de `definition.engin_decrit` — un type (« Autre » compris) **et** les chiffres du matricule (1 à 12 chiffres ; les chiffres
+  arabes orientaux sont lus en chiffres latins) — suffisent. La session est reçue **sans engin** (`engin_id` NULL, `engin_propose`
+  vrai), un **élément proposé** de nature `engin` porte le type et les chiffres (`engin_type_decrit`, `engin_matricule_decrit`, migration
+  118 ; sa `valeur` : « type · chiffres »), et un avis le dit. Une description commencée mais incomplète (type sans matricule, matricule
+  sans type, matricule qui n'est pas en chiffres) est refusée avec une trace (`422`, le message nomme ce qui manque) ; sans trace, les
+  réponses sont gardées telles quelles. Un engin désigné ou proposé l'emporte toujours sur la description. Un engin **désigné mais inconnu de la commune**
   (retiré du registre ou transféré depuis la synchronisation du téléphone) n'est pas une absence d'engin : la collecte est reçue, l'identifiant
   est gardé comme **élément proposé** (§ 2.5) et un avis le dit — elle n'est jamais refusée pour un motif de registre (cadrage § 6).
 - Points numérotés par `rang` **à partir de 1, dans l'ordre, sans trou**. Tous partent, y compris les points écartés (`ecarte: true`,
@@ -223,8 +233,11 @@ par aucun indicateur, rien n'en sort vers une table métier avant la validation 
   valeur est gardée telle quelle dans les réponses et signalée (avis), la session restant sans voyage.
 - **Points relevés** : une ligne par instance de la répétition des points ; position posée sur la carte, sinon celle de la réponse `geopoint`
   de l'instance, sinon aucune.
-- **Éléments proposés** : chaque `@autre` d'une liste servie (`engin`, `circuit`, `point`), et chaque engin ou circuit désigné mais inconnu
-  de la commune (sa valeur est l'identifiant reçu), en attente de la commune. Aucune personne proposée.
+- **Éléments proposés** : chaque `@autre` d'une liste servie (`engin`, `circuit`, `point`), chaque engin ou circuit désigné mais inconnu
+  de la commune (sa valeur est l'identifiant reçu), et l'**engin décrit** (son type et ses chiffres), en attente de la commune. Pour un
+  engin décrit, « Relevés de terrain » (F6) montre les engins de la commune dont l'immatriculation se termine par ces chiffres
+  (`app.engins_candidats_decrits` : tous, aucun choisi, le type dit sans écarter personne) ; **le directeur** rapproche, accepte en entrant
+  l'engin au registre, ou rejette — **rien n'est rattaché d'office**. Aucune personne proposée.
 - **Renvois différents** (`terrain_renvois_differents`, migration 111) : la session, l'empreinte du corps renvoyé, l'heure. Aucun compte.
 - **Journal d'audit** : la réception d'une session y entre, et l'inscription du fichier d'un média ; **sans compte** — une ligne écrite par
   un agent de terrain n'a pas de `changed_by` (le rôle reste), et `depose_par` n'y entre jamais : le journal, que lit le directeur, ne rend
@@ -303,7 +316,7 @@ Construits dans la variante du cadrage, **écrits comme ouverts** (`DECISIONS_20
 
 | # | Point | Ce que fait l'API |
 |---|---|---|
-| 1 | La trace et la personne | Trace rattachée à la session et à son engin ; déposant une fois, sur la session, illisible par l'API ; aucune jointure compte × points ; positions hors du journal |
+| 1 | La trace et la personne | Trace rattachée à la session et à son engin (désigné, proposé, ou décrit puis rattaché par la commune — décision du 30/11/2026) ; déposant une fois, sur la session, illisible par l'API ; aucune jointure compte × points ; positions hors du journal |
 | 2 | Les noms d'agents | `siipi_personnel` non servie (`403`) ; réponses aux éléments neutralisés refusées |
 | 3 | Déclaration INPDP | Aucune trace en commune réelle avant la réponse écrite du juriste (cadrage § 1.4) : l'API ne le vérifie pas, c'est une consigne d'exploitation |
 | 4 | L'heure | Instants avec décalage, `TIMESTAMPTZ`, jour de Tunis calculé par la base |

@@ -30,7 +30,7 @@ L'accord porte sur le remplacement du document. Il ne dit rien des points suivan
 
 | # | Point | Ce qui se heurte |
 |---|---|---|
-| 1 | **La trace et la personne.** L'application enregistre la trace, écran éteint, sous le compte d'un agent | Ligne rouge : « pas de GPS individuel, ni sur un balayeur ni sur aucun agent ; une trace appartient à un véhicule et à un circuit, jamais à une personne nommée ». À fixer : à quoi la trace est rattachée (engin et circuit, pas le compte), sur quel téléphone (de service ou personnel), ce que le journal d'audit en garde |
+| 1 | **La trace et la personne.** L'application enregistre la trace, écran éteint, sous le compte d'un agent | Ligne rouge : « pas de GPS individuel, ni sur un balayeur ni sur aucun agent ; une trace appartient à un véhicule et à un circuit, jamais à une personne nommée ». À fixer : à quoi la trace est rattachée (engin et circuit, pas le compte), sur quel téléphone (de service ou personnel), ce que le journal d'audit en garde. **Tranché le 30/11/2026 pour l'engin de la branche « Collecte depuis le terrain » (§ 4)** : l'engin décrit par son type et son matricule, proposé, rattaché par la commune |
 | 2 | **Les noms d'agents sur le téléphone.** La liste `siipi_personnel` est téléchargée et l'équipe est saisie dans le formulaire | Règle du 02/11 : « aucun nom d'agent saisi, chargé ou envoyé par l'application » ; `GET /circuits` sans nom de chauffeur pour le terrain. À fixer : la règle est-elle levée, pour quels champs, avec quelle durée de garde sur l'appareil |
 | 3 | **Déclaration INPDP** (loi organique n° 2004-63) pour la géolocalisation d'engins conduits par des agents identifiables | Demandée au juriste de la FNCT avant toute trace (spécification du 02/11, § 3.6 et § 6) : toujours sans réponse au dépôt |
 | 4 | **L'heure.** La feuille de route écrit « toutes les heures sont enregistrées en UTC » | Règle d'or 1.3 : l'heure est celle de Tunis ; la spécification du 02/11 retenait un horodatage avec décalage, la date métier étant la date d'observation |
@@ -39,3 +39,22 @@ L'accord porte sur le remplacement du document. Il ne dit rien des points suivan
 | 7 | **La numérotation.** « F0 » désigne deux objets (§ 2) | Renommer les sous-jalons, ou s'en tenir à ce registre pour lever l'ambiguïté |
 
 Les trois « points à trancher en F0 » de la feuille de route elle-même (commune de recette, téléphones des agents, usages du rôle) s'y ajoutent.
+
+## 4. Entrée du 30 novembre 2026 — point ouvert 1, l'engin de la branche « Collecte depuis le terrain » (tranché le 30/11/2026)
+
+**Origine.** Décision écrite de Karim Larguech dans la session Claude Code du 30 novembre 2026 : dans la branche « Collecte depuis le
+terrain », l'application n'affiche aucune liste d'engin, et le trajet démarre lorsque le type d'engin est choisi et le matricule
+saisi. Elle remplace la version 2 du formulaire de la FNCT (26/11/2026), qui ajoutait à cette branche une liste d'engin
+(`engin_terrain`).
+
+| Décision | Ce qu'elle emporte |
+|---|---|
+| **Aucune liste d'engin** dans la branche « Collecte depuis le terrain » du formulaire de la FNCT | Le formulaire de référence et le formulaire type **redeviennent la version 1** (`formulaire_reference/collecte_donnees_primaires_fnct.xlsx`, SHA-256 `534bba4f…`) ; la version 2 est archivée (`formulaire_reference/archives/collecte_donnees_primaires_fnct_v2.xlsx`, `b784cecb…`) ; le seed retire une version 2 publiée avec le motif de cette décision, jamais effacée |
+| **Le trajet part** dès que le **type d'engin** est choisi (`Type_d_engin` : benne, tracteur, « Autre » — « Autre » suffit) **et** les **chiffres du matricule** saisis (`chiffres_matricule`) | L'engin est **décrit** : `definition.engin_decrit` (`DEFINITION_FORMULAIRE.md` § 5.1, règle générique, pas propre au formulaire de la FNCT) ; l'application refuse le trajet en nommant ce qui manque (type, matricule, chiffres) |
+| L'engin décrit est **proposé, jamais désigné d'office** | SIIPI reçoit la collecte sans engin (`engin_id` NULL, `engin_propose` vrai) ; la description devient un **élément proposé** de nature engin, qui porte le type et les chiffres (migration 118). Une trace sans engin ni désigné, ni proposé, ni décrit reste refusée |
+| Dans « Relevés de terrain » (F6), **SIIPI propose** l'engin de la commune dont l'immatriculation se termine par ces chiffres ; **le directeur confirme ou choisit** | `app.engins_candidats_decrits` : tous les engins qui conviennent, **aucun choisi** ; le type dit s'il concorde, sans écarter personne ; la décision passe par les gestes existants de F6 (rapprocher, accepter en entrant l'engin au registre, rejeter). **Rien n'est rattaché d'office** |
+| La branche « Télécharger depuis la plateforme » **garde sa liste** `engin` | Inchangée, avec la catégorie du formulaire servie dans `type_engin` (`type_formulaire`, migration 117) |
+
+La ligne rouge tient : la trace appartient à la collecte et à son engin (désigné, ou décrit puis rattaché par la commune), jamais à
+une personne. Les autres questions du point ouvert 1 (le téléphone, ce que garde le journal) ne sont pas tranchées par cette entrée.
+La même décision porte un second point, l'import d'un formulaire depuis l'application ; il est consigné avec sa mise en œuvre.

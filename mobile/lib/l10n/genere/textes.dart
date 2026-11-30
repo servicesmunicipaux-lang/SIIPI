@@ -997,6 +997,30 @@ abstract class Textes {
   /// **'Ce formulaire ne désigne aucun engin : le trajet ne s\'enregistre pas.'**
   String get interditTraceFormulaireSansEngin;
 
+  /// No description provided for @interditTraceEnginDecritSansType.
+  ///
+  /// In fr, this message translates to:
+  /// **'Choisissez d\'abord le type d\'engin (« Autre » convient) : avec les chiffres du matricule, il décrit l\'engin du trajet.'**
+  String get interditTraceEnginDecritSansType;
+
+  /// No description provided for @interditTraceEnginDecritSansMatricule.
+  ///
+  /// In fr, this message translates to:
+  /// **'Saisissez d\'abord les chiffres du matricule : avec le type d\'engin, ils décrivent l\'engin du trajet.'**
+  String get interditTraceEnginDecritSansMatricule;
+
+  /// No description provided for @interditTraceEnginDecritSansTypeNiMatricule.
+  ///
+  /// In fr, this message translates to:
+  /// **'Choisissez d\'abord le type d\'engin et saisissez les chiffres du matricule : ils décrivent l\'engin du trajet.'**
+  String get interditTraceEnginDecritSansTypeNiMatricule;
+
+  /// No description provided for @interditTraceEnginDecritMatriculeIllisible.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le matricule s\'écrit en chiffres seulement (sans le code) : corrigez-le pour lancer le trajet.'**
+  String get interditTraceEnginDecritMatriculeIllisible;
+
   /// No description provided for @interditTraceAutreCollecte.
   ///
   /// In fr, this message translates to:
@@ -1086,6 +1110,12 @@ abstract class Textes {
   /// In fr, this message translates to:
   /// **'L\'engin n\'est plus choisi : un trajet appartient à la collecte et à son engin. Choisissez-le de nouveau.'**
   String get anomalieEnginAbsent;
+
+  /// No description provided for @anomalieEnginDecritIncomplet.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le type d\'engin et les chiffres du matricule décrivent l\'engin du trajet : renseignez-les de nouveau.'**
+  String get anomalieEnginDecritIncomplet;
 
   /// No description provided for @fermer.
   ///

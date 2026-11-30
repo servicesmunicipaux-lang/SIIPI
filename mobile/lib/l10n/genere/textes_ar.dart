@@ -549,6 +549,22 @@ class TextesAr extends Textes {
       'هذه الاستمارة لا تحدد أي آلية: لا يُسجَّل المسار.';
 
   @override
+  String get interditTraceEnginDecritSansType =>
+      'اختر أولا نوع الآلية (« أخرى » مقبول): مع أرقام لوحة التسجيل يصف آلية المسار.';
+
+  @override
+  String get interditTraceEnginDecritSansMatricule =>
+      'أدخل أولا أرقام لوحة التسجيل: مع نوع الآلية تصف آلية المسار.';
+
+  @override
+  String get interditTraceEnginDecritSansTypeNiMatricule =>
+      'اختر أولا نوع الآلية وأدخل أرقام لوحة التسجيل: فهي تصف آلية المسار.';
+
+  @override
+  String get interditTraceEnginDecritMatriculeIllisible =>
+      'تُكتب لوحة التسجيل بالأرقام فقط (دون الرمز): صحّحها لبدء المسار.';
+
+  @override
   String get interditTraceAutreCollecte =>
       'يوجد مسار قيد التسجيل لعملية جمع أخرى: أوقفه أولا.';
 
@@ -601,6 +617,10 @@ class TextesAr extends Textes {
   @override
   String get anomalieEnginAbsent =>
       'لم تعد الآلية مختارة: المسار يخص الجمع وآليته. اخترها من جديد.';
+
+  @override
+  String get anomalieEnginDecritIncomplet =>
+      'نوع الآلية وأرقام لوحة التسجيل يصفان آلية المسار: أدخلهما من جديد.';
 
   @override
   String get fermer => 'إغلاق';

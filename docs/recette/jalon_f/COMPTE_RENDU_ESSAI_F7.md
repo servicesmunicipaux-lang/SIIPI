@@ -114,7 +114,7 @@ Constats seulement, pour la décision ; l'essai ne tranche rien.
 | 4 — l'heure | |
 | 5 — le cinquième rôle (création des comptes, courriel) | |
 | 9 — les téléphones | |
-| Formulaire de la FNCT, version 2 (tranché le 26/11/2026) : branche « Collecte depuis le terrain », la liste d'`engin_terrain` propose-t-elle les engins pour chaque type ? | |
+| Formulaire de la FNCT, version 1 (l'engin décrit, tranché le 30/11/2026) : branche « Collecte depuis le terrain », combien de collectes la commune a-t-elle rattachées à un engin proposé par SIIPI, combien à un autre, combien sans aucun candidat (chiffres mal saisis, engin absent du registre) ? | |
 | Formulaire de la FNCT : liste `engins.csv` (types `benne` / `tracteur`), contrainte de l'état du conteneur | |
 | Fond de carte hors ligne (F4.6) dans la zone sans réseau | |
 | Demandes des agents ou de la commune pour l'éditeur (F8.3) | |
