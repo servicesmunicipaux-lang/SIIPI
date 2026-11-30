@@ -9,6 +9,7 @@ import 'package:siipi_terrain/appareil/capture_objets.dart';
 import 'package:siipi_terrain/appareil/photo.dart';
 import 'package:siipi_terrain/appareil/position.dart';
 import 'package:siipi_terrain/appareil/reseau.dart';
+import 'package:siipi_terrain/appareil/selecteur_classeur.dart';
 import 'package:siipi_terrain/application/services.dart';
 import 'package:siipi_terrain/commun/horodatage.dart';
 import 'package:siipi_terrain/donnees/base_locale.dart';
@@ -96,7 +97,8 @@ class Banc {
   final BatterieSimulee batterie = BatterieSimulee(const NiveauBatterie(pourcentage: 80, enCharge: false));
   late final RegistreTraces traces = RegistreTraces(source: sourceTrace, batterie: batterie, textes: textesEssai);
 
-  Services services({SourcePosition? position, CapturePhoto? photo, CaptureVideo? video, EnregistreurSon? son}) =>
+  Services services(
+          {SourcePosition? position, CapturePhoto? photo, CaptureVideo? video, EnregistreurSon? son, SelecteurClasseur? classeur}) =>
       Services(
         depot: depot,
         client: client,
@@ -113,6 +115,7 @@ class Banc {
         versionApplication: 'essai',
         traces: traces,
         horloge: horloge,
+        selecteurClasseur: classeur ?? SelecteurClasseurSimule(),
       )..fondDeCarte = false;
 
   Future<void> connecterEtSynchroniser() async {

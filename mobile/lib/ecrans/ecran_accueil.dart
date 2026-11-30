@@ -1,12 +1,14 @@
 /// L'accueil : l'état de l'envoi, la synchronisation, les formulaires, les
 /// collectes prêtes que l'agent choisit d'envoyer ou de modifier
 /// (application 0.6.0), et chaque autre collecte du téléphone avec son état
-/// (F3.5).
+/// (F3.5). L'import d'un formulaire depuis le téléphone (décision du
+/// 30/11/2026, partie 2) part d'ici.
 library;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../application/services.dart';
+import '../appareil/selecteur_classeur.dart';
 import '../collecte/controleur_collecte.dart';
 import '../commun/horodatage.dart';
 import '../donnees/base_locale.dart';
@@ -14,12 +16,14 @@ import '../donnees/depot.dart';
 import '../l10n/genere/textes.dart';
 import '../reseau/client_terrain.dart';
 import '../synchro/file_envoi.dart';
+import '../synchro/import_formulaire.dart';
 import '../synchro/session.dart';
 import '../widgets/messages.dart';
 import '../widgets/etat_collecte.dart';
 import 'ecran_collecte.dart';
 import 'ecran_connexion.dart';
 import 'ecran_parametres.dart';
+import 'ecran_refus_import.dart';
 
 class EcranAccueil extends StatefulWidget {
   const EcranAccueil({super.key, required this.services});
@@ -36,6 +40,7 @@ class _EtatEcranAccueil extends State<EcranAccueil> {
   DateTime? _derniereSynchro;
   bool _peutCommencer = false;
   bool _synchroEnCours = false;
+  bool _importEnCours = false;
 
   Services get _s => widget.services;
 
@@ -90,6 +95,57 @@ class _EtatEcranAccueil extends State<EcranAccueil> {
       if (mounted) setState(() => _synchroEnCours = false);
       await _recharger();
     }
+  }
+
+  /// « Importer un formulaire » : le sélecteur du système, puis SIIPI. Rien
+  /// n'est gardé en file : sans réseau, l'import ne part pas, et c'est dit.
+  Future<void> _importer() async {
+    final t = Textes.of(context);
+    final messager = ScaffoldMessenger.of(context);
+    final navigateur = Navigator.of(context);
+    ClasseurChoisi? fichier;
+    try {
+      fichier = await _s.selecteurClasseur.choisir();
+    } on ErreurLectureClasseur catch (e) {
+      messager.showSnackBar(SnackBar(content: Text(e.code == 'trop_gros' ? t.importTropGros : t.importLectureImpossible)));
+      return;
+    }
+    if (fichier == null || !mounted) return;
+    setState(() => _importEnCours = true);
+    final ResultatImport r;
+    try {
+      r = await ImportFormulaire(client: _s.client, session: _s.session, reseau: _s.reseau, synchro: _s.synchro)
+          .importer(fichier);
+    } finally {
+      if (mounted) setState(() => _importEnCours = false);
+    }
+    if (!mounted) return;
+    final langue = Localizations.localeOf(context).languageCode;
+    final f = r.formulaire;
+    switch (r.issue) {
+      case IssueImport.importe:
+        messager.showSnackBar(SnackBar(
+            content: Text(r.synchronise
+                ? t.importReussi(f!.titre.dans(langue), f.numero)
+                : t.importReussiSansSynchro(f!.titre.dans(langue), f.numero))));
+      case IssueImport.dejaEnService:
+        messager.showSnackBar(SnackBar(content: Text(t.importDejaEnService(f!.titre.dans(langue)))));
+      case IssueImport.refuse:
+        await navigateur.push(MaterialPageRoute<void>(
+          builder: (_) => EcranRefusImport(fichier: fichier!.nom, erreurs: r.erreurs),
+        ));
+      case IssueImport.refusServeur:
+        messager.showSnackBar(SnackBar(content: Text(t.importRefuseServeur(r.message ?? ''))));
+      case IssueImport.extensionRefusee:
+        messager.showSnackBar(SnackBar(content: Text(t.importExtension)));
+      case IssueImport.tropGros:
+        messager.showSnackBar(SnackBar(content: Text(t.importTropGros)));
+      case IssueImport.horsReseau:
+        messager.showSnackBar(SnackBar(content: Text(t.importHorsReseau)));
+      case IssueImport.reconnexion:
+        await _reconnecter();
+    }
+    await _recharger();
   }
 
   Future<void> _reconnecter() async {
@@ -309,6 +365,21 @@ class _EtatEcranAccueil extends State<EcranAccueil> {
             ],
             const SizedBox(height: 12),
             Text(t.accueilFormulaires, style: theme.textTheme.titleMedium),
+            // Sur sa propre ligne : à côté du titre, le libellé ne tient pas sur un
+            // petit écran, et le titre se replierait lettre par lettre.
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(t.importerFormulaireAide, style: theme.textTheme.bodySmall),
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: OutlinedButton.icon(
+                key: const Key('importer-formulaire'),
+                onPressed: _importEnCours ? null : _importer,
+                icon: const Icon(Icons.upload_file),
+                label: Text(_importEnCours ? t.importEnCours : t.importerFormulaire),
+              ),
+            ),
             if (_formulaires.isEmpty) Padding(padding: const EdgeInsets.all(8), child: Text(t.aucunFormulaire)),
             for (final f in _formulaires)
               Card(

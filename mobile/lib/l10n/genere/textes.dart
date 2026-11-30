@@ -1332,6 +1332,120 @@ abstract class Textes {
   /// In fr, this message translates to:
   /// **'Rien dans la file d\'envoi ; {nombre} collecte(s) prête(s), non envoyée(s).'**
   String filePretesNonEnvoyees(int nombre);
+
+  /// No description provided for @importerFormulaire.
+  ///
+  /// In fr, this message translates to:
+  /// **'Importer un formulaire'**
+  String get importerFormulaire;
+
+  /// No description provided for @importerFormulaireAide.
+  ///
+  /// In fr, this message translates to:
+  /// **'Un XLSForm (.xlsx ou .xls) choisi dans les fichiers du téléphone. SIIPI le contrôle comme au portail ; s\'il passe, il est en service aussitôt pour votre commune.'**
+  String get importerFormulaireAide;
+
+  /// No description provided for @importEnCours.
+  ///
+  /// In fr, this message translates to:
+  /// **'Import en cours…'**
+  String get importEnCours;
+
+  /// No description provided for @importReussi.
+  ///
+  /// In fr, this message translates to:
+  /// **'Formulaire « {titre} » importé (version {numero}) : il est en service pour votre commune.'**
+  String importReussi(String titre, int numero);
+
+  /// No description provided for @importReussiSansSynchro.
+  ///
+  /// In fr, this message translates to:
+  /// **'Formulaire « {titre} » importé (version {numero}) : il apparaîtra à la prochaine synchronisation.'**
+  String importReussiSansSynchro(String titre, int numero);
+
+  /// No description provided for @importDejaEnService.
+  ///
+  /// In fr, this message translates to:
+  /// **'Ce fichier est déjà en service pour votre commune (« {titre} ») : rien n\'a été ajouté.'**
+  String importDejaEnService(String titre);
+
+  /// No description provided for @importHorsReseau.
+  ///
+  /// In fr, this message translates to:
+  /// **'Pas de réseau : l\'import demande une connexion. Rien n\'est gardé en attente ; recommencez avec du réseau.'**
+  String get importHorsReseau;
+
+  /// No description provided for @importExtension.
+  ///
+  /// In fr, this message translates to:
+  /// **'Choisissez un classeur Excel (.xlsx ou .xls).'**
+  String get importExtension;
+
+  /// No description provided for @importTropGros.
+  ///
+  /// In fr, this message translates to:
+  /// **'Fichier trop volumineux : un formulaire pèse 8 Mo au plus.'**
+  String get importTropGros;
+
+  /// No description provided for @importLectureImpossible.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le fichier n\'a pas pu être lu sur le téléphone. Réessayez, ou copiez-le d\'abord dans la mémoire du téléphone.'**
+  String get importLectureImpossible;
+
+  /// No description provided for @importRefuseServeur.
+  ///
+  /// In fr, this message translates to:
+  /// **'Import refusé par SIIPI : {message}'**
+  String importRefuseServeur(String message);
+
+  /// No description provided for @importRefuseTitre.
+  ///
+  /// In fr, this message translates to:
+  /// **'Formulaire refusé'**
+  String get importRefuseTitre;
+
+  /// No description provided for @importRefuseExplication.
+  ///
+  /// In fr, this message translates to:
+  /// **'SIIPI a refusé « {fichier} » : rien n\'est enregistré. Corrigez chaque point dans le tableur, puis importez de nouveau.'**
+  String importRefuseExplication(String fichier);
+
+  /// No description provided for @importNombreErreurs.
+  ///
+  /// In fr, this message translates to:
+  /// **'{nombre} erreur(s)'**
+  String importNombreErreurs(int nombre);
+
+  /// No description provided for @importLieuClasseur.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le classeur'**
+  String get importLieuClasseur;
+
+  /// No description provided for @importLieuFeuille.
+  ///
+  /// In fr, this message translates to:
+  /// **'Feuille {feuille}'**
+  String importLieuFeuille(String feuille);
+
+  /// No description provided for @importLieuLigne.
+  ///
+  /// In fr, this message translates to:
+  /// **'Feuille {feuille}, ligne {ligne}'**
+  String importLieuLigne(String feuille, int ligne);
+
+  /// No description provided for @importLieuColonne.
+  ///
+  /// In fr, this message translates to:
+  /// **'colonne {colonne}'**
+  String importLieuColonne(String colonne);
+
+  /// No description provided for @importMessagesEnFrancais.
+  ///
+  /// In fr, this message translates to:
+  /// **'Les messages de SIIPI sont rédigés en français.'**
+  String get importMessagesEnFrancais;
 }
 
 class _TextesDelegate extends LocalizationsDelegate<Textes> {

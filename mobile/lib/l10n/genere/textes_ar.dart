@@ -755,4 +755,83 @@ class TextesAr extends Textes {
   String filePretesNonEnvoyees(int nombre) {
     return 'قائمة الإرسال فارغة؛ $nombre عملية جمع جاهزة غير مُرسلة.';
   }
+
+  @override
+  String get importerFormulaire => 'استيراد استمارة';
+
+  @override
+  String get importerFormulaireAide =>
+      'استمارة XLSForm ‏(‎.xlsx‎ أو ‎.xls‎) تختارها من ملفات الهاتف. يتحقق منها SIIPI كما في البوابة؛ وإن قُبلت، تصبح في الخدمة فورًا لبلديتك.';
+
+  @override
+  String get importEnCours => 'جارٍ الاستيراد…';
+
+  @override
+  String importReussi(String titre, int numero) {
+    return 'استُوردت الاستمارة « $titre » (النسخة $numero): هي الآن في الخدمة لبلديتك.';
+  }
+
+  @override
+  String importReussiSansSynchro(String titre, int numero) {
+    return 'استُوردت الاستمارة « $titre » (النسخة $numero): ستظهر عند المزامنة القادمة.';
+  }
+
+  @override
+  String importDejaEnService(String titre) {
+    return 'هذا الملف في الخدمة مسبقًا لبلديتك (« $titre »): لم يُضف شيء.';
+  }
+
+  @override
+  String get importHorsReseau =>
+      'لا يوجد اتصال بالشبكة: يتطلب الاستيراد اتصالًا. لا يُحفظ شيء في الانتظار؛ أعد المحاولة مع اتصال بالشبكة.';
+
+  @override
+  String get importExtension => 'اختر مصنّف Excel ‏(‎.xlsx‎ أو ‎.xls‎).';
+
+  @override
+  String get importTropGros =>
+      'الملف كبير جدًا: لا يتجاوز حجم الاستمارة 8 ميغابايت.';
+
+  @override
+  String get importLectureImpossible =>
+      'تعذّرت قراءة الملف على الهاتف. أعد المحاولة، أو انسخه أولًا إلى ذاكرة الهاتف.';
+
+  @override
+  String importRefuseServeur(String message) {
+    return 'رفض SIIPI الاستيراد: $message';
+  }
+
+  @override
+  String get importRefuseTitre => 'استمارة مرفوضة';
+
+  @override
+  String importRefuseExplication(String fichier) {
+    return 'رفض SIIPI الملف « $fichier »: لم يُسجَّل شيء. صحّح كل نقطة في جدول البيانات، ثم أعد الاستيراد.';
+  }
+
+  @override
+  String importNombreErreurs(int nombre) {
+    return '$nombre خطأ';
+  }
+
+  @override
+  String get importLieuClasseur => 'المصنّف';
+
+  @override
+  String importLieuFeuille(String feuille) {
+    return 'الورقة $feuille';
+  }
+
+  @override
+  String importLieuLigne(String feuille, int ligne) {
+    return 'الورقة $feuille، السطر $ligne';
+  }
+
+  @override
+  String importLieuColonne(String colonne) {
+    return 'العمود $colonne';
+  }
+
+  @override
+  String get importMessagesEnFrancais => 'رسائل SIIPI محرّرة باللغة الفرنسية.';
 }

@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.OpenableColumns
 import java.io.File
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -35,6 +36,10 @@ import io.flutter.plugin.common.MethodChannel
  * garde que si l'agent les pose comme réponse. La trace continue, écran
  * éteint, vit dans ServiceTrace (F4) : ce canal le lance, le met en pause,
  * l'arrête, et branche son flux de mesures ; il lit aussi la batterie (F4.10).
+ *
+ * Il ouvre enfin le sélecteur de documents du système pour importer un
+ * formulaire (décision du 30/11/2026, partie 2) : ACTION_OPEN_DOCUMENT ne donne
+ * que le fichier choisi, sans autorisation de lire le stockage.
  */
 class MainActivity : FlutterActivity() {
     private val canalMethodes = "tn.org.fnct.siipi_terrain/appareil"
@@ -45,6 +50,9 @@ class MainActivity : FlutterActivity() {
     private val demandeNotifications = 4203
     private val demandeMicro = 4205
     private var resultatMicro: MethodChannel.Result? = null
+    private val demandeClasseur = 4207
+    private var resultatClasseur: MethodChannel.Result? = null
+    private var octetsMaxClasseur: Long = 8L * 1024 * 1024
 
     // Le son d'un objet libre (F5) : un seul enregistrement à la fois.
     private var enregistreur: MediaRecorder? = null
@@ -127,6 +135,7 @@ class MainActivity : FlutterActivity() {
                 )
                 "arreterSon" -> resultat.success(arreterSon())
                 "dureeVideo" -> resultat.success(dureeVideo(appel.argument<String>("chemin")))
+                "choisirClasseur" -> choisirClasseur(appel.argument<Number>("octets_max")?.toLong(), resultat)
                 "abandonnerSon" -> {
                     val chemin = cheminSon
                     arreterSon()
@@ -341,6 +350,84 @@ class MainActivity : FlutterActivity() {
         val duree = dureeSon ?: return null
         if (!File(chemin).exists()) return null
         return mapOf("duree_ms" to duree, "fin" to finSon)
+    }
+
+    /**
+     * Le sélecteur de documents du système, limité aux classeurs Excel (.xlsx,
+     * .xls). application/octet-stream est admis parce qu'un fichier reçu par
+     * une messagerie porte souvent ce type ; l'application vérifie ensuite
+     * l'extension, et SIIPI reconnaît le format dans les octets.
+     */
+    private fun choisirClasseur(octetsMax: Long?, resultat: MethodChannel.Result) {
+        if (resultatClasseur != null) {
+            resultat.error("occupe", "Un choix de fichier est déjà ouvert", null)
+            return
+        }
+        octetsMaxClasseur = octetsMax ?: octetsMaxClasseur
+        val intention = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+            .putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "application/vnd.ms-excel",
+                    "application/octet-stream"
+                )
+            )
+        resultatClasseur = resultat
+        try {
+            startActivityForResult(intention, demandeClasseur)
+        } catch (e: android.content.ActivityNotFoundException) {
+            resultatClasseur = null
+            resultat.error("illisible", "Aucun sélecteur de documents sur ce téléphone", null)
+        }
+    }
+
+    @Deprecated("Le sélecteur de documents passe par startActivityForResult, comme les greffons Flutter.")
+    override fun onActivityResult(code: Int, issue: Int, donnees: Intent?) {
+        if (code != demandeClasseur) {
+            super.onActivityResult(code, issue, donnees)
+            return
+        }
+        val resultat = resultatClasseur ?: return
+        resultatClasseur = null
+        val uri = donnees?.data
+        if (issue != RESULT_OK || uri == null) {
+            resultat.success(null)
+            return
+        }
+        // La lecture hors du fil principal : un fichier dans le nuage peut être
+        // téléchargé à ce moment par son fournisseur.
+        val principal = Handler(Looper.getMainLooper())
+        Thread {
+            try {
+                var nom = "formulaire"
+                contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst() && !c.isNull(0)) nom = c.getString(0)
+                }
+                val octets = contentResolver.openInputStream(uri)?.use { flux ->
+                    val tampon = java.io.ByteArrayOutputStream()
+                    val morceau = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val lus = flux.read(morceau)
+                        if (lus < 0) break
+                        total += lus
+                        // Au-delà du plafond, la lecture s'arrête : rien n'est gardé en mémoire.
+                        if (total > octetsMaxClasseur) return@use null
+                        tampon.write(morceau, 0, lus)
+                    }
+                    tampon.toByteArray()
+                }
+                principal.post {
+                    if (octets == null) resultat.error("trop_gros", "Fichier au-delà du plafond", null)
+                    else resultat.success(mapOf("nom" to nom, "octets" to octets))
+                }
+            } catch (e: Exception) {
+                principal.post { resultat.error("illisible", e.message, null) }
+            }
+        }.start()
     }
 
     /** Android 13 et plus : la notification permanente demande une autorisation. */

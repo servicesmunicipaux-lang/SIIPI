@@ -10,6 +10,7 @@ import '../appareil/capture_objets.dart';
 import '../appareil/photo.dart';
 import '../appareil/position.dart';
 import '../appareil/reseau.dart';
+import '../appareil/selecteur_classeur.dart';
 import '../commun/horodatage.dart';
 import '../donnees/depot.dart';
 import '../reseau/client_terrain.dart';
@@ -35,6 +36,7 @@ class Services {
     required this.versionApplication,
     required this.traces,
     this.cacheTuiles,
+    this.selecteurClasseur = const SelecteurClasseurAndroid(),
     String? dossierExports,
     Horloge? horloge,
   })  : horloge = horloge ?? const HorlogeSysteme(),
@@ -63,6 +65,9 @@ class Services {
   /// Un enregistreur de trace par collecte, pour toute la vie de
   /// l'application (F4).
   final RegistreTraces traces;
+
+  /// Le choix d'un XLSForm à importer (décision du 30/11/2026, partie 2).
+  final SelecteurClasseur selecteurClasseur;
 
   /// Le cache borné des tuiles déjà vues ; nul dans les tests.
   final MapCachingProvider? cacheTuiles;

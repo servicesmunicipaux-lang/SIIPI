@@ -39,6 +39,59 @@ class ErreurRefus implements Exception {
   String toString() => '$statut : $message';
 }
 
+/// Un constat du contrôle d'un formulaire (F1) : la feuille (`classeur`,
+/// `survey`, `choices`, `settings`), la ligne du tableur, la colonne, et le
+/// message de SIIPI, qui dit quoi corriger.
+class ConstatFormulaire {
+  const ConstatFormulaire({required this.feuille, this.ligne, this.colonne, required this.message});
+  final String feuille;
+  final int? ligne;
+  final String? colonne;
+  final String message;
+
+  static ConstatFormulaire lire(Object? brut) {
+    final m = (brut as Map?) ?? const {};
+    return ConstatFormulaire(
+      feuille: (m['feuille'] ?? 'classeur').toString(),
+      ligne: (m['ligne'] as num?)?.toInt(),
+      colonne: m['colonne']?.toString(),
+      message: (m['message'] ?? '').toString(),
+    );
+  }
+}
+
+/// Un formulaire refusé par le contrôle de SIIPI (422) : chaque erreur avec sa
+/// feuille et sa ligne (décision du 30/11/2026, partie 2). C'est un refus :
+/// le renvoyer tel quel ne changera rien.
+class ErreurFormulaireRefuse extends ErreurRefus {
+  ErreurFormulaireRefuse(String message, this.erreurs, this.avis) : super(422, message);
+  final List<ConstatFormulaire> erreurs;
+  final List<ConstatFormulaire> avis;
+}
+
+/// Un formulaire importé depuis le téléphone, inscrit et en service dans la
+/// commune de l'agent ; ou le même fichier, déjà en service.
+class FormulaireImporte {
+  const FormulaireImporte({
+    required this.dejaEnService,
+    required this.versionId,
+    required this.code,
+    required this.numero,
+    required this.titre,
+    required this.format,
+    this.avis = const [],
+  });
+  final bool dejaEnService;
+  final String versionId;
+  final String code;
+  final int numero;
+  final Libelle titre;
+
+  /// `xlsx` ou `xls` : le format que SIIPI a reconnu dans les octets.
+  final String format;
+  final List<ConstatFormulaire> avis;
+}
+
 class Connexion {
   const Connexion({required this.jeton, required this.communeId, required this.role});
   final String jeton;
@@ -126,6 +179,11 @@ abstract interface class ClientTerrain {
   Future<int> envoyerMorceau(String jeton, String mediaId, int debut, List<int> octets, int total);
 
   Future<EtatDistant> etatCollecte(String jeton, String collecteId);
+
+  /// Importe un XLSForm (.xlsx ou .xls) choisi sur le téléphone : SIIPI le
+  /// contrôle comme au portail et, s'il passe, le met en service dans la
+  /// commune de l'agent. Refusé : [ErreurFormulaireRefuse], avec chaque erreur.
+  Future<FormulaireImporte> importerFormulaire(String jeton, String nomFichier, List<int> octets);
 }
 
 class ClientTerrainHttp implements ClientTerrain {
@@ -179,7 +237,24 @@ class ClientTerrainHttp implements ClientTerrain {
     if (r.statusCode == 408 || r.statusCode == 429 || r.statusCode >= 500) {
       throw ErreurReseau('SIIPI indisponible (${r.statusCode}) : $message');
     }
+    // Le refus d'un formulaire par le contrôle de F1 porte ses erreurs, ligne par
+    // ligne : elles s'affichent à l'agent, pas seulement la première.
+    final constats = r.statusCode == 422 ? _constats(r) : null;
+    if (constats != null) throw ErreurFormulaireRefuse(message, constats.$1, constats.$2);
     throw ErreurRefus(r.statusCode, message);
+  }
+
+  (List<ConstatFormulaire>, List<ConstatFormulaire>)? _constats(http.Response r) {
+    try {
+      final j = jsonDecode(utf8.decode(r.bodyBytes));
+      if (j is! Map || j['erreurs'] is! List) return null;
+      return (
+        [for (final e in j['erreurs'] as List) ConstatFormulaire.lire(e)],
+        [for (final e in (j['avis'] as List?) ?? const []) ConstatFormulaire.lire(e)],
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   String _message(http.Response r) {
@@ -335,6 +410,26 @@ class ClientTerrainHttp implements ClientTerrain {
               for (final m in ((j['medias_refuses'] as List?) ?? const []).cast<Map<String, dynamic>>())
                 m['id'] as String: (m['motif'] as String?) ?? 'refusé par SIIPI',
             },
+          );
+        },
+      );
+
+  @override
+  Future<FormulaireImporte> importerFormulaire(String jeton, String nomFichier, List<int> octets) => _lire(
+        () => _http.post(_uri('/terrain/formulaires/import'),
+            headers: _entetes(jeton),
+            body: jsonEncode({'nomFichier': nomFichier, 'contenu': base64Encode(octets)})),
+        (r) {
+          final j = _json(r) as Map<String, dynamic>;
+          final f = j['formulaire'] as Map<String, dynamic>;
+          return FormulaireImporte(
+            dejaEnService: j['deja_en_service'] == true,
+            versionId: f['version_id'] as String,
+            code: f['code'] as String,
+            numero: (f['numero'] as num).toInt(),
+            titre: Libelle.lire(f['titre']) ?? Libelle(fr: f['code'] as String),
+            format: (j['format'] ?? 'xlsx').toString(),
+            avis: [for (final a in (j['avis'] as List?) ?? const []) ConstatFormulaire.lire(a)],
           );
         },
       );
