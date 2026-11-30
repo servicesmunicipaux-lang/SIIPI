@@ -44,7 +44,13 @@ import { query, queryOne, withTransaction } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeDemandee, communeRequise } from '../perimetre.js';
-import { cheminAbsolu, empreinte, ecrire, lire } from '../services/fichiers.js';
+import { cheminAbsolu, empreinte, lire } from '../services/fichiers.js';
+import {
+  conserverFichierFormulaire,
+  corpsRefusFormulaire,
+  lireFichierFormulaire,
+  typeMimeFormulaire,
+} from '../services/fichierFormulaire.js';
 import { lireXlsForm, type Definition, type Neutralisation, type OptionsLecture, type ResultatXlsForm } from '../services/xlsform.js';
 import {
   archiveExport,
@@ -60,7 +66,6 @@ export const formulairesTerrainRouter = Router();
 
 const OCTET_NUL = 'Un texte ne peut pas contenir de caractère nul (\\u0000).';
 const sansOctetNul = (t: string) => !t.includes('\u0000');
-const TAILLE_MAX = 8 * 1024 * 1024;
 
 export const fichierFormulaireSchema = z
   .object({
@@ -381,12 +386,10 @@ function exigerEcriture(req: Request, communeDuFormulaire: string | null) {
 // ---------------------------------------------------------------------------
 type FichierLu = { octets: Buffer; sha256: string; chemin: string; resultat: ResultatXlsForm };
 
+// Le .xlsx comme le .xls (Excel 97-2003, décision du 30/11/2026), reconnus dans les
+// octets : la même lecture que l'import depuis l'application (services/fichierFormulaire.ts).
 function lireFichier(contenu: string, options: OptionsLecture = {}): FichierLu {
-  const octets = Buffer.from(contenu, 'base64');
-  if (octets.length === 0) throw new ApiError(400, 'Le fichier est vide.');
-  if (octets.length > TAILLE_MAX) throw new ApiError(413, 'Fichier trop volumineux : un formulaire pèse 8 Mo au plus.');
-  const sha256 = empreinte(octets);
-  return { octets, sha256, chemin: `_formulaires_terrain/${sha256.slice(0, 2)}/${sha256}.xlsx`, resultat: lireXlsForm(octets, options) };
+  return lireFichierFormulaire(contenu, options);
 }
 
 const optionsDe = (d: z.infer<typeof fichierFormulaireSchema>): OptionsLecture => ({
@@ -395,12 +398,7 @@ const optionsDe = (d: z.infer<typeof fichierFormulaireSchema>): OptionsLecture =
 
 /** Le refus d'un fichier hors du sous-ensemble : 422, avec chaque erreur et chaque avis. */
 function refuserFichier(res: import('express').Response, r: ResultatXlsForm) {
-  const premiere = r.erreurs[0];
-  res.status(422).json({
-    error: `Formulaire refusé (${r.erreurs.length} erreur${r.erreurs.length > 1 ? 's' : ''}) : ${premiere.feuille === 'classeur' ? '' : `feuille ${premiere.feuille}, `}${premiere.message}`,
-    erreurs: r.erreurs,
-    avis: r.avis,
-  });
+  res.status(422).json(corpsRefusFormulaire(r));
 }
 
 /**
@@ -409,14 +407,7 @@ function refuserFichier(res: import('express').Response, r: ResultatXlsForm) {
  * écriture qui échoue en cours de route se refait à l'identique.
  */
 async function conserver(f: Pick<FichierLu, 'chemin' | 'octets'>) {
-  try {
-    await ecrire(f.chemin, f.octets);
-  } catch {
-    throw new ApiError(
-      503,
-      'Le fichier d’origine n’a pas pu être écrit sur le volume de stockage : rien n’a été enregistré. Vérifier que le volume est monté et accessible en écriture.'
-    );
-  }
+  await conserverFichierFormulaire(f);
 }
 
 /** Le classeur écrit d'après une définition éditée, rangé comme un fichier téléversé. */
@@ -496,7 +487,10 @@ const LISTE_SQL = `
          -- Affecté sans version publiée : le téléphone ne recevrait rien. L'écran le dit,
          -- au lieu de montrer « affecté à toutes » comme si le formulaire était en service.
          (EXISTS (SELECT 1 FROM formulaires_terrain_affectations a WHERE a.formulaire_id = f.id AND a.retire_le IS NULL)
-          AND NOT EXISTS (SELECT 1 FROM formulaires_terrain_versions v WHERE v.formulaire_id = f.id AND v.etat = 'publie')) AS affecte_sans_version
+          AND NOT EXISTS (SELECT 1 FROM formulaires_terrain_versions v WHERE v.formulaire_id = f.id AND v.etat = 'publie')) AS affecte_sans_version,
+         -- Décision du 30/11/2026 : né d'un import depuis l'application de terrain. L'écran le
+         -- marque ; l'agent qui l'a importé n'est jamais nommé (aucune colonne ne le porte ici).
+         EXISTS (SELECT 1 FROM formulaires_terrain_versions v WHERE v.formulaire_id = f.id AND v.origine = 'import_application') AS importe_application
     FROM formulaires_terrain f
     LEFT JOIN communes c ON c.id = f.commune_id
     LEFT JOIN formulaires_terrain_versions src_v ON src_v.id = f.copie_de_version_id
@@ -945,7 +939,7 @@ formulairesTerrainRouter.get(
       );
     }
     const nom = v.fichier_nom.replace(/[^\p{L}\p{N}._ -]/gu, '_');
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Type', typeMimeFormulaire(v.fichier_chemin));
     res.setHeader('Content-Disposition', `attachment; filename="${nom.replace(/"/g, '')}"; filename*=UTF-8''${encodeURIComponent(v.fichier_nom)}`);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.send(octets);

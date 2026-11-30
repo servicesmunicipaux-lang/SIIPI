@@ -21,8 +21,12 @@
 // même lecture. Les lignes rouges de DECISIONS_2026-11-12 § 3 tiennent ainsi sans
 // qu'un formulaire de référence ait à être réécrit.
 //
-// LE CLASSEUR EST LU PAR `xlsx.ts`, le seul lecteur de classeurs de SIIPI.
+// LE CLASSEUR EST LU PAR `xlsx.ts` (.xlsx) OU PAR `xls.ts` (.xls, Excel 97-2003 ;
+// décision du 30/11/2026, partie 2), qui rendent la même structure de feuilles. Le
+// format se reconnaît à la signature des octets (PK pour un .xlsx, D0 CF 11 E0 pour
+// un .xls), jamais au nom du fichier.
 
+import { ErreurXls, estCfb, lireFeuillesXls } from './xls.js';
 import { ErreurXlsx, estXlsx, lireFeuillesXlsx } from './xlsx.js';
 
 export const FORMAT_DEFINITION = 'siipi-formulaire/1';
@@ -421,19 +425,16 @@ export function lireXlsForm(octets: Buffer, options: OptionsLecture = {}): Resul
   const neutralisationsDe = () => Object.fromEntries(noeudsLus.filter((q) => q.neutralise).map((q) => [q.nom, q.neutralise!]));
   const echec = (): ResultatXlsForm => ({ valide: false, erreurs, avis, definition: null, resume: null, neutralisations: neutralisationsDe() });
 
-  if (octets.length >= 8 && octets.readUInt32BE(0) === 0xd0cf11e0) {
-    refuser('classeur', null, 'Ancien format Excel (.xls) : ouvrez le formulaire dans le tableur et enregistrez-le en .xlsx.');
-    return echec();
-  }
-  if (!estXlsx(octets)) {
-    refuser('classeur', null, 'Ce fichier n’est pas un classeur Excel (.xlsx). Un formulaire se téléverse au format XLSForm (.xlsx), tel que Kobo l’exporte.');
+  const enXls = estCfb(octets);
+  if (!enXls && !estXlsx(octets)) {
+    refuser('classeur', null, 'Ce fichier n’est pas un classeur Excel (.xlsx ou .xls). Un formulaire se téléverse au format XLSForm, tel que Kobo l’exporte (.xlsx), ou enregistré par le tableur en Excel 97-2003 (.xls).');
     return echec();
   }
   let feuilles;
   try {
-    feuilles = lireFeuillesXlsx(octets);
+    feuilles = enXls ? lireFeuillesXls(octets) : lireFeuillesXlsx(octets);
   } catch (err) {
-    refuser('classeur', null, err instanceof ErreurXlsx ? err.message : 'Classeur illisible.');
+    refuser('classeur', null, err instanceof ErreurXlsx || err instanceof ErreurXls ? err.message : 'Classeur illisible.');
     return echec();
   }
   const feuille = (nom: string) => feuilles.find((f) => f.nom.trim().toLowerCase() === nom);
