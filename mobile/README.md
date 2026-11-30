@@ -121,6 +121,22 @@ correction des coupures, retrait, envoi avec coupure et empreinte abîmée, purg
 `test/integration/critere_sortie_f5_test.dart` (le critère de sortie contre le faux serveur) et
 `test/ecrans/objets_libres_ecran_test.dart` (l'écran, FR et AR, 320 × 568 points).
 
+## 3 quater. Importer un formulaire depuis le téléphone (décision du 30/11/2026, partie 2)
+
+| | |
+|---|---|
+| **Bouton** | « Importer un formulaire » sur l'accueil, sous le titre « Formulaires », avec son aide (FR/AR, droite à gauche en arabe). |
+| **Sélecteur** | Le sélecteur de documents **du système** (`ACTION_OPEN_DOCUMENT`, canal de `MainActivity.kt`, `lib/appareil/selecteur_classeur.dart`) : Android ne donne que le fichier choisi, **sans autorisation de lire le stockage**. Types proposés : `.xlsx`, `.xls` (et `application/octet-stream`, le type d'un fichier reçu par une messagerie) ; l'application vérifie l'extension, SIIPI reconnaît le format dans les octets. Lecture hors du fil principal, arrêtée au-delà de 8 Mo. **Aucun paquet ajouté** : `file_picker` tire `dbus` (MPL-2.0) par `file_picker_linux`, écarté comme `connectivity_plus` (`REGISTRE_LICENCES.md` § 7.2 et § 7.3). |
+| **Envoi** | `POST /terrain/formulaires/import` (`API_TERRAIN.md` § 4bis) : le nom du fichier et son contenu, rien d'autre. Logique dans `lib/synchro/import_formulaire.dart` (Dart pur, éprouvée sans écran). |
+| **Refus** | Les erreurs du contrôle de SIIPI, **ligne par ligne**, dans un écran à part (`lib/ecrans/ecran_refus_import.dart`) : le lieu (le classeur, la feuille, la ligne, la colonne) dans la langue de l'agent, le message de SIIPI tel quel — il est rédigé en français, et l'écran arabe le dit. Un autre refus (code d'un formulaire du directeur ou de la FNCT) est dit en une ligne. Rien n'est gardé. |
+| **Accepté** | Le formulaire est en service pour la commune de l'agent : la **synchronisation** suit aussitôt, et il apparaît dans « Formulaires » ; le même fichier déjà en service le dit, sans rien ajouter. |
+| **Hors réseau** | Un message clair ; **rien n'est mis en file** — l'agent recommence avec du réseau. Jeton expiré : l'écran de reconnexion. |
+
+Éprouvé par `test/synchro/import_formulaire_test.dart` (extension, taille, hors réseau sans file, jeton expiré, refus avec ses
+erreurs, autre refus, `.xls` accepté puis rejoué, corps limité au fichier) et `test/ecrans/import_formulaire_ecran_test.dart` (le bouton,
+le refus ligne par ligne, le succès, le hors-réseau, un fichier illisible ; FR et AR). **Le sélecteur du système n'est éprouvé que sur un
+téléphone** (§ 6).
+
 ## 4. Contrôles
 
 ```bash
@@ -208,3 +224,7 @@ Flutter) : à remplacer avant toute diffusion.
     téléphone ; préalable du cadrage § 6 « Métadonnées », côté serveur).
 16. **La trace pendant la prise** : la trace continue quand l'appareil photo est au premier plan ; retour à l'écran de
     collecte sans perdre la saisie en cours.
+17. **L'import d'un formulaire** (décision du 30/11/2026) : le sélecteur de documents du système ne propose que des
+    classeurs (et les fichiers « octet-stream » reçus par une messagerie) ; un `.xls` et un `.xlsx` choisis dans les
+    Téléchargements, sur une carte SD et dans un nuage (Drive) ; aucun dialogue d'autorisation de stockage ; un fichier
+    de plus de 8 Mo refusé sans être chargé en mémoire ; le formulaire importé apparaît après la synchronisation.

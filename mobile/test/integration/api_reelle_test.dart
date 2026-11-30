@@ -104,6 +104,9 @@ class ClientAccusesPerdus implements ClientTerrain {
   Future<ListeTelechargee> liste(String jeton, String nom) => reel.liste(jeton, nom);
   @override
   Future<EtatDistant> etatCollecte(String jeton, String collecteId) => reel.etatCollecte(jeton, collecteId);
+  @override
+  Future<FormulaireImporte> importerFormulaire(String jeton, String nomFichier, List<int> octets) =>
+      reel.importerFormulaire(jeton, nomFichier, octets);
 
   @override
   Future<AccuseCollecte> envoyerCollecte(String jeton, Map<String, dynamic> collecte) async {

@@ -57,4 +57,30 @@ saisi. Elle remplace la version 2 du formulaire de la FNCT (26/11/2026), qui ajo
 
 La ligne rouge tient : la trace appartient à la collecte et à son engin (désigné, ou décrit puis rattaché par la commune), jamais à
 une personne. Les autres questions du point ouvert 1 (le téléphone, ce que garde le journal) ne sont pas tranchées par cette entrée.
-La même décision porte un second point, l'import d'un formulaire depuis l'application ; il est consigné avec sa mise en œuvre.
+La même décision porte un second point, l'import d'un formulaire depuis l'application ; il est consigné au § 5, avec sa mise en œuvre.
+
+## 5. Entrée du 30 novembre 2026 — importer un formulaire depuis l'application (décision écrite de Karim Larguech, partie 2)
+
+La décision du 30/11/2026 a deux parties ; la première (la branche « Collecte depuis le terrain » sans liste d'engin, l'engin proposé
+d'après son type et son matricule, le formulaire de référence revenu à sa version 1) s'inscrit au § 4. La seconde :
+
+**Un formulaire XLSForm peut être importé depuis l'application par l'agent de terrain.** Bouton « Importer un formulaire » sur l'accueil,
+sélecteur de fichiers du téléphone, formats `.xlsx` **et** `.xls` (Excel 97-2003). SIIPI applique le **même contrôle que le portail**
+(`lireXlsForm`, F1) ; un refus affiche les erreurs ligne par ligne dans l'application (FR/AR) ; accepté, le formulaire est **mis en service
+aussitôt pour la commune de l'agent** (formulaire communal), puis synchronisé. Le directeur le voit dans « Formulaires de terrain », marqué
+« importé depuis l'application », et peut le retirer.
+
+Les lignes rouges tiennent : aucune personne nommée (la neutralisation de F1 est inchangée), `siipi_personnel` jamais servie, l'auteur de
+l'import porté seulement comme le déposant d'une session — jamais affiché, jamais agrégé.
+
+**Ce qui l'applique** : migration `119_import_formulaire_application.sql` (origine `import_application`, `terrain_imports_formulaires`,
+`app.terrain_importer_formulaire`), `POST /terrain/formulaires/import` (`jalon_f/API_TERRAIN.md` § 4bis), lecteur `.xls`
+(`backend/src/services/xls.ts`, `jalon_f/DEFINITION_FORMULAIRE.md` § 0), écran *Formulaires de terrain* du portail, application mobile
+(`mobile/README.md` § 3 quater), campagne `import-terrain`.
+
+**Deux règles que la décision ne dit pas, posées pour qu'elle ne heurte ni le directeur ni la FNCT — à confirmer :**
+
+1. L'agent ne remplace jamais un formulaire conçu dans SIIPI par la commune (portail, éditeur, copie), ni un formulaire national en service
+   dans sa commune : même code, refus en mots (`409`), il change `form_id`. Un formulaire né de l'application reçoit, lui, une nouvelle
+   version publiée.
+2. Sans réseau, l'import n'est pas mis en file sur le téléphone : l'agent le recommence avec du réseau.

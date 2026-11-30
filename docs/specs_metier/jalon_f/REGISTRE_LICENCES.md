@@ -124,6 +124,10 @@ position ne passe pas par les services Google Play (propriétaires, § 4, derni�
   `MainActivity.kt`, comme la position et le réseau au § 7.2 — aucun paquet d'enregistrement sonore n'est ajouté. Imposer la
   définition 720p de la vidéo demanderait une capture écrite dans l'application ou le paquet `camera` : sa licence et celles de
   ses transitives seraient à lire et à inscrire ici **avant** tout ajout (`mobile/ECARTS_CONTRAT.md` § 9).
+- **Import d'un formulaire depuis l'application (décision du 30/11/2026, partie 2) : aucune dépendance nouvelle.** `file_picker`
+  (13.4.1, lu sur pub.dev le 30/11/2026) a été écarté avant tout ajout : son implantation Linux, `file_picker_linux` 2.0.5, dépend de
+  `dbus` (>=0.7.13 <0.9.0), sous MPL-2.0 (§ 7.2). Le sélecteur de documents **du système** (`ACTION_OPEN_DOCUMENT`) est ouvert par le
+  canal de `MainActivity.kt`, comme la position, le réseau et le son : il ne demande aucune autorisation de stockage.
 - **SDK Android et Gradle** : non installés sur le poste de développement au 19/11/2026 ; leurs conditions seront lues à l'installation
   (§ 4, ligne « SDK Android »), aucune licence n'est acceptée pour le compte de la FNCT par Claude.
 

@@ -4,6 +4,7 @@
 //   GET  /terrain/contexte                      la commune de l'agent (colonnes commune:… des fichiers externes), les plafonds
 //   GET  /terrain/formulaires                   les versions publiées en service dans sa commune
 //   GET  /terrain/formulaires/versions/{id}     la définition d'une version en service (format siipi-formulaire/1)
+//   POST /terrain/formulaires/import            un XLSForm (.xlsx, .xls) importé depuis l'application : contrôle de F1, en service aussitôt dans la commune
 //   GET  /terrain/listes                        les listes servies et leur version
 //   GET  /terrain/listes/{nom}                  une liste (siipi_engins, siipi_circuits, siipi_points) ; siipi_personnel : non servie
 //   POST /terrain/collectes                     une collecte entière, en une transaction ; rejouée : « déjà reçue »
@@ -45,6 +46,7 @@ import {
   type TypeMediaTerrain,
 } from '../services/fichiers.js';
 import { CORRESPONDANCES_FICHIERS, enginDecritDe, type Definition, type EnginDecrit, type Noeud } from '../services/xlsform.js';
+import { conserverFichierFormulaire, corpsRefusFormulaire, lireFichierFormulaire } from '../services/fichierFormulaire.js';
 
 export const terrainRouter = Router();
 
@@ -274,6 +276,20 @@ export const collecteSchema = z
   })
   .strict();
 
+// L'import d'un formulaire depuis l'application (décision du 30/11/2026, partie 2) : le
+// nom du fichier, tel que le sélecteur du téléphone le donne, et son contenu. Ni code ni
+// titre de rechange : ils viennent du fichier (settings, sinon son nom), comme au portail.
+export const importFormulaireTerrainSchema = z
+  .object({
+    nomFichier: z.string().trim().min(1).max(255).refine(sansOctetNul, OCTET_NUL),
+    contenu: z
+      .string()
+      .min(1, 'Le fichier est vide.')
+      .max(11_200_000, 'Fichier trop volumineux (8 Mo au plus).')
+      .regex(/^[A-Za-z0-9+/=\s]+$/, 'Contenu attendu en base64.'),
+  })
+  .strict();
+
 type Collecte = z.infer<typeof collecteSchema>;
 type Declaration = z.infer<typeof declarationMediaSchema>;
 
@@ -345,6 +361,73 @@ terrainRouter.get(
       throw new ApiError(404, 'Formulaire introuvable pour votre commune : il n’est pas (ou plus) en service. Synchronisez la liste des formulaires.');
     }
     res.json({ version_id: id, definition: definitionServie(l.definition) });
+  })
+);
+
+// ---------------------------------------------------------------------------
+// Un formulaire importé depuis l'application (décision du 30/11/2026, partie 2)
+// ---------------------------------------------------------------------------
+// LE MÊME CONTRÔLE QUE LE PORTAIL : le fichier (.xlsx ou .xls, reconnu dans ses
+// octets) passe lireXlsForm ; un refus rend chaque erreur avec sa feuille et sa
+// ligne, et RIEN n'est gardé — ni ligne, ni fichier. Accepté, il devient un
+// formulaire COMMUNAL de la commune de l'agent, publié aussitôt
+// (app.terrain_importer_formulaire, migration 119) : le directeur le voit, marqué
+// « importé depuis l'application », et peut le retirer. Ce qui désigne une personne
+// est neutralisé par F1, comme au portail ; siipi_personnel n'est jamais servie.
+//
+// LE DÉPOSANT n'est porté que par la base (terrain_imports_formulaires), jamais par la
+// version ni par sa publication, et aucune réponse ne le rend.
+const IMPORT_TRADUCTIONS: Record<string, number> = { 'IMPORT_REFUSE: ': 409, 'TERRAIN_REFUSE: ': 401 };
+
+terrainRouter.post(
+  '/formulaires/import',
+  asyncHandler(async (req, res) => {
+    const d = importFormulaireTerrainSchema.parse(req.body);
+    const f = lireFichierFormulaire(d.contenu, { nomFichier: d.nomFichier });
+    if (!f.resultat.valide || !f.resultat.definition) {
+      res.status(422).json(corpsRefusFormulaire(f.resultat));
+      return;
+    }
+    const def = f.resultat.definition;
+    type Inscrit = { formulaire_id: string; version_id: string; numero: number; publie_le: string; deja_en_service: boolean };
+    let r: Inscrit;
+    try {
+      r = await withTransaction(async (client) => {
+        const l = (await client.query<Inscrit>(
+          `SELECT formulaire_id, version_id, numero, publie_le, deja_en_service
+             FROM app.terrain_importer_formulaire($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          [def.formulaire.id, def.formulaire.titre.fr ?? def.formulaire.id, def.formulaire.titre.ar, JSON.stringify(def),
+           JSON.stringify(f.resultat.avis), def.formulaire.version, d.nomFichier, f.chemin, f.sha256, f.octets.length]
+        )).rows[0];
+        // Le fichier s'écrit en dernier, dans la transaction : un refus de la base ne
+        // laisse aucun fichier sans ligne. Déjà en service : il est déjà sur le volume.
+        if (!l.deja_en_service) await conserverFichierFormulaire(f);
+        return l;
+      });
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      const m = (e as { message?: string }).message ?? '';
+      for (const [prefixe, statut] of Object.entries(IMPORT_TRADUCTIONS)) {
+        if (m.startsWith(prefixe)) throw new ApiError(statut, m.slice(prefixe.length).replace(/^./, (c) => c.toUpperCase()));
+      }
+      if ((e as { code?: string }).code === '23505') {
+        throw new ApiError(409, 'Un formulaire de ce code vient d’être importé dans votre commune : synchronisez les formulaires, puis importez de nouveau si besoin.');
+      }
+      throw e;
+    }
+    res.status(r.deja_en_service ? 200 : 201).json({
+      deja_en_service: r.deja_en_service,
+      formulaire: {
+        formulaire_id: r.formulaire_id,
+        version_id: r.version_id,
+        code: def.formulaire.id,
+        numero: r.numero,
+        titre: { fr: def.formulaire.titre.fr ?? def.formulaire.id, ar: def.formulaire.titre.ar },
+      },
+      format: f.format,
+      avis: f.resultat.avis,
+      resume: f.resultat.resume,
+    });
   })
 );
 

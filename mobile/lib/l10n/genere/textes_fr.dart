@@ -787,4 +787,84 @@ class TextesFr extends Textes {
   String filePretesNonEnvoyees(int nombre) {
     return 'Rien dans la file d\'envoi ; $nombre collecte(s) prête(s), non envoyée(s).';
   }
+
+  @override
+  String get importerFormulaire => 'Importer un formulaire';
+
+  @override
+  String get importerFormulaireAide =>
+      'Un XLSForm (.xlsx ou .xls) choisi dans les fichiers du téléphone. SIIPI le contrôle comme au portail ; s\'il passe, il est en service aussitôt pour votre commune.';
+
+  @override
+  String get importEnCours => 'Import en cours…';
+
+  @override
+  String importReussi(String titre, int numero) {
+    return 'Formulaire « $titre » importé (version $numero) : il est en service pour votre commune.';
+  }
+
+  @override
+  String importReussiSansSynchro(String titre, int numero) {
+    return 'Formulaire « $titre » importé (version $numero) : il apparaîtra à la prochaine synchronisation.';
+  }
+
+  @override
+  String importDejaEnService(String titre) {
+    return 'Ce fichier est déjà en service pour votre commune (« $titre ») : rien n\'a été ajouté.';
+  }
+
+  @override
+  String get importHorsReseau =>
+      'Pas de réseau : l\'import demande une connexion. Rien n\'est gardé en attente ; recommencez avec du réseau.';
+
+  @override
+  String get importExtension => 'Choisissez un classeur Excel (.xlsx ou .xls).';
+
+  @override
+  String get importTropGros =>
+      'Fichier trop volumineux : un formulaire pèse 8 Mo au plus.';
+
+  @override
+  String get importLectureImpossible =>
+      'Le fichier n\'a pas pu être lu sur le téléphone. Réessayez, ou copiez-le d\'abord dans la mémoire du téléphone.';
+
+  @override
+  String importRefuseServeur(String message) {
+    return 'Import refusé par SIIPI : $message';
+  }
+
+  @override
+  String get importRefuseTitre => 'Formulaire refusé';
+
+  @override
+  String importRefuseExplication(String fichier) {
+    return 'SIIPI a refusé « $fichier » : rien n\'est enregistré. Corrigez chaque point dans le tableur, puis importez de nouveau.';
+  }
+
+  @override
+  String importNombreErreurs(int nombre) {
+    return '$nombre erreur(s)';
+  }
+
+  @override
+  String get importLieuClasseur => 'Le classeur';
+
+  @override
+  String importLieuFeuille(String feuille) {
+    return 'Feuille $feuille';
+  }
+
+  @override
+  String importLieuLigne(String feuille, int ligne) {
+    return 'Feuille $feuille, ligne $ligne';
+  }
+
+  @override
+  String importLieuColonne(String colonne) {
+    return 'colonne $colonne';
+  }
+
+  @override
+  String get importMessagesEnFrancais =>
+      'Les messages de SIIPI sont rédigés en français.';
 }

@@ -91,6 +91,16 @@ class FauxServeur {
   /// Répond 403 à la définition de formulaire.
   bool definitionRefusee = false;
 
+  /// L'import d'un formulaire depuis l'application (décision du 30/11/2026,
+  /// partie 2) : les corps reçus, les formulaires inscrits (en service aussitôt),
+  /// et, posées par un essai, les erreurs du contrôle qui le refusent (422).
+  final List<Map<String, dynamic>> importsRecus = [];
+  final List<Map<String, dynamic>> formulairesImportes = [];
+  final Map<String, Map<String, dynamic>> definitionsImportees = {};
+  final Map<String, String> empreintesImportees = {};
+  List<Map<String, dynamic>>? erreursImport;
+  String? refusImport;
+
   Future<void> demarrer() async {
     _serveur = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     _serveur.listen(_traiter);
@@ -170,6 +180,7 @@ class FauxServeur {
         return await _repondre(r, 200, {
           'formulaires': [
             {'version_id': versionId, 'formulaire_id': 'formulaire-ref', 'code': 'collecte_donnees_primaires', 'numero': 1, 'titre': definition['formulaire']['titre']},
+            ...formulairesImportes,
           ],
         });
       }
@@ -177,6 +188,49 @@ class FauxServeur {
         requetesDefinition++;
         if (definitionRefusee) return await _repondre(r, 403, {'error': 'Formulaire non affecté à votre commune.'});
         return await _repondre(r, 200, {'definition': definition});
+      }
+      final versionImportee = RegExp(r'^/terrain/formulaires/versions/([^/]+)$').firstMatch(chemin);
+      if (r.method == 'GET' && versionImportee != null && definitionsImportees.containsKey(versionImportee.group(1))) {
+        return await _repondre(r, 200, {'definition': definitionsImportees[versionImportee.group(1)]});
+      }
+      if (r.method == 'POST' && chemin == '/terrain/formulaires/import') {
+        final j = jsonDecode(await utf8.decodeStream(r)) as Map<String, dynamic>;
+        importsRecus.add(j);
+        // Comme le schéma strict de SIIPI : une clé de plus est refusée.
+        if (j.keys.toSet().difference({'nomFichier', 'contenu'}).isNotEmpty) {
+          return await _repondre(r, 400, {'error': 'Clé inconnue dans le corps.'});
+        }
+        if (refusImport != null) return await _repondre(r, 409, {'error': refusImport});
+        if (erreursImport != null) {
+          return await _repondre(r, 422, {
+            'error': 'Formulaire refusé (${erreursImport!.length} erreurs) : ${erreursImport!.first['message']}',
+            'erreurs': erreursImport,
+            'avis': const [],
+          });
+        }
+        final empreinte = sha256.convert(base64Decode(j['contenu'] as String)).toString();
+        final deja = empreintesImportees[empreinte];
+        final numero = formulairesImportes.length + 1;
+        final vid = deja ?? 'version-importee-$numero';
+        if (deja == null) {
+          empreintesImportees[empreinte] = vid;
+          final code = 'formulaire_importe_$numero';
+          final titre = {'fr': 'Formulaire importé $numero', 'ar': 'استمارة مستوردة $numero'};
+          formulairesImportes.add({'version_id': vid, 'formulaire_id': 'f-$vid', 'code': code, 'numero': 1, 'titre': titre});
+          final def = jsonDecode(jsonEncode(definition)) as Map<String, dynamic>;
+          (def['formulaire'] as Map<String, dynamic>)['id'] = code;
+          (def['formulaire'] as Map<String, dynamic>)['titre'] = titre;
+          definitionsImportees[vid] = def;
+        }
+        final f = formulairesImportes.firstWhere((x) => x['version_id'] == vid);
+        final nom = (j['nomFichier'] as String).toLowerCase();
+        return await _repondre(r, deja == null ? 201 : 200, {
+          'deja_en_service': deja != null,
+          'formulaire': f,
+          'format': nom.endsWith('.xls') ? 'xls' : 'xlsx',
+          'avis': const [],
+          'resume': null,
+        });
       }
       if (r.method == 'GET' && chemin == '/terrain/listes') {
         return await _repondre(r, 200, {

@@ -190,7 +190,7 @@ import {
   modificationFormulaireSchema,
   retraitVersionSchema,
 } from '../routes/formulairesTerrain.routes.js';
-import { collecteSchema, declarationMediaSchema, LIMITES_TERRAIN, LISTES_SERVIES } from '../routes/terrain.routes.js';
+import { collecteSchema, declarationMediaSchema, importFormulaireTerrainSchema, LIMITES_TERRAIN, LISTES_SERVIES } from '../routes/terrain.routes.js';
 import { DESCRIPTION_TAG_RELEVES, inscrireRelevesTerrain, TAG_RELEVES } from './relevesTerrain.js';
 import {
   demandeCarteSchema,
@@ -10948,7 +10948,7 @@ const VersionFormulaire = registry.register(
     commune_id: z.string().nullable(),
     numero: z.number().int().openapi({ description: 'Numéro de SIIPI : 1, 2, 3… dans le formulaire.' }),
     etat: EtatVersion,
-    origine: z.enum(['televersement', 'copie', 'editeur']).openapi({ description: 'editeur : conçue dans l’éditeur de SIIPI (F1b) ; le fichier est le XLSForm que l’API en a écrit.' }),
+    origine: z.enum(['televersement', 'copie', 'editeur', 'import_application']).openapi({ description: 'editeur : conçue dans l’éditeur de SIIPI (F1b) ; le fichier est le XLSForm que l’API en a écrit. import_application : importée par un agent de terrain depuis l’application (décision du 30/11/2026), publiée aussitôt dans sa commune ; aucun auteur n’est rendu.' }),
     version_xlsform: z.string().nullable().openapi({ description: 'La valeur « version » de la feuille settings, telle quelle.' }),
     fichier_nom: z.string(),
     fichier_sha256: z.string(),
@@ -10992,6 +10992,7 @@ const FormulaireTerrain = registry.register(
     affecte_a_toutes: z.boolean(),
     communes_affectees: z.number().int(),
     affecte_sans_version: z.boolean().openapi({ description: 'Affecté, mais aucune version publiée : rien n’est en service, le téléphone ne reçoit rien.' }),
+    importe_application: z.boolean().openapi({ description: 'Une version au moins est née d’un import depuis l’application de terrain (décision du 30/11/2026). L’agent n’est jamais nommé.' }),
   })
 );
 const AffectationFormulaire = z.object({
@@ -11405,6 +11406,16 @@ const Progression = z.object({
   recu: z.boolean().optional().openapi({ description: 'Le média est complet, son empreinte vérifiée, stocké.' }),
   empreinte_ecartee: z.boolean().optional().openapi({ description: 'Le média complet n’avait pas l’empreinte déclarée : écarté, il repart de zéro.' }),
 });
+const ImportFormulaireTerrain = z.object({
+  deja_en_service: z.boolean().openapi({ description: 'true : le même fichier (même empreinte) est déjà en service dans la commune ; rien n’a été créé.' }),
+  formulaire: z.object({
+    formulaire_id: z.string().uuid(), version_id: z.string().uuid(), code: z.string(), numero: z.number().int(),
+    titre: z.object({ fr: z.string(), ar: z.string().nullable() }),
+  }),
+  format: z.enum(['xlsx', 'xls']).openapi({ description: 'Le format reconnu dans les octets du fichier.' }),
+  avis: z.array(ConstatFormulaire),
+  resume: ResumeFormulaire,
+});
 const REPONSES_TERRAIN = {
   401: json(Erreur, 'Jeton absent ou expiré, ou compte désactivé, retiré ou changé de rôle : reconnectez-vous.'),
   403: json(Erreur, 'Un autre rôle que agent_terrain.'),
@@ -11444,6 +11455,28 @@ registry.registerPath({
   security: SECURISE,
   request: { params: pVersionTerrain },
   responses: { 200: json(z.object({ version_id: z.string().uuid(), definition: z.record(z.any()) }), 'Définition.'), ...REPONSES_TERRAIN, 404: REPONSES_COMMUNES[404] },
+});
+registry.registerPath({
+  method: 'post', path: '/terrain/formulaires/import', tags: [TAG_TERRAIN],
+  summary: 'Importer un formulaire (XLSForm .xlsx ou .xls) depuis l’application',
+  description:
+    `${AGENT_SEUL} Décision du 30/11/2026, partie 2. Le fichier (base64 ; .xlsx, ou .xls Excel 97-2003, reconnu dans ses octets et non par son nom) passe le MÊME ` +
+    'contrôle que le portail (F1) : un refus rend chaque erreur avec sa feuille et sa ligne, et rien n’est gardé. Accepté, il devient un formulaire communal de la ' +
+    'commune de l’agent, publié aussitôt (en service pour elle seule) ; le directeur le voit dans « Formulaires de terrain », marqué « importé depuis l’application », ' +
+    'et peut le retirer. Le même fichier (même empreinte) déjà en service : 200 « deja_en_service », rien n’est créé. Ce qui désigne une personne est neutralisé ' +
+    '(F1) ; siipi_personnel n’est jamais servie. Le déposant n’est porté que par la base et n’est rendu par aucune réponse.',
+  security: SECURISE,
+  request: { body: { content: { 'application/json': { schema: importFormulaireTerrainSchema } } } },
+  responses: {
+    201: json(ImportFormulaireTerrain, 'Formulaire inscrit et mis en service dans la commune de l’agent.'),
+    200: json(ImportFormulaireTerrain, 'Le même fichier est déjà en service dans la commune : rien n’a été créé.'),
+    ...REPONSES_TERRAIN,
+    400: json(Erreur, 'Corps hors du schéma (une clé inconnue est refusée), fichier vide ou contenu qui n’est pas du base64.'),
+    409: json(Erreur, 'Le code du formulaire est celui d’un formulaire conçu dans SIIPI par la commune, ou d’un formulaire de la FNCT en service dans la commune : changez form_id.'),
+    413: json(Erreur, 'Fichier de plus de 8 Mo.'),
+    422: json(RefusFormulaire, 'Formulaire refusé par le contrôle de F1 (ou fichier qui n’est pas un classeur, classeur chiffré ou illisible) : chaque erreur nomme sa feuille et sa ligne. Rien n’est enregistré.'),
+    503: json(Erreur, 'Le volume de stockage n’a pas pu recevoir le fichier : rien n’est enregistré.'),
+  },
 });
 registry.registerPath({
   method: 'get', path: '/terrain/listes', tags: [TAG_TERRAIN],
