@@ -20,9 +20,16 @@
 // Sa feuille settings ne porte ni form_id ni form_title : le code et les titres
 // viennent d'ici.
 //
-// REJOUABLE. Le fichier de la version publiée ne crée rien ; un autre fichier —
-// nouveau, ou celui d'une version retirée qui revient — devient la version
-// suivante, publiée, et la précédente est retirée (« Remplacée par la version n »).
+// REJOUABLE, ET LA FNCT DÉCIDE APRÈS LUI. Le fichier de la version publiée ne crée
+// rien. Le seed ne remplace QUE la version publiée qu'il connaît — celle dont le
+// fichier est nommé dans `remplace`, avec le motif de ce remplacement : le fichier
+// devient alors la version suivante, publiée, et la précédente est retirée
+// (« Remplacée par la version n — motif »). Toute autre situation est une décision
+// de la FNCT au portail, que le seed ne défait pas : une version retirée sans
+// remplaçante (le formulaire suspendu) ne revient pas, une version publiée par la
+// FNCT n'est pas retirée — sans quoi chaque mise à jour, production comprise,
+// remettrait en service un formulaire retiré, ou retirerait sa version corrigée
+// sous un motif qui n'est pas le sien. Le seed le dit, et laisse.
 // Une version retirée ne se republie pas : elle reste ce qu'elle a été.
 // Le fichier d'origine est écrit sur le volume, rangé par son empreinte, comme
 // par la route de téléversement.
@@ -46,16 +53,13 @@ const FORMULAIRES_TYPES = [
     code: 'collecte_donnees_primaires',
     titreFr: 'Collecte des données primaires',
     titreAr: 'جمع المعطيات الأولية',
-    // Le motif du retrait de la version précédente, quand CE fichier la remplace.
-    // Il est lié à l'empreinte du fichier qui remplace : un fichier changé plus
-    // tard n'hériterait pas d'un motif qui ne serait plus le sien.
-    remplacements: [
+    // Les versions publiées que CE fichier remplace, par l'empreinte de leur fichier,
+    // et le motif de chaque remplacement. Une version publiée dont le fichier n'est
+    // pas nommé ici n'est jamais retirée par le seed. (Le 26/11/2026, la version 2,
+    // b784cecb…, remplaçait la version 1 ; ce fichier n'est plus celui du seed.)
+    remplace: [
       {
         sha256: 'b784cecb7f76fd1376551f3ebc33379cf90729f97b89e03aeaf1ee56dd905814',
-        motif: 'décision du 26/11/2026 : la version 2 du formulaire de la FNCT ajoute, dans la branche « Collecte depuis le terrain », l’engin de la liste (engin_terrain) ; sans lui, aucune trace ne pouvait y partir.',
-      },
-      {
-        sha256: '534bba4fa428dc3b9cb0ff1346e7f18d11a6d49236579b9e6ea34cb2ef921847',
         motif: 'décision du 30/11/2026 : la version 1 du formulaire de la FNCT redevient le formulaire de référence ; dans la branche « Collecte depuis le terrain », aucune liste d’engin n’est affichée, le type et les chiffres du matricule décrivent l’engin, que la commune rattache (Relevés de terrain).',
       },
     ],
@@ -82,12 +86,21 @@ export async function seedFormulairesTypes(client: pg.PoolClient): Promise<void>
     let form = (await client.query<{ id: string }>(
       'SELECT id FROM formulaires_terrain WHERE commune_id IS NULL AND code = $1 AND deleted_at IS NULL', [code]
     )).rows[0];
-    // « Déjà chargé » : la version PUBLIÉE porte ce fichier. Une version retirée qui
-    // le porte ne suffit pas : le 30/11/2026, la version 1 revient après la 2.
-    if (form && (await client.query(
-      `SELECT 1 FROM formulaires_terrain_versions WHERE formulaire_id = $1 AND fichier_sha256 = $2 AND etat = 'publie'`, [form.id, sha]
-    )).rowCount) {
+    const publiee = form
+      ? (await client.query<{ id: string; numero: number; fichier_sha256: string }>(
+          `SELECT id, numero, fichier_sha256 FROM formulaires_terrain_versions WHERE formulaire_id = $1 AND etat = 'publie'`, [form.id]
+        )).rows[0]
+      : undefined;
+    const remplacement = publiee ? t.remplace.find((x) => x.sha256 === publiee.fichier_sha256) : undefined;
+    if (publiee?.fichier_sha256 === sha) {
       console.log(`[seed] Formulaire type ${code} : déjà chargé.`);
+    } else if (form && !publiee) {
+      // Aucune version en service : la FNCT l'a retiré. Le seed ne le remet pas.
+      console.log(`[seed] Formulaire type ${code} : aucune version en service (retiré au portail) ; le seed ne le republie pas.`);
+      continue;
+    } else if (publiee && !remplacement) {
+      // Une version que le seed ne connaît pas : publiée par la FNCT, elle reste.
+      console.log(`[seed] Formulaire type ${code} : la version ${publiee.numero} en service n'est pas un fichier du seed ; elle reste en service.`);
     } else {
       await ecrire(chemin, octets);
       if (!form) {
@@ -101,13 +114,13 @@ export async function seedFormulairesTypes(client: pg.PoolClient): Promise<void>
       const numero = (await client.query<{ n: number }>(
         'SELECT COALESCE(max(numero), 0) + 1 AS n FROM formulaires_terrain_versions WHERE formulaire_id = $1', [form.id]
       )).rows[0].n;
-      await client.query(
-        `UPDATE formulaires_terrain_versions SET etat = 'retire', retire_le = now(), motif_retrait = $2
-          WHERE formulaire_id = $1 AND etat = 'publie'`,
-        [form.id, ((m) => (m ? `Remplacée par la version ${numero} — ${m}` : `Remplacée par la version ${numero}.`))(
-          t.remplacements.find((r) => r.sha256 === sha)?.motif
-        )]
-      );
+      if (publiee && remplacement) {
+        await client.query(
+          `UPDATE formulaires_terrain_versions SET etat = 'retire', retire_le = now(), motif_retrait = $2
+            WHERE id = $1 AND etat = 'publie'`,
+          [publiee.id, `Remplacée par la version ${numero} — ${remplacement.motif}`]
+        );
+      }
       await client.query(
         `INSERT INTO formulaires_terrain_versions
            (formulaire_id, numero, etat, origine, definition, avis, version_xlsform, fichier_nom, fichier_chemin, fichier_sha256, fichier_taille, publie_le)
