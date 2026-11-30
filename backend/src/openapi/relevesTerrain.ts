@@ -144,7 +144,14 @@ const FicheReleve = z.object({
       instance_id: z.string().uuid().nullable(), valeur: z.string(), issue: z.enum(['en_attente', 'accepte', 'rapproche', 'rejete']),
       registre_id: z.string().nullable(), rapproche_de: z.string().nullable(), motif: z.string().nullable(), decide_le: instant.nullable(),
       engin_decrit: z
-        .object({ type: z.string(), matricule: z.string() })
+        .object({
+          type: z.string().openapi({ description: 'Le nom du choix, tel que reçu (OTHER, benne…).' }),
+          type_libelle: z
+            .object({ fr: z.string().nullable(), ar: z.string().nullable() })
+            .nullable()
+            .openapi({ description: 'Le libellé de ce choix dans la version du formulaire (« Autre » pour OTHER), à montrer à sa place ; null si la version ne le connaît pas.' }),
+          matricule: z.string(),
+        })
         .nullable()
         .openapi({ description: 'L’engin décrit par l’agent (type choisi et chiffres du matricule, décision du 30/11/2026) ; null pour un « autre » ou un identifiant inconnu.' }),
       candidats: z

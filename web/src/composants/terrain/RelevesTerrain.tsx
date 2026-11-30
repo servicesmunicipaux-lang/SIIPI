@@ -57,10 +57,15 @@ const PAGE = 100;
 // provenance de tracé) sont traduites aussi ; le code « texte » porte un avis
 // que l'API n'a pas su coder, montré tel quel.
 function useTexteAvis() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (a: AvisReleveTerrain): string => {
     if (a.code === 'texte') return String(a.valeurs.texte ?? '');
     const v: Record<string, string | number> = { ...a.valeurs };
+    // Le type d'un engin décrit : le libellé de son choix dans la langue de
+    // l'écran (type_fr, type_ar), jamais son nom brut (« OTHER »).
+    if (a.code === 'engin_decrit') {
+      v.type = (i18n.language.startsWith('ar') ? (v.type_ar ?? v.type_fr) : (v.type_fr ?? v.type_ar)) ?? v.type;
+    }
     for (const cle of ['declare', 'releve', 'retenu'] as const) {
       if (typeof v[cle] === 'string') {
         const code = String(v[cle]);
@@ -838,13 +843,16 @@ function Elements({ fiche, communeId, decide, enCours, decider }: {
 function EnginDecrit({ element, actif, enCours, rapprocher }: {
   element: Fiche['elements'][number]; actif: boolean; enCours: boolean; rapprocher: (id: string) => Promise<void>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const d = element.engin_decrit!;
+  // Le libellé du choix dans la langue de l'écran (« Autre », pas « OTHER ») ;
+  // le nom brut seulement si la version du formulaire ne le connaît pas.
+  const type = (i18n.language.startsWith('ar') ? (d.type_libelle?.ar ?? d.type_libelle?.fr) : (d.type_libelle?.fr ?? d.type_libelle?.ar)) ?? d.type;
   const concorde = (c: Fiche['elements'][number]['candidats'][number]) =>
     c.type_concorde === null ? 'inconnu' : c.type_concorde ? 'vrai' : 'faux';
   return (
     <div className="space-y-1 rounded-md bg-ardoise-50 p-2">
-      <p>{t('relevesTerrain.enginDecrit', { type: d.type, matricule: d.matricule })}</p>
+      <p>{t('relevesTerrain.enginDecrit', { type, matricule: d.matricule })}</p>
       {element.candidats.length === 0 ? (
         <p className="text-xs text-ardoise-600">{t('relevesTerrain.aucunCandidat')}</p>
       ) : (

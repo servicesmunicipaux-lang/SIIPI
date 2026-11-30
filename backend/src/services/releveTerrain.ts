@@ -19,6 +19,7 @@
 
 import type pg from 'pg';
 import type { TypePoint } from './kml.js';
+import { enginDecritDe, type Definition, type Libelle, type Noeud } from './xlsform.js';
 
 export const TYPES_POINT: TypePoint[] = [
   'porte_a_porte', 'point_de_collecte', 'debut_collecte', 'fin_collecte', 'point_noir',
@@ -79,6 +80,30 @@ const AVIS_DEPOT: [RegExp, string, string[]][] = [
   [/^Le voyage « (.+) » n’est pas un numéro de 1 à 20 : /, 'voyage_invalide', ['valeur']],
   [/^(\d+) points? de la trace hors de Tunisie : /, 'trace_hors_tunisie', ['n']],
 ];
+
+/**
+ * Le libellé du choix `valeur` de la question du TYPE de l'engin décrit, tel que la
+ * version du formulaire le porte (« Autre » pour OTHER) ; null si la définition ne
+ * décrit pas d'engin ou ne connaît pas ce choix. Une définition gardée avant le
+ * 30/11/2026 ne porte pas `engin_decrit` : il se repère sur ses nœuds, comme au
+ * téléchargement (definitionServie).
+ */
+export function libelleTypeDecrit(definition: unknown, valeur: string): Libelle | null {
+  const d = definition as Partial<Definition> | null;
+  if (!d || typeof d !== 'object' || !Array.isArray(d.questions)) return null;
+  const decrit = d.engin_decrit !== undefined ? d.engin_decrit : enginDecritDe(d.questions, d.troncon ?? null);
+  if (!decrit) return null;
+  const chercher = (l: Noeud[]): Noeud | null => {
+    for (const n of l) {
+      if (n.nom === decrit.type) return n;
+      const e = n.enfants ? chercher(n.enfants) : null;
+      if (e) return e;
+    }
+    return null;
+  };
+  const liste = chercher(d.questions)?.liste;
+  return (liste && d.listes?.[liste]?.find((c) => c.nom === valeur)?.libelle) || null;
+}
 
 /** Un avis de la zone de dépôt, en code et valeurs. */
 export function coderAvisDepot(texte: string): Avis {
@@ -201,7 +226,7 @@ export interface ElementPropose {
    * 30/11/2026) ; null pour un élément saisi après « autre » ou un identifiant
    * inconnu.
    */
-  engin_decrit: { type: string; matricule: string } | null;
+  engin_decrit: { type: string; type_libelle: Libelle | null; matricule: string } | null;
   /**
    * Ce que SIIPI propose pour un engin décrit : les engins de la commune dont
    * l'immatriculation se termine par ces chiffres (app.engins_candidats_decrits).
@@ -405,6 +430,17 @@ export async function chargerReleve(client: Requete, id: string): Promise<Releve
     )
   ).rows[0];
   if (!s) return null;
+  // La définition de la version : les libellés des choix (le type d'un engin décrit).
+  const definition = (await client.query('SELECT definition FROM formulaires_terrain_versions WHERE id = $1', [s.formulaire_version_id]))
+    .rows[0]?.definition ?? null;
+  // Le type d'un engin décrit se dit par le libellé de son choix, jamais par son nom
+  // brut (« OTHER » pour « Autre ») : l'avis porte les deux langues, l'écran choisit.
+  const avisCode = (texte: string): Avis => {
+    const a = coderAvisDepot(texte);
+    if (a.code !== 'engin_decrit') return a;
+    const l = libelleTypeDecrit(definition, String(a.valeurs.type));
+    return l ? avis(a.code, { ...a.valeurs, ...(l.fr ? { type_fr: l.fr } : {}), ...(l.ar ? { type_ar: l.ar } : {}) }) : a;
+  };
 
   const [reponses, trace, troncons, points, medias, elements, renvois, decisions, corrections, rattachements] = await Promise.all([
     client.query(
@@ -541,7 +577,7 @@ export async function chargerReleve(client: Requete, id: string): Promise<Releve
       ...s,
       commence_le: iso(s.commence_le)!, termine_le: iso(s.termine_le)!, recu_le: iso(s.recu_le)!,
       trace_commencee_le: iso(s.trace_commencee_le), trace_arretee_le: iso(s.trace_arretee_le),
-      avis: (Array.isArray(s.avis) ? s.avis : []).map((a: unknown) => coderAvisDepot(String(a))),
+      avis: (Array.isArray(s.avis) ? s.avis : []).map((a: unknown) => avisCode(String(a))),
     },
     reponses: reponsesDe((r) => r.porteur === 'session'),
     trace: traceLue,
@@ -552,7 +588,9 @@ export async function chargerReleve(client: Requete, id: string): Promise<Releve
       elements.rows.map(async ({ engin_type_decrit, engin_matricule_decrit, ...e }: any): Promise<ElementPropose> => ({
         ...e,
         decide_le: iso(e.decide_le),
-        engin_decrit: engin_matricule_decrit ? { type: engin_type_decrit, matricule: engin_matricule_decrit } : null,
+        engin_decrit: engin_matricule_decrit
+          ? { type: engin_type_decrit, type_libelle: libelleTypeDecrit(definition, engin_type_decrit), matricule: engin_matricule_decrit }
+          : null,
         // Proposés tant que la commune n'a pas décidé, et rappelés ensuite :
         // la fiche montre ce qui lui était proposé à côté de ce qu'elle a fait.
         candidats: engin_matricule_decrit

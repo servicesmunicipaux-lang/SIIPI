@@ -42467,7 +42467,13 @@ export interface paths {
                                 decide_le: string | null;
                                 /** @description L’engin décrit par l’agent (type choisi et chiffres du matricule, décision du 30/11/2026) ; null pour un « autre » ou un identifiant inconnu. */
                                 engin_decrit: {
+                                    /** @description Le nom du choix, tel que reçu (OTHER, benne…). */
                                     type: string;
+                                    /** @description Le libellé de ce choix dans la version du formulaire (« Autre » pour OTHER), à montrer à sa place ; null si la version ne le connaît pas. */
+                                    type_libelle: {
+                                        fr: string | null;
+                                        ar: string | null;
+                                    } | null;
                                     matricule: string;
                                 } | null;
                                 /** @description Ce que SIIPI propose pour un engin décrit : les engins de la commune dont l’immatriculation se termine par les chiffres saisis — tous, aucun choisi. La commune rapproche ou rejette (decision) ; rien n’est rattaché d’office. */

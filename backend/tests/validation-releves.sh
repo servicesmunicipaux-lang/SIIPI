@@ -505,6 +505,7 @@ chk "la fiche : l'engin décrit (type, chiffres), en attente, et les deux engins
     "$(el "['engin_decrit']['type']")|$(el "['engin_decrit']['matricule']")|$(el "['issue']")|$(val "','.join(f\"{c['id']}:{c['type_concorde']}\" for c in [e for e in d['elements'] if e['id'] == '$ED'][0]['candidats'])")|$(el "['rapproche_de']")|$(val "d['session']['engin_id']")"
 chk "son avis est codé (engin_decrit, type et chiffres), dit en français ou en arabe par l'écran" "benne|$CHIFFRES_F6" \
     "$(val "[a for a in d['session']['avis'] if a['code'] == 'engin_decrit'][0]['valeurs']['type'] + '|' + [a for a in d['session']['avis'] if a['code'] == 'engin_decrit'][0]['valeurs']['matricule']")"
+chk "le type se dit par le libellé de son choix dans la version (FR et AR), pas par son nom brut ; l'avis aussi" "Benne|شاحنة|Benne|شاحنة"     "$(el "['engin_decrit']['type_libelle']['fr']")|$(el "['engin_decrit']['type_libelle']['ar']")|$(val "[a for a in d['session']['avis'] if a['code'] == 'engin_decrit'][0]['valeurs']['type_fr'] + '|' + [a for a in d['session']['avis'] if a['code'] == 'engin_decrit'][0]['valeurs']['type_ar']")"
 chk "la FNCT lit les candidats, mais ne décide pas (403) ; le directeur de B ne voit pas la collecte (404)" "2|403|404" \
     "$(envoyer GET "/releves-terrain/$C5" "$T_F" >/dev/null; el "['candidats'].__len__()")|$(envoyer POST "/releves-terrain/elements/$ED/decision" "$T_F" "$(json "{\"issue\":\"rapproche\",\"reference\":\"$EN_A\"}")")|$(envoyer GET "/releves-terrain/$C5" "$T_DB")"
 envoyer POST "/releves-terrain/$C5/validation" "$T_DA" >/dev/null
