@@ -12,9 +12,9 @@ La définition est gardée avec sa version (`formulaires_terrain_versions.defini
 pour être rouvert dans Kobo ; l'application ne le lit jamais.
 
 Le contenu admis est le sous-ensemble arrêté au cadrage (`F0_CADRAGE.md` § 3) et ses conventions (§ 4), lus depuis le 16/11/2026 de façon à
-**accepter tel quel le formulaire de la FNCT** (`formulaire_reference/collecte_donnees_primaires_fnct.xlsx`, export Kobo ; depuis le
-26/11/2026, sa version 2, qui ajoute `engin_terrain` à la branche « Collecte depuis le terrain » — la version 1 est dans
-`formulaire_reference/archives/`). Ce qui en sort est
+**accepter tel quel le formulaire de la FNCT** (`formulaire_reference/collecte_donnees_primaires_fnct.xlsx`, export Kobo ; du 26/11 au
+30/11/2026, sa version 2, qui ajoutait `engin_terrain` à la branche « Collecte depuis le terrain » ; depuis le 30/11/2026, de nouveau
+sa version 1, où cette branche **décrit** l'engin, § 5.1 — la version 2 est dans `formulaire_reference/archives/`). Ce qui en sort est
 **refusé au téléversement**, avec la feuille, la ligne et la raison : une définition enregistrée ne contient donc jamais un type, une colonne ou
 une fonction que l'application n'aurait pas à lire. Ce qui désigne une personne n'est pas refusé : il est **neutralisé** (§ 8) — présent dans
 la définition, marqué, jamais affiché, collecté ni envoyé.
@@ -36,6 +36,7 @@ la définition, marqué, jamais affiché, collecté ni envoyé.
              "reglage_kobo": "unset capture=location interval=5" },
   "troncon": null,
   "point": "group_yr3lt49",
+  "engin_decrit": { "type": "Type_d_engin", "matricule": "chiffres_matricule", "groupe": "group_kp8ox73" },
   "neutralises": [ { "nom": "username", "ligne": 6, "type": "username", "motif_fr": "…", "motif_ar": "…", "point_ouvert": "DECISIONS_2026-11-12.md § 3, points ouverts 1 et 2" } ]
 }
 ```
@@ -55,6 +56,7 @@ la définition, marqué, jamais affiché, collecté ni envoyé.
 | `trace` | objet ou `null` | Les réglages du trajet (§ 5) ; `null` sans question `trajet`. |
 | `troncon` | texte ou `null` | Le nom du groupe des questions de tronçon (`troncon`) s'il existe. |
 | `point` | texte ou `null` | Le nom du groupe répété des points : `point`, ou la répétition repérée par son `geopoint` (§ 5). |
+| `engin_decrit` | objet ou `null` | L'engin **décrit** par le formulaire (décision du 30/11/2026, § 5.1) : la question du type d'engin, celle du matricule, et leur groupe (`null` : la racine). `null` si le formulaire ne le décrit pas. Ajouté sans changer le numéro de format : une définition qui ne le porte pas est complétée par l'API au service (`definitionServie`), et l'application lit son absence comme `null`. |
 | `neutralises` | liste | Chaque élément neutralisé : `nom`, `ligne`, `type`, `motif_fr`, `motif_ar`, `point_ouvert` (§ 8). |
 
 Un **libellé** est toujours un objet `{ "fr": texte|null, "ar": texte|null }`. Un champ facultatif absent vaut `null` (jamais une chaîne vide).
@@ -145,16 +147,16 @@ SIIPI de la commune de l'agent, avec les colonnes que le formulaire emploie**, p
 | Fichier du formulaire | Liste SIIPI | Colonnes du fichier ← source dans SIIPI |
 |---|---|---|
 | `siipi_engins.csv`, `siipi_circuits.csv`, `siipi_points.csv` | la liste du même nom | chaque colonne du tableau ci-dessus, telle quelle |
-| `engins.csv` (formulaire de la FNCT : questions `engin` et, depuis la version 2, `engin_terrain`) | `siipi_engins` | `name` ← `name` ; `label` ← `label` ; `matricule` ← `immatriculation` ; `id_commune` ← `commune:code_municipalite` (le code municipal de la commune de l'agent, le même sur chaque ligne : celui des choix `commune` du formulaire) ; `type_engin` ← `type` |
+| `engins.csv` (formulaire de la FNCT : la question `engin` de la branche « Télécharger depuis la plateforme » ; `engin_terrain` dans la version 2, retirée le 30/11/2026) | `siipi_engins` | `name` ← `name` ; `label` ← `label` ; `matricule` ← `immatriculation` ; `id_commune` ← `commune:code_municipalite` (le code municipal de la commune de l'agent, le même sur chaque ligne : celui des choix `commune` du formulaire) ; `type_engin` ← `type_formulaire` (la catégorie du formulaire : `benne`, `tracteur`, sinon vide — `app.type_formulaire_engin`, migrations 117 et 118) |
 
 Chaque entrée de `fichiers` porte `fichier` (tel qu'écrit), `liste_siipi`, `colonnes` (colonne du fichier → source ; une source `commune:…` est
 une valeur de la commune) et `questions`. Un `pulldata` ou un `choice_filter` ne peut nommer qu'une colonne du fichier. **Un fichier absent de
 la table est refusé, nommé** (« le fichier vehicules.csv ne correspond à aucune liste servie par SIIPI »). **`personnel.csv` n'est jamais
 servi** : il porte des noms d'agents ; la question qui le nomme est neutralisée (§ 8). Le service lui-même (le CSV envoyé au téléphone)
-viendra en F2–F3 ; il suivra cette table. Constat : les choix `benne` et `tracteur` de la liste `type_engin` du formulaire de la FNCT ne sont
-pas des valeurs de `vehicules.type` (`benne_tasseuse`…) ; le filtre `type_engin=${type_engin}` ne retiendrait pas une benne tasseuse, ni
-celui d'`engin_terrain`, `type_engin=${Type_d_engin}` (version 2). À régler au service de la liste (F3) ou par la FNCT, pas en modifiant le
-formulaire sans décision écrite.
+viendra en F2–F3 ; il suivra cette table. Les choix `benne` et `tracteur` de la liste `type_engin` du formulaire de la FNCT ne sont
+pas des valeurs de `vehicules.type` (`benne_tasseuse`…) : depuis la migration 117, `type_engin` est servi depuis `type_formulaire`, la
+catégorie du formulaire, et le filtre `type_engin=${type_engin}` retient une benne tasseuse. **L'API sert la correspondance du jour**,
+pas celle figée à la publication (`definitionServie`, `terrain.routes.ts`).
 
 ## 5. La trace (`trace`) et les noms réservés
 
@@ -184,6 +186,37 @@ construit cette variante) — pyxform refuse `capture` et `interval` sur un `geo
 trace n'appartiendrait ni à la session ni à un engin (`DECISIONS_2026-11-12.md` § 3, non tranché).
 Une valeur `default` qui porte une fonction ou un `${…}` est contrôlée comme une expression (même liste de fonctions).
 L'agent peut changer l'intervalle sur le téléphone (F4). Un nom réservé employé pour autre chose est refusé.
+
+### 5.1 L'engin décrit (`engin_decrit`, décision du 30/11/2026)
+
+Une trace appartient à la collecte et à son engin (`DECISIONS_2026-11-12.md` § 3, point ouvert 1). Un engin est **désigné** (choisi
+dans une liste servie, `siipi_engins` ou `engins.csv`), **proposé** (« autre » précisé), ou, depuis la décision du 30/11/2026,
+**décrit** : le formulaire pose le type de l'engin et les chiffres de son matricule, sans liste. C'est la branche « Collecte depuis le
+terrain » du formulaire de la FNCT (version 1) : `Type_d_engin` (liste `mi5oe36` : benne, tracteur, « Autre » `OTHER`) et
+`chiffres_matricule` (« 4 à 6 chiffres du matricule »), dans le groupe `group_kp8ox73`.
+
+**La règle de repérage**, la même pour tout formulaire (`enginDecritDe`, `xlsform.ts`) : le premier groupe — ou la racine —, hors de
+toute répétition et hors du groupe `troncon`, qui porte **directement**, non neutralisées :
+
+- une question **`select_one`** (une liste de la feuille `choices`, jamais un fichier servi) dont le **nom**, ramené sans accents, sans
+  casse ni séparateurs, est `typedengin`, `typeengin`, `typedengins`, `typeengins` ou `typedelengin` (`Type_d_engin`, `type_engin`…) ;
+- une question **`text` ou `integer`** dont le nom ramené est `matricule`, `chiffresmatricule`, `chiffresdumatricule`, `matriculeengin`,
+  `matriculedelengin`, `immatriculation`, `chiffresimmatriculation` ou `chiffresdelimmatriculation`.
+
+Le repérage se fait par les **noms**, que Kobo écrit d'après le libellé et que l'éditeur de SIIPI propose : un libellé seul (« Type »,
+« Matricule ») nommerait aussi bien un type de point ou le matricule d'un agent, et aucune colonne XLSForm ne dit « cette question
+décrit l'engin » (une colonne ajoutée serait refusée par Kobo à la réouverture du fichier). Dans une répétition, l'engin changerait
+d'une instance à l'autre : il n'y est jamais repéré. Le contrôle le dit par un avis (« Lignes 50 et 53 : … décrivent l'engin »).
+Un formulaire sans description garde `engin_decrit = null` et le comportement d'avant.
+
+`engin_decrit` vaut `{ "type": nom, "matricule": nom, "groupe": nom|null }`. Une définition publiée avant le 30/11/2026 ne porte pas le
+champ : l'API le repère sur ses nœuds quand elle la sert au téléphone et quand elle reçoit une collecte (`definitionServie`).
+
+**Ce qu'en font l'application et SIIPI** (`API_TERRAIN.md` § 2.2) : un engin choisi dans une liste l'emporte toujours ; sinon, quand les
+deux questions sont posées (leur branche choisie), le trajet part dès que le type est choisi (« Autre » suffit, sans précision) **et**
+le matricule saisi en chiffres (1 à 12 ; les chiffres arabes orientaux sont lus en chiffres latins) ; ce qui manque est nommé (FR/AR).
+SIIPI reçoit la collecte sans engin, l'engin décrit devient un élément proposé, et **la commune le rattache** dans « Relevés de
+terrain » : SIIPI lui propose les engins dont l'immatriculation se termine par ces chiffres, aucun choisi d'office.
 
 ## 6. Expressions
 

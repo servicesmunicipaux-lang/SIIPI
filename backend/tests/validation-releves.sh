@@ -15,7 +15,10 @@
 # des bornes qui empiètent sur un tronçon voisin ou sortent de la trace ; un
 # point déplacé hors de Tunisie ; une décision reprise ; un geste sur une
 # collecte rejetée ; une date impossible ; un point sans type à l'intégration ;
-# « accepter » un élément déjà au registre ; une intégration sans le choix
+# « accepter » un élément déjà au registre ; une intégration tant qu'un engin
+# DÉCRIT (type et chiffres du matricule, décision du 30/11/2026) attend la
+# décision du directeur, qui choisit parmi les engins proposés par SIIPI ou
+# ailleurs, jamais d'office ; une intégration sans le choix
 # remplacer / compléter ; un prestataire qui lirait les tronçons d'un circuit
 # qui n'est pas le sien. Puis les lignes rouges (aucune colonne, aucun filtre par
 # agent ; l'auteur d'UNE collecte, pour le seul directeur, lecture journalisée ;
@@ -141,6 +144,12 @@ releve = {
     q('calculate', 'trajet_distance_m', calcul="''"),
     q('select_one_from_file', 'engin', 'Engin', 'الآلية', fichier='siipi_engins.csv'),
     q('select_one_from_file', 'circuit', 'Circuit', 'الدائرة', fichier='siipi_circuits.csv'),
+    # L'engin DÉCRIT (décision du 30/11/2026) : un type et les chiffres du matricule,
+    # dans un même groupe ; sans engin de la liste, la trace part avec lui.
+    q('groupe', 'engin_vu', 'Engin vu sur le terrain', 'الآلية المعاينة', enfants=[
+      q('select_one', 'type_engin', "Type d’engin", 'نوع الآلية', liste='types_engin'),
+      q('text', 'matricule', 'Chiffres du matricule', 'أرقام لوحة التسجيل'),
+    ]),
     q('groupe', 'troncon', 'Tronçon', 'المقطع', enfants=[
       q('select_one', 'mode_collecte', 'Type de collecte', 'نوع الجمع', liste='mode'),
     ]),
@@ -152,6 +161,8 @@ releve = {
   ],
   'listes': {
     'mode': [{'nom': 'porte_a_porte', 'libelle': L('Porte à porte', 'باب باب')}, {'nom': 'conteneurs', 'libelle': L('Conteneurs', 'حاويات')}],
+    'types_engin': [{'nom': 'benne', 'libelle': L('Benne', 'شاحنة')}, {'nom': 'tracteur', 'libelle': L('Tracteur', 'جرار')},
+                    {'nom': 'OTHER', 'libelle': L('Autre', 'أخرى')}],
     'type_point': [{'nom': 'point_noir', 'libelle': L('Point noir', 'نقطة سوداء')},
                    {'nom': 'point_de_collecte', 'libelle': L('Point de collecte', 'نقطة تجميع')},
                    {'nom': 'debut_collecte', 'libelle': L('Début de collecte', 'بداية الجمع')},
@@ -180,6 +191,8 @@ envoyer POST "/formulaires-terrain/versions/$VB/publication" "$T_DB" >/dev/null
 #            trace), le 3e point sans type.
 #   simple : celle qu'on rejette, et celle qu'on intègre ensuite en complément.
 #   b      : la collecte de B.
+#   decrit : aucun engin de la liste ; le type et les chiffres du matricule de
+#            EN_A le décrivent (décision du 30/11/2026).
 collecte() {
   python3 - "$1" "$2" "$3" "$EN_A" "$CI_PREVU" "$EN_B" <<'PYEOF'
 import json, sys, uuid
@@ -233,6 +246,12 @@ if variante == 'simple':
     c['objets_libres'] = []
 if variante == 'b':
     c['reponses']['engin'] = engin_b
+    c['objets_libres'] = []
+if variante == 'decrit':
+    # Aucun engin de la liste : le type et les chiffres du matricule le décrivent.
+    del c['reponses']['engin']
+    c['reponses']['type_engin'] = 'benne'
+    c['reponses']['matricule'] = __import__('os').environ['CHIFFRES_F6']
     c['objets_libres'] = []
 json.dump(c, open(sortie, 'w'), ensure_ascii=False)
 print(cid, t1, t2, i1, i2, i3, n1, n2)
@@ -317,11 +336,12 @@ const textes = [
   'Le circuit « C1 » (question circuit) n’est pas de la commune (retiré du registre ou transféré depuis la synchronisation ?) : la réponse est gardée et proposée à la commune, la collecte n’y est pas rattachée.',
   'Le voyage « 99 » n’est pas un numéro de 1 à 20 : la réponse est gardée, la session n’a pas de voyage.',
   '3 points de la trace hors de Tunisie : gardés tels quels, à vérifier.',
+  'L’engin est décrit (type « benne », matricule 123451), pas choisi dans une liste : il est proposé à la commune, qui le rattache à un engin de son registre ; la collecte n’y est pas rattachée d’office.',
 ];
 console.log(textes.map((x) => coderAvisDepot(x).code).join(','));
 TSEOF
-chk "chaque avis de la zone de dépôt (huit textes, sept avis.push dans terrain.routes.ts) a son code : aucun ne reste en « texte »" \
-    "7|horloge_anterieure,horloge_posterieure,fin_avant_debut,version_retiree,engin_hors_commune,circuit_hors_commune,voyage_invalide,trace_hors_tunisie" \
+chk "chaque avis de la zone de dépôt (neuf textes, huit avis.push dans terrain.routes.ts) a son code : aucun ne reste en « texte »" \
+    "8|horloge_anterieure,horloge_posterieure,fin_avant_debut,version_retiree,engin_hors_commune,circuit_hors_commune,voyage_invalide,trace_hors_tunisie,engin_decrit" \
     "$(grep -c 'avis.push(' src/routes/terrain.routes.ts)|$(npx tsx "$T/avis.ts" 2>&1 | tail -1)"
 chk "rien n'est rattaché tant que la commune ne l'a pas fait" "None|None" \
     "$(val "[m for m in d['medias'] if m['id'] == '$N1'][0]['rattachement']")|$(val "[m for m in d['medias'] if m['id'] == '$N2'][0]['rattachement']")"
@@ -465,6 +485,33 @@ chk "le trajet relevé, qui n'existe que dans le tronçon, se lit par l'API du c
     "$(envoyer GET "/circuits/$CI_PREVU/troncons" "$T_DA")|$(val "len(d)")|$(val "d[0]['mode_collecte']")"
 chk "une collecte intégrée : ses éléments ne se décident plus (409), même en base" "409|1" \
     "$(envoyer POST "/releves-terrain/elements/$ELC/decision" "$T_DA" "$(json '{"issue":"rejete","motif":"TEST trop tard"}')")|$(val "int('ne se décident plus' in d['error'])")"
+
+echo
+echo "8 bis. L'engin décrit (décision du 30/11/2026) : SIIPI propose, le directeur décide, rien d'office"
+# Un second engin de A dont l'immatriculation finit par les mêmes chiffres, d'un
+# autre type : deux candidats, aucun choisi.
+EN_JUMEAU="test_f6_jumeau_$SUF"
+$PSQL -c "INSERT INTO vehicules (id, registration, commune_id, type, capacity_m3, etat) VALUES
+            ('$EN_JUMEAU', 'TEST-F6-J-$SUF-1', '$A', 'tracteur', 6, 'en_service')" >/dev/null
+export CHIFFRES_F6="$(sql "SELECT right(regexp_replace(registration, '[^0-9]', '', 'g'), 6) FROM vehicules WHERE id = '$EN_A'")"
+read -r C5 _ _ _ _ _ _ _ < <(collecte "$T/c5.json" decrit "$VA")
+chk "la collecte à engin décrit est reçue (201) ; la session n'a pas d'engin, il est proposé" "201|true|" \
+    "$(envoyer POST /terrain/collectes "$T_A" "$T/c5.json")|$(sql "SELECT engin_propose || '|' || coalesce(engin_id, '') FROM terrain_sessions WHERE id = '$C5'")"
+ED=$(sql "SELECT id FROM terrain_elements_proposes WHERE session_id = '$C5' AND nature = 'engin'")
+envoyer GET "/releves-terrain/$C5" "$T_DA" >/dev/null
+el() { val "[e for e in d['elements'] if e['id'] == '$ED'][0]$1"; }
+chk "la fiche : l'engin décrit (type, chiffres), en attente, et les deux engins de A qui finissent par ces chiffres — le même type d'abord, aucun choisi" \
+    "benne|$CHIFFRES_F6|en_attente|$EN_A:True,$EN_JUMEAU:False|None|None" \
+    "$(el "['engin_decrit']['type']")|$(el "['engin_decrit']['matricule']")|$(el "['issue']")|$(val "','.join(f\"{c['id']}:{c['type_concorde']}\" for c in [e for e in d['elements'] if e['id'] == '$ED'][0]['candidats'])")|$(el "['rapproche_de']")|$(val "d['session']['engin_id']")"
+chk "son avis est codé (engin_decrit, type et chiffres), dit en français ou en arabe par l'écran" "benne|$CHIFFRES_F6" \
+    "$(val "[a for a in d['session']['avis'] if a['code'] == 'engin_decrit'][0]['valeurs']['type'] + '|' + [a for a in d['session']['avis'] if a['code'] == 'engin_decrit'][0]['valeurs']['matricule']")"
+chk "la FNCT lit les candidats, mais ne décide pas (403) ; le directeur de B ne voit pas la collecte (404)" "2|403|404" \
+    "$(envoyer GET "/releves-terrain/$C5" "$T_F" >/dev/null; el "['candidats'].__len__()")|$(envoyer POST "/releves-terrain/elements/$ED/decision" "$T_F" "$(json "{\"issue\":\"rapproche\",\"reference\":\"$EN_A\"}")")|$(envoyer GET "/releves-terrain/$C5" "$T_DB")"
+envoyer POST "/releves-terrain/$C5/validation" "$T_DA" >/dev/null
+chk "validée, elle ne s'intègre pas tant que l'engin décrit attend la décision du directeur : 409, il est nommé" "409|1" \
+    "$(envoyer POST "/releves-terrain/$C5/integration" "$T_DA" "$(json '{"valider":true,"remplacerArrets":false}')")|$(val "int('benne · $CHIFFRES_F6' in d['error'])")"
+chk "le directeur rapproche l'engin décrit de celui qu'il reconnaît — le second candidat, d'un autre type : 200 ; la session reste telle que reçue" "200|rapproche|$EN_JUMEAU|" \
+    "$(envoyer POST "/releves-terrain/elements/$ED/decision" "$T_DA" "$(json "{\"issue\":\"rapproche\",\"reference\":\"$EN_JUMEAU\"}")")|$(val "d['issue']")|$(val "d['rapproche_de']")|$(sql "SELECT coalesce(engin_id, '') FROM terrain_sessions WHERE id = '$C5'")"
 
 echo
 echo "9. L'export (F6.7) et le journal (F6.8)"

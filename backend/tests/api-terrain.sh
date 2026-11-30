@@ -13,7 +13,9 @@
 # une à une en base), la liste siipi_personnel (« non servie », jamais vide), un
 # compte désactivé (relu à chaque requête), puis les collectes fautives — format,
 # clé inconnue (une personne), heure sans décalage, élément neutralisé, question
-# inconnue, trace sans engin, points numérotés avec un trou, note avec un
+# inconnue, trace sans engin ni désigné ni décrit, engin décrit à moitié (type
+# sans matricule, matricule sans type, matricule qui n'est pas en chiffres —
+# décision du 30/11/2026), points numérotés avec un trou, note avec un
 # fichier, fichier libre sans objet, version d'une autre commune, date qui
 # n'existe pas au calendrier, rangs et durée hors bornes, durée d'une photo,
 # point posé deux fois, deux médias pour une question, corps de plus de 64 Mo —
@@ -21,7 +23,9 @@
 # et leurs versions, aucun nom de chauffeur), la montée (collecte entière, rejeu,
 # médias par morceaux avec reprise, empreinte vérifiée, EXIF et métadonnées MP4
 # retirés, type contrôlé), l'autre commune, la version retirée, l'élément
-# proposé, l'engin désigné mais inconnu de la commune (proposé, pas refusé), une
+# proposé, l'engin désigné mais inconnu de la commune (proposé, pas refusé),
+# l'engin décrit par son type et ses chiffres (reçu, proposé, l'engin de la
+# commune dont l'immatriculation finit par ces chiffres proposé, rien d'office), une
 # longue trace au-delà du lecteur général de 12 Mo, une note arabe aux
 # diacritiques empilés, un WebM sans piste vidéo, le renvoi modifié consigné, et
 # les lignes rouges en base (aucune vue ni fonction ne joint le déposant aux
@@ -158,6 +162,9 @@ $PSQL -c "INSERT INTO vehicules (id, registration, commune_id, type, capacity_m3
             ('$EN_A', 'TEST-F2-$SUF-1', '$A', 'camion', 10, 'TEST Chauffeur Nomme', 'en_service'),
             ('$EN_PANNE', 'TEST-F2-$SUF-2', '$A', 'benne_tasseuse', 12, NULL, 'en_panne'),
             ('$EN_B', 'TEST-F2-$SUF-3', '$B', 'camion', 8, NULL, 'en_service');" >/dev/null
+# Les six derniers chiffres de l'immatriculation de EN_A : l'engin que l'agent
+# DÉCRIT dans la branche « Collecte depuis le terrain » (décision du 30/11/2026).
+export CHIFFRES_A="$(sql "SELECT right(regexp_replace(registration, '[^0-9]', '', 'g'), 6) FROM vehicules WHERE id = '$EN_A'")"
 CI_A=$(sql "INSERT INTO circuits (commune_id, nom, code, vehicule_id) VALUES ('$A', 'TEST Circuit F2', 'TF2', '$EN_A') RETURNING id")
 $PSQL -c "INSERT INTO points_collecte (circuit_id, commune_id, voyage, ordre, nom, type, geom, observation)
           VALUES ('$CI_A', '$A', 1, 1, 'TEST Point F2', 'point_de_collecte', ST_SetSRID(ST_MakePoint(10.18, 36.8), 4326), 'TEST observation libre');" >/dev/null
@@ -251,7 +258,7 @@ collecte() {
 import json, sys, uuid
 d, sortie, cid, version, variante, engin, engin_b = sys.argv[1:8]
 emp = {l.split()[0]: (l.split()[1], int(l.split()[2])) for l in open(f'{d}/empreintes')}
-ids = json.load(open(f'{d}/ids.json')) if variante not in ('complete', 'longue') and __import__('os').path.exists(f'{d}/ids.json') else {}
+ids = json.load(open(f'{d}/ids.json')) if variante not in ('complete', 'longue', 'decrit') and __import__('os').path.exists(f'{d}/ids.json') else {}
 def nouvel(nom):
     if nom not in ids: ids[nom] = str(uuid.uuid4())
     return ids[nom]
@@ -300,6 +307,18 @@ if v == 'sans_decalage': c['commence_le'] = '2026-11-19T08:40:12'
 if v == 'neutralise': c['reponses']['username'] = 'agent.test'
 if v == 'inconnue': c['reponses']['question_inexistante'] = 'x'
 if v == 'sans_engin': del c['reponses']['engin']
+# L'engin DÉCRIT (décision du 30/11/2026) : la branche « Collecte depuis le terrain »
+# de la version 1, sans liste d'engin ; le type et les chiffres du matricule.
+if v.startswith('decrit'):
+    c['reponses']['Comment_souhaitez_vous_aliment'] = 'collecte_depuis_le_terrain'
+    del c['reponses']['engin']
+    if v in ('decrit', 'decrit_type_seul', 'decrit_illisible'): c['reponses']['Type_d_engin'] = 'benne'
+    if v in ('decrit', 'decrit_matricule_seul'): c['reponses']['chiffres_matricule'] = __import__('os').environ['CHIFFRES_A']
+    if v == 'decrit_illisible': c['reponses']['chiffres_matricule'] = '12a4'
+if v == 'decrit':
+    # Une collecte à part (identifiants neufs) : la trace et ses tronçons seuls.
+    c['repetitions'], c['medias'], c['objets_libres'] = {}, [], []
+    c['trace']['points_poses'] = []
 if v == 'trou': c['trace']['points'][3]['rang'] = 7
 if v == 'note_fichier': c['objets_libres'][0].update({'type_mime': 'image/jpeg', 'taille': 10, 'sha256': '0' * 64})
 if v == 'libre_sans_objet': c['objets_libres'] = c['objets_libres'][:1] + c['objets_libres'][2:]
@@ -405,7 +424,9 @@ echo
 echo "3. Les collectes fautives : refusées, et rien n'est écrit"
 AVANT=$(compte_zone)
 for cas in "format|400|Format de collecte inconnu" "personne|400|Requête invalide" "sans_decalage|400|Requête invalide" \
-           "neutralise|422|neutralisé" "inconnue|422|ne désigne aucune question" "sans_engin|422|Une trace appartient à un engin" \
+           "neutralise|422|neutralisé" "inconnue|422|ne désigne aucune question" "sans_engin|422|ni décrit (type d’engin" \
+           "decrit_type_seul|422|manquent : saisissez-les" "decrit_matricule_seul|422|manque : choisissez-le" \
+           "decrit_illisible|422|ne s’écrit pas en chiffres seulement" \
            "trou|422|sans trou" "note_fichier|422|aucun fichier" "libre_sans_objet|422|n’est pas annoncé" \
            "troncon_reponse|422|n’appartient pas à cet endroit" "date_impossible|400|Requête invalide" "an_zero|400|Requête invalide" \
            "rang_enorme|400|Requête invalide" "instance_enorme|400|Requête invalide" "duree_enorme|400|Requête invalide" \
@@ -437,8 +458,8 @@ chk "les listes servies : trois, chacune avec sa version" "200|siipi_circuits,si
     "$(envoyer GET /terrain/listes "$T_A")|$(val "','.join(sorted(l['nom'] for l in d['listes'] if l['version']))")"
 envoyer GET /terrain/listes/siipi_engins "$T_A" >/dev/null
 VER_ENGINS=$(val "d['version']")
-chk "siipi_engins : l'engin en service seulement, les colonnes du cadrage, aucun nom de chauffeur" \
-    "$EN_A|capacite_m3,classe_collecte,immatriculation,label,name,type|0" \
+chk "siipi_engins : l'engin en service seulement, les colonnes du cadrage (et type_formulaire, migration 117), aucun nom de chauffeur" \
+    "$EN_A|capacite_m3,classe_collecte,immatriculation,label,name,type,type_formulaire|0" \
     "$(val "','.join(l['name'] for l in d['lignes'])")|$(val "','.join(sorted(d['lignes'][0]))")|$(grep -c 'Chauffeur' "$T/r.json")"
 chk "siipi_circuits et siipi_points : le circuit et son point, sans observation libre" "1|1|0" \
     "$(envoyer GET /terrain/listes/siipi_circuits "$T_A" >/dev/null; val "len(d['lignes'])")|$(envoyer GET /terrain/listes/siipi_points "$T_A" >/dev/null; val "len(d['lignes'])")|$(grep -c 'observation' "$T/r.json")"
@@ -593,6 +614,23 @@ chk "les onze tables de la zone de dépôt (renvois différents ; décisions, co
     "$(sql "SELECT count(*) FROM pg_class WHERE relname LIKE 'terrain\_%' AND relkind = 'r' AND relrowsecurity")|$(sql "SELECT count(*) FROM pg_class WHERE relname LIKE 'terrain\_%' AND relkind = 'r' AND relforcerowsecurity")"
 chk "une collecte reçue ne se modifie pas (en base)" 1 \
     "$($PSQL -c "UPDATE terrain_sessions SET voyage = 2 WHERE id = '$C1'" 2>&1 | grep -c TERRAIN_FIGE)"
+
+echo
+echo "8 bis. L'engin décrit (décision du 30/11/2026) : reçu, proposé, jamais rattaché d'office"
+# Un geste refusé par la contrainte de la migration 118, dans une transaction annulée.
+refus_contrainte() { $PSQL -c "BEGIN; $1; ROLLBACK;" 2>&1 | grep -c 'terrain_elements_proposes_engin_decrit'; }
+chk "le formulaire de la FNCT décrit l'engin, servi au téléphone (Type_d_engin, chiffres_matricule)" "Type_d_engin|chiffres_matricule" \
+    "$(envoyer GET "/terrain/formulaires/versions/$V2" "$T_A" >/dev/null; val "d['definition']['engin_decrit']['type'] + '|' + d['definition']['engin_decrit']['matricule']")"
+C4=$(python3 -c "import uuid;print(uuid.uuid4())")
+collecte "$T/c4.json" "$C4" "$V2" decrit
+chk "le type et les chiffres du matricule, aucun engin de la liste : la collecte et sa trace sont reçues" "201|5|1" \
+    "$(envoyer POST /terrain/collectes "$T_A" "$T/c4.json")|$(sql "SELECT count(*) FROM terrain_points_trace WHERE session_id = '$C4'")|$(val "int(any('L’engin est décrit' in a for a in d['avis']))")"
+chk "la session n'a pas d'engin, il est proposé ; l'élément proposé porte le type et les chiffres, en attente" "true||engin|siipi_engins|chiffres_matricule|benne|$CHIFFRES_A|en_attente" \
+    "$(sql "SELECT engin_propose || '|' || coalesce(engin_id, '') FROM terrain_sessions WHERE id = '$C4'")|$(sql "SELECT nature || '|' || liste_siipi || '|' || question || '|' || engin_type_decrit || '|' || engin_matricule_decrit || '|' || issue FROM terrain_elements_proposes WHERE session_id = '$C4'")"
+chk "SIIPI propose l'engin de A dont l'immatriculation se termine par ces chiffres (le même type : camion → benne), et lui seul" "$EN_A|t" \
+    "$(sql "SELECT string_agg(id || '|' || type_concorde::text, ',') FROM app.engins_candidats_decrits((SELECT id FROM terrain_elements_proposes WHERE session_id = '$C4'))")"
+chk "en base : un engin décrit porte son type ET ses chiffres, en chiffres seulement" "1|1" \
+    "$(refus_contrainte "UPDATE terrain_elements_proposes SET engin_matricule_decrit = NULL WHERE session_id = '$C4'")|$(refus_contrainte "UPDATE terrain_elements_proposes SET engin_matricule_decrit = '12a4' WHERE session_id = '$C4'")"
 
 echo
 echo "Aucune commune réelle n'a reçu de ligne ; le formulaire type est intact"
