@@ -185,6 +185,7 @@
   "interditTraceEnginDecritSansMatricule": "Saisissez d'abord les chiffres du matricule : avec le type d'engin, ils décrivent l'engin du trajet.",
   "interditTraceEnginDecritSansTypeNiMatricule": "Choisissez d'abord le type d'engin et saisissez les chiffres du matricule : ils décrivent l'engin du trajet.",
   "interditTraceEnginDecritMatriculeIllisible": "Le matricule s'écrit en chiffres seulement (sans le code) : corrigez-le pour lancer le trajet.",
+  "interditTraceEnginDecritMatriculeHorsContrainte": "Le matricule ne respecte pas la règle du formulaire (voyez sa question) : complétez-le pour lancer le trajet.",
   "interditTraceAutreCollecte": "Un trajet est déjà en cours pour une autre collecte : arrêtez-le d'abord.",
   "interditTracePosition": "Position refusée ou désactivée : autorisez-la pour enregistrer le trajet.",
   "interditTraceSansPoints": "Ce formulaire n'a pas de points à poser.",

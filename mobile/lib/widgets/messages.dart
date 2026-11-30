@@ -55,6 +55,7 @@ String texteTraceInterdite(Textes t, TraceInterdite e) => switch (e.motif) {
       MotifTraceInterdite.enginDecritSansMatricule => t.interditTraceEnginDecritSansMatricule,
       MotifTraceInterdite.enginDecritSansTypeNiMatricule => t.interditTraceEnginDecritSansTypeNiMatricule,
       MotifTraceInterdite.enginDecritMatriculeIllisible => t.interditTraceEnginDecritMatriculeIllisible,
+      MotifTraceInterdite.enginDecritMatriculeHorsContrainte => t.interditTraceEnginDecritMatriculeHorsContrainte,
       MotifTraceInterdite.autreCollecte => t.interditTraceAutreCollecte,
       MotifTraceInterdite.positionRefusee => t.interditTracePosition,
       MotifTraceInterdite.gpsDesactive => t.interditTraceGpsDesactive,

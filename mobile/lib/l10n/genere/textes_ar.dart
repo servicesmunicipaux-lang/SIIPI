@@ -565,6 +565,10 @@ class TextesAr extends Textes {
       'تُكتب لوحة التسجيل بالأرقام فقط (دون الرمز): صحّحها لبدء المسار.';
 
   @override
+  String get interditTraceEnginDecritMatriculeHorsContrainte =>
+      'لوحة التسجيل لا تحترم قاعدة الاستمارة (انظر سؤالها): أكملها لبدء المسار.';
+
+  @override
   String get interditTraceAutreCollecte =>
       'يوجد مسار قيد التسجيل لعملية جمع أخرى: أوقفه أولا.';
 

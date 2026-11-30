@@ -386,6 +386,19 @@ class MoteurFormulaire {
     }
   }
 
+  /// La contrainte de [n] appliquée à [valeur] (« . ») plutôt qu'à sa réponse
+  /// gardée : vrai sans contrainte, faux si elle n'est pas respectée ou ne se
+  /// lit pas. Sert à l'engin décrit, dont le matricule se lit en chiffres
+  /// latins (un clavier arabe écrit ١٢٣٤).
+  bool respecteContrainte(NoeudFormulaire n, String valeur, {int? index}) {
+    if (n.contrainte == null) return true;
+    try {
+      return enBooleen(evaluer(n.contrainte!, _Contexte(this, n, index, valeurPosee: valeur)));
+    } on ErreurExpression {
+      return false;
+    }
+  }
+
   String _evaluerTexte(String expr, NoeudFormulaire n, int? index, {required String cle}) {
     final v = _evaluer(expr, n, index, cle: cle);
     if (v == null) return '';
@@ -737,12 +750,16 @@ class MoteurFormulaire {
 }
 
 class _Contexte implements ContexteEvaluation {
-  _Contexte(this.moteur, this.noeud, this.index, {this.ligne});
+  _Contexte(this.moteur, this.noeud, this.index, {this.ligne, this.valeurPosee});
 
   final MoteurFormulaire moteur;
   final NoeudFormulaire noeud;
   final int? index;
   final Map<String, String>? ligne;
+
+  /// La valeur de « . » quand elle n'est pas la réponse gardée
+  /// ([MoteurFormulaire.respecteContrainte]).
+  final String? valeurPosee;
 
   DefinitionFormulaire get _def => moteur.definition;
 
@@ -766,7 +783,7 @@ class _Contexte implements ContexteEvaluation {
   }
 
   @override
-  String valeurCourante() => moteur._porteur(noeud, index)?[noeud.nom] ?? '';
+  String valeurCourante() => valeurPosee ?? moteur._porteur(noeud, index)?[noeud.nom] ?? '';
 
   @override
   int? positionRepetition() => noeud.repetition == null || index == null ? null : index! + 1;

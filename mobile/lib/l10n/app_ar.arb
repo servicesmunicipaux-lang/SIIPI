@@ -172,6 +172,7 @@
   "interditTraceEnginDecritSansMatricule": "أدخل أولا أرقام لوحة التسجيل: مع نوع الآلية تصف آلية المسار.",
   "interditTraceEnginDecritSansTypeNiMatricule": "اختر أولا نوع الآلية وأدخل أرقام لوحة التسجيل: فهي تصف آلية المسار.",
   "interditTraceEnginDecritMatriculeIllisible": "تُكتب لوحة التسجيل بالأرقام فقط (دون الرمز): صحّحها لبدء المسار.",
+  "interditTraceEnginDecritMatriculeHorsContrainte": "لوحة التسجيل لا تحترم قاعدة الاستمارة (انظر سؤالها): أكملها لبدء المسار.",
   "interditTraceAutreCollecte": "يوجد مسار قيد التسجيل لعملية جمع أخرى: أوقفه أولا.",
   "interditTracePosition": "الموقع مرفوض أو معطّل: اسمح به لتسجيل المسار.",
   "interditTraceSansPoints": "هذه الاستمارة لا تتضمن نقاطا للوضع.",

@@ -175,6 +175,12 @@ class ControleurCollecte extends ChangeNotifier {
     if (type.isEmpty) return MotifTraceInterdite.enginDecritSansType;
     if (matricule.isEmpty) return MotifTraceInterdite.enginDecritSansMatricule;
     if (!_chiffresMatricule.hasMatch(matricule)) return MotifTraceInterdite.enginDecritMatriculeIllisible;
+    // « Saisi » au sens du formulaire : sa contrainte tient (la version 1 de la
+    // FNCT exige 4 à 6 chiffres). Sans elle, le trajet partirait au premier
+    // chiffre tapé, et la commune recevrait à rattacher tous les engins dont
+    // l'immatriculation finit par ce chiffre. Le serveur ne lit pas les
+    // contraintes XLSForm : c'est au téléphone de la tenir.
+    if (!moteur.respecteContrainte(d.matricule, matricule)) return MotifTraceInterdite.enginDecritMatriculeHorsContrainte;
     return null;
   }
 

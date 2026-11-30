@@ -250,10 +250,19 @@ class Depot {
   // Formulaires et listes
   // -------------------------------------------------------------------------
 
-  Future<Set<String>> versionsConnues() async =>
-      (await db.query('formulaires', columns: ['version_id']))
-          .map((l) => l['version_id'] as String)
-          .toSet();
+  /// Les versions gardées telles que le serveur les sert aujourd'hui, qu'il est
+  /// inutile de retélécharger. Une définition gardée par une application
+  /// antérieure à la 0.7.0 ne porte pas le champ `engin_decrit` : le serveur l'y
+  /// pose depuis le 30/11/2026, même sur une version publiée avant (le repérage
+  /// est le sien, `definitionServie`). Sans la retélécharger, une copie
+  /// communale de la version 1 du formulaire de la FNCT, synchronisée avant la
+  /// mise à jour, garderait sa branche « Collecte depuis le terrain » sans
+  /// trajet : le type et le matricule ne décriraient aucun engin.
+  Future<Set<String>> versionsConnues() async => {
+        for (final l in await db.query('formulaires', columns: ['version_id', 'definition']))
+          if ((jsonDecode(l['definition'] as String) as Map<String, dynamic>).containsKey('engin_decrit'))
+            l['version_id'] as String,
+      };
 
   Future<void> enregistrerFormulaire({
     required String versionId,
@@ -266,21 +275,24 @@ class Depot {
     // Lue avant d'être gardée : une définition illisible ne doit jamais
     // arriver jusqu'à l'agent.
     DefinitionFormulaire.lire(definition);
-    await db.insert(
-      'formulaires',
-      {
-        'version_id': versionId,
-        'formulaire_id': formulaireId,
-        'code': code,
-        'numero': numero,
-        'titre_fr': titre.fr,
-        'titre_ar': titre.ar,
-        'definition': jsonEncode(definition),
-        'en_service': 1,
-        'telecharge_le': _maintenant,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    final ligne = {
+      'version_id': versionId,
+      'formulaire_id': formulaireId,
+      'code': code,
+      'numero': numero,
+      'titre_fr': titre.fr,
+      'titre_ar': titre.ar,
+      'definition': jsonEncode(definition),
+      'en_service': 1,
+      'telecharge_le': _maintenant,
+    };
+    // Une version déjà gardée se met à jour EN PLACE (définition retéléchargée,
+    // voir versionsConnues) : un remplacement l'effacerait d'abord, et les
+    // collectes qui s'y réfèrent tiennent à leur ligne.
+    await db.transaction((t) async {
+      final n = await t.update('formulaires', ligne, where: 'version_id = ?', whereArgs: [versionId]);
+      if (n == 0) await t.insert('formulaires', ligne);
+    });
   }
 
   /// Ce que le serveur ne sert plus n'est plus proposé pour une collecte

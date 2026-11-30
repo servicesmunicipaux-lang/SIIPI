@@ -1,5 +1,6 @@
 // Base locale, reprise d'une collecte, purge, synchronisation descendante et
 // session hors réseau.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -114,6 +115,31 @@ void main() {
       expect(b.serveur.requetesListe, 2);
       expect((await b.depot.sourceListes()).lignes('siipi_engins'), hasLength(1));
       expect((await b.depot.sourceListes()).commune(), {'id': 'commune-test', 'code_municipalite': '1111'});
+    });
+
+    test('une définition gardée avant la 0.7.0 (sans engin_decrit) se retélécharge une fois, en place', () async {
+      await b.connecterEtSynchroniser();
+      final versionId = (await b.depot.formulaires()).single.versionId;
+      // La définition telle qu'une application 0.6.x l'a gardée : sans le champ.
+      final ancienne = jsonDecode((await b.db.query('formulaires')).single['definition'] as String)
+          as Map<String, dynamic>
+        ..remove('engin_decrit');
+      await b.db.update('formulaires', {'definition': jsonEncode(ancienne)},
+          where: 'version_id = ?', whereArgs: [versionId]);
+      expect((await b.depot.definition(versionId)).enginDecrit, isNull);
+      // Une collecte commencée sous cette version tient à sa ligne.
+      await ControleurCollecte.nouvelle(
+          depot: b.depot, versionId: versionId, dossierMedias: b.dossierMedias, nouvelId: Banc.nouvelId);
+
+      final bilan = await b.synchro.synchroniser();
+      expect(bilan.formulairesTelecharges, 1);
+      expect(b.serveur.requetesDefinition, 2);
+      expect((await b.depot.definition(versionId)).enginDecrit, isNotNull);
+      expect(await b.db.query('collectes'), hasLength(1));
+
+      final bilan2 = await b.synchro.synchroniser();
+      expect(bilan2.formulairesInchanges, 1);
+      expect(b.serveur.requetesDefinition, 2);
     });
 
     test('un format de définition inconnu est refusé, jamais gardé', () async {

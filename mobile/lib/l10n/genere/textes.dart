@@ -1021,6 +1021,12 @@ abstract class Textes {
   /// **'Le matricule s\'écrit en chiffres seulement (sans le code) : corrigez-le pour lancer le trajet.'**
   String get interditTraceEnginDecritMatriculeIllisible;
 
+  /// No description provided for @interditTraceEnginDecritMatriculeHorsContrainte.
+  ///
+  /// In fr, this message translates to:
+  /// **'Le matricule ne respecte pas la règle du formulaire (voyez sa question) : complétez-le pour lancer le trajet.'**
+  String get interditTraceEnginDecritMatriculeHorsContrainte;
+
   /// No description provided for @interditTraceAutreCollecte.
   ///
   /// In fr, this message translates to:

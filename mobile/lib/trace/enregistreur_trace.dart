@@ -51,6 +51,10 @@ enum MotifTraceInterdite {
   /// L'engin décrit : le matricule saisi n'est pas fait de chiffres.
   enginDecritMatriculeIllisible,
 
+  /// L'engin décrit : le matricule ne respecte pas la contrainte de sa
+  /// question (la version 1 de la FNCT : 4 à 6 chiffres).
+  enginDecritMatriculeHorsContrainte,
+
   /// Le service trace déjà une autre collecte.
   autreCollecte,
 

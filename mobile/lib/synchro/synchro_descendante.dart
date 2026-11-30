@@ -41,7 +41,9 @@ class SynchroDescendante {
       final connues = await depot.versionsConnues();
       for (final f in disponibles) {
         // Une version publiée ne se modifie plus (F1) : son identifiant suffit
-        // à dire qu'elle n'a pas changé.
+        // à dire qu'elle n'a pas changé — sauf si le téléphone la garde telle
+        // qu'une application antérieure l'a reçue (`versionsConnues` ne la
+        // compte pas) : elle se retélécharge alors une fois.
         if (connues.contains(f.versionId)) {
           bilan.formulairesInchanges++;
           continue;

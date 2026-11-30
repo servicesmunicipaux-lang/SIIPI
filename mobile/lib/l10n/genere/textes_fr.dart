@@ -574,6 +574,10 @@ class TextesFr extends Textes {
       'Le matricule s\'écrit en chiffres seulement (sans le code) : corrigez-le pour lancer le trajet.';
 
   @override
+  String get interditTraceEnginDecritMatriculeHorsContrainte =>
+      'Le matricule ne respecte pas la règle du formulaire (voyez sa question) : complétez-le pour lancer le trajet.';
+
+  @override
   String get interditTraceAutreCollecte =>
       'Un trajet est déjà en cours pour une autre collecte : arrêtez-le d\'abord.';
 

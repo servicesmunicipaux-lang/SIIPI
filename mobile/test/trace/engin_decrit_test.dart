@@ -115,6 +115,22 @@ void main() {
     expect(b.sourceTrace.actif, c.collecteId);
   });
 
+  test('le trajet attend le matricule saisi au sens du formulaire (4 à 6 chiffres), pas le premier chiffre', () async {
+    final c = await collecteTerrain();
+    expect(c.definition.parNom['chiffres_matricule']!.contrainte, isNotNull);
+    await c.repondre('Type_d_engin', 'tracteur');
+    for (final saisie in ['4', '45', '456', '4567890']) {
+      await c.repondre('chiffres_matricule', saisie);
+      expect(c.enginPourTrace, EtatEngin.manquant, reason: '« $saisie » ne respecte pas la contrainte');
+      await expectLater(c.demarrerTrace(), refus(MotifTraceInterdite.enginDecritMatriculeHorsContrainte));
+    }
+    expect(b.sourceTrace.actif, isNull, reason: 'le service n\'a pas été lancé');
+    await c.repondre('chiffres_matricule', '4567');
+    expect(c.enginPourTrace, EtatEngin.decrit);
+    await c.repondre('chiffres_matricule', '٤٥٦');
+    expect(c.enginPourTrace, EtatEngin.manquant, reason: 'trois chiffres, même en chiffres arabes orientaux');
+  });
+
   test('un matricule en chiffres arabes orientaux est lu en chiffres', () async {
     final c = await collecteTerrain();
     await c.repondre('Type_d_engin', 'tracteur');
