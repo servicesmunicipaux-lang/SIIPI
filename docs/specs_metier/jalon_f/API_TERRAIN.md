@@ -297,6 +297,38 @@ déclarée). Corps : les octets, **1 Mo au plus**.
 - `etat` : `recue` à l'arrivée ; `validee`, `rejetee`, `integree` par la commune (F6).
 - Collecte non reçue, ou d'un autre agent : `404`.
 
+## 4bis. Importer un formulaire depuis l'application (`POST /terrain/formulaires/import`)
+
+Décision écrite de Karim Larguech du 30/11/2026, partie 2 (`DECISIONS_2026-11-12.md` § 3, point ouvert 1, « tranché le 30/11/2026 ») ;
+migration `119_import_formulaire_application.sql`.
+
+L'agent de terrain choisit un XLSForm dans les fichiers de son téléphone (bouton « Importer un formulaire » de l'accueil, sélecteur de
+documents du système) et l'envoie :
+
+```json
+{ "nomFichier": "collecte_terrain.xls", "contenu": "<le fichier, en base64>" }
+```
+
+| Règle | Contenu |
+|---|---|
+| Corps | **Strict** : `nomFichier` (1 à 255 caractères) et `contenu` (base64, 8 Mo de fichier au plus) ; toute autre clé (un code, un titre, un nom) : `400`. Le code et les titres viennent du fichier (`settings`, sinon le nom du fichier), comme au portail. |
+| Format | `.xlsx` ou `.xls` (Excel 97-2003), **reconnu dans les octets** (`PK` ou `D0 CF 11 E0`), jamais à l'extension. Lecteur `.xls` : `backend/src/services/xls.ts` (`DEFINITION_FORMULAIRE.md` § 0). |
+| Contrôle | **Le même que le portail** (`lireXlsForm`, F1). Refusé (fichier qui n'est pas un classeur, classeur chiffré ou abîmé, formulaire hors du sous-ensemble) : `422 { "error", "erreurs": [ { "feuille", "ligne", "colonne", "message" } ], "avis" }`, **rien n'est gardé** (ni ligne, ni fichier). L'application affiche chaque erreur, ligne par ligne. |
+| Accepté | `201` : un formulaire **communal** de la commune de l'agent, **publié aussitôt** (`app.terrain_importer_formulaire`) ; il descend à la synchronisation suivante (`GET /terrain/formulaires`). |
+| Même fichier | La même empreinte déjà en service dans la commune (même sous un autre nom) : `200 { "deja_en_service": true }`, la version en service, **rien de créé**. |
+| Nouvelle version | Un formulaire **né de l'application** reçoit une nouvelle version publiée ; la précédente est retirée (« Remplacée par la version n (importée depuis l'application) »). |
+| Code protégé | Le code d'un formulaire conçu dans SIIPI par la commune (portail, éditeur, copie), ou d'un formulaire national en service dans la commune : `409`, en mots — l'agent ne remplace jamais le formulaire du directeur ni celui de la FNCT ; il change `form_id`. |
+| Le directeur | Le voit dans *Formulaires de terrain*, marqué « Importé depuis l'application » (`importe_application`, origine `import_application`), et le **retire** comme tout formulaire de sa commune. |
+| Personnes | Ce qui désigne une personne est **neutralisé** par F1 (`DEFINITION_FORMULAIRE.md` § 8) ; `siipi_personnel` n'est jamais servie. Le déposant n'est porté que par la base (`terrain_imports_formulaires.depose_par`, aucun privilège pour l'API) : ni la version, ni sa publication, ni le formulaire, ni le journal d'audit, ni aucune réponse ne le portent. |
+| Hors réseau | Rien n'est mis en file sur le téléphone : l'import ne part qu'avec du réseau, et l'agent le recommence. |
+
+```json
+{ "deja_en_service": false,
+  "formulaire": { "formulaire_id": "a3e0…", "version_id": "6f1c…", "code": "collecte_terrain", "numero": 1,
+                  "titre": { "fr": "Collecte terrain", "ar": null } },
+  "format": "xls", "avis": [ … ], "resume": { "questions": 42, "neutralises": 21, … } }
+```
+
 ## 5. Points ouverts et écarts
 
 Construits dans la variante du cadrage, **écrits comme ouverts** (`DECISIONS_2026-11-12.md` § 3) :

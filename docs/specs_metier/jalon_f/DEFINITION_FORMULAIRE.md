@@ -19,6 +19,25 @@ Le contenu admis est le sous-ensemble arrêté au cadrage (`F0_CADRAGE.md` § 3)
 une fonction que l'application n'aurait pas à lire. Ce qui désigne une personne n'est pas refusé : il est **neutralisé** (§ 8) — présent dans
 la définition, marqué, jamais affiché, collecté ni envoyé.
 
+## 0. Le classeur lu : `.xlsx` ou `.xls` (décision du 30/11/2026, partie 2)
+
+Un XLSForm se dépose en `.xlsx` (Office Open XML, tel que Kobo l'exporte) **ou en `.xls`** (Excel 97-2003, tel qu'un tableur l'enregistre
+souvent sur un téléphone ou un ancien poste), au portail comme depuis l'application de terrain (`POST /terrain/formulaires/import`,
+`API_TERRAIN.md` § 4bis). Le format se reconnaît **dans les octets**, jamais au nom du fichier : `PK` (archive zip) pour un `.xlsx`,
+`D0 CF 11 E0 A1 B1 1A E1` (conteneur CFB/OLE2) pour un `.xls`.
+
+| | `.xlsx` | `.xls` |
+|---|---|---|
+| Lecteur | `backend/src/services/xlsx.ts` (zip, `fast-xml-parser`) | `backend/src/services/xls.ts` (CFB, puis flux BIFF8 « Workbook »), écrit pour SIIPI, sans dépendance |
+| Ce qui est lu | Toutes les feuilles, par leur nom ; textes, nombres, booléens, dernière valeur calculée d'une formule | Les feuilles de calcul (`BOUNDSHEET`) ; textes (table `SST` et ses `CONTINUE`, `LABELSST`, `LABEL`), nombres (`NUMBER`, `RK`, `MULRK`), booléens et erreurs (`BOOLERR`), formules par leur dernière valeur (`FORMULA`, et `STRING` pour un texte) |
+| Rendu | Une structure de feuilles commune — nom, rangées numérotées comme dans le tableur, cellules en texte — que `lireXlsForm` lit sans savoir d'où elle vient. Un booléen se lit « oui » ou « non », une erreur se lit vide, un nombre s'écrit sous sa forme la plus courte (« 1 », « 0.5 ») | Idem |
+| Refusé, en le nommant | Archive illisible ; pas de classeur dedans | Classeur protégé par un mot de passe (`FILEPASS`, ou `.xlsx` chiffré, qui est lui aussi un conteneur CFB) ; Excel 5.0/95 et plus ancien ; conteneur rompu (secteur hors du fichier, chaîne en boucle, flux tronqué) ; document Word ou PowerPoint |
+
+**La même définition, quel que soit le format.** Le formulaire de la FNCT (version 1) et une feuille d'essai, enregistrés en `.xlsx` et en
+`.xls` par LibreOffice 25.2, donnent à `lireXlsForm` les mêmes cellules, la même définition, les mêmes erreurs et les mêmes avis : c'est le
+témoin `backend/tests/outils/comparer_xls.ts`, rejoué par la campagne `import-terrain`. Le fichier d'origine est gardé tel quel, rangé par son
+empreinte sous l'extension de son format (`_formulaires_terrain/xx/<sha256>.xls`), et rendu avec son type (`application/vnd.ms-excel`).
+
 ## 1. Racine
 
 ```json
