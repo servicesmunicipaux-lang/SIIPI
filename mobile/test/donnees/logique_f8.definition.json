@@ -64,7 +64,8 @@
         "label": "label",
         "capacite_m3": "capacite_m3",
         "classe_collecte": "classe_collecte",
-        "immatriculation": "immatriculation"
+        "immatriculation": "immatriculation",
+        "type_formulaire": "type_formulaire"
       },
       "questions": [
         "engin",
@@ -553,6 +554,7 @@
     "langue_defaut": "fr"
   },
   "neutralises": [],
+  "engin_decrit": null,
   "listes_siipi": [
     {
       "nom": "siipi_engins",
@@ -561,6 +563,7 @@
         "label",
         "immatriculation",
         "type",
+        "type_formulaire",
         "classe_collecte",
         "capacite_m3"
       ],

@@ -48,7 +48,7 @@ empreinte sous l'extension de son format (`_formulaires_terrain/xx/<sha256>.xls`
                   "langue_defaut": "fr", "langues": ["fr", "ar"] },
   "questions": [ /* nœuds, dans l'ordre de la feuille survey */ ],
   "listes": { "type_point": [ /* choix */ ] },
-  "listes_siipi": [ { "nom": "siipi_engins", "colonnes": ["name", "label", "immatriculation", "type", "classe_collecte", "capacite_m3"], "questions": ["engin", "matricule_engin"] } ],
+  "listes_siipi": [ { "nom": "siipi_engins", "colonnes": ["name", "label", "immatriculation", "type", "type_formulaire", "classe_collecte", "capacite_m3"], "questions": ["engin", "matricule_engin"] } ],
   "fichiers": [ { "fichier": "engins.csv", "liste_siipi": "siipi_engins",
                   "colonnes": { "name": "name", "label": "label", "matricule": "immatriculation", "id_commune": "commune:code_municipalite", "type_engin": "type" },
                   "questions": ["engin", "matricule_engin"] } ],
@@ -146,7 +146,7 @@ fixées par le cadrage § 4.2 :
 
 | Liste | Colonnes |
 |---|---|
-| `siipi_engins` | `name`, `label`, `immatriculation`, `type`, `classe_collecte`, `capacite_m3` (engins en service ; jamais de nom de chauffeur) |
+| `siipi_engins` | `name`, `label`, `immatriculation`, `type`, `type_formulaire` (catégorie du formulaire, migration 117), `classe_collecte`, `capacite_m3` (engins en service ; jamais de nom de chauffeur) |
 | `siipi_circuits` | `name`, `label`, `code`, `mode_collecte`, `poste`, `voyages_par_jour`, `vehicule_id` |
 | `siipi_points` | `name`, `label`, `circuit_id`, `voyage`, `ordre`, `type`, `lat`, `lng` |
 

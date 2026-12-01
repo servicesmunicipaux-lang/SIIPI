@@ -590,10 +590,12 @@ chk "aucune vue ne joint le déposant aux points de trace" 0 \
     "$(sql "SELECT count(*) FROM pg_views WHERE definition ILIKE '%depose_par%' AND definition ILIKE '%terrain_points_trace%'")"
 chk "aucune fonction ne joint le déposant aux points de trace" 0 \
     "$(sql "SELECT count(*) FROM pg_proc WHERE prosrc ILIKE '%depose_par%' AND prosrc ILIKE '%terrain_points_trace%'")"
-chk "aucune colonne de personne dans la zone de dépôt, hors terrain_sessions.depose_par" "terrain_sessions.depose_par" \
-    "$(sql "SELECT string_agg(table_name || '.' || column_name, ',') FROM information_schema.columns WHERE table_name LIKE 'terrain\_%' AND (column_name ~ '(user|depos|agent|auteur|compte|par$|nom)')")"
-chk "le déposant est illisible par l'API (privilège de colonne retiré)" 1 \
-    "$($PSQL -c "BEGIN; SET LOCAL ROLE siipi_app; SELECT depose_par FROM terrain_sessions LIMIT 1; ROLLBACK;" 2>&1 | grep -c 'permission denied')"
+# Deux déposants, et deux seulement : celui d'une collecte (migration 110) et celui d'un formulaire importé
+# depuis l'application (migration 119, décision du 30/11/2026) ; l'un et l'autre illisibles par l'API.
+chk "aucune colonne de personne dans la zone de dépôt, hors les deux déposants (collecte, formulaire importé)" "terrain_imports_formulaires.depose_par,terrain_sessions.depose_par" \
+    "$(sql "SELECT string_agg(table_name || '.' || column_name, ',' ORDER BY table_name, column_name) FROM information_schema.columns WHERE table_name LIKE 'terrain\_%' AND (column_name ~ '(user|depos|agent|auteur|compte|par$|nom)')")"
+chk "les deux déposants sont illisibles par l'API (privilège de colonne retiré)" "1|1" \
+    "$($PSQL -c "BEGIN; SET LOCAL ROLE siipi_app; SELECT depose_par FROM terrain_sessions LIMIT 1; ROLLBACK;" 2>&1 | grep -c 'permission denied')|$($PSQL -c "BEGIN; SET LOCAL ROLE siipi_app; SELECT depose_par FROM terrain_imports_formulaires LIMIT 1; ROLLBACK;" 2>&1 | grep -c 'permission denied')"
 # Les statistiques d'abord : les 70 000 points de trace viennent d'entrer, et tant que l'autovacuum ne les a
 # pas comptés le planificateur croit la table presque vide ; il joint alors le journal d'audit point par point
 # (boucle imbriquée sous RLS), et la jointure ci-dessous a tourné plus de quarante minutes.
@@ -610,7 +612,7 @@ chk "le journal garde la réception, jamais une position (aucune ligne des point
     "$(sql "SELECT count(*) FROM audit_log WHERE table_name = 'terrain_sessions' AND record_id IN ('$C1','$C2','$C3')")|$(sql "SELECT count(*) FROM audit_log WHERE table_name IN ('terrain_points_trace','terrain_troncons','terrain_points_releves','terrain_reponses','terrain_medias')")"
 chk "les gestes de l'agent sont au journal, mais rien n'est compté comme saisie de la commune (app._saisies_communales : directeur et prestataire seuls)" "1|1" \
     "$(sql "SELECT (count(*) >= 2)::int FROM audit_log WHERE commune_id = '$A' AND changed_by_role = 'agent_terrain'")|$(sql "SELECT ((SELECT count(*) FROM app._saisies_communales() WHERE commune_id = '$A') = (SELECT count(*) FROM audit_log WHERE commune_id = '$A' AND changed_by_role IN ('admin_commune', 'gestionnaire_prestataire')))::int")"
-chk "les onze tables de la zone de dépôt (renvois différents ; décisions, corrections et rattachements de F6 compris) : RLS activée et forcée" "11|11" \
+chk "les douze tables de la zone de dépôt (renvois différents ; décisions, corrections et rattachements de F6 ; imports de formulaires depuis l'application) : RLS activée et forcée" "12|12" \
     "$(sql "SELECT count(*) FROM pg_class WHERE relname LIKE 'terrain\_%' AND relkind = 'r' AND relrowsecurity")|$(sql "SELECT count(*) FROM pg_class WHERE relname LIKE 'terrain\_%' AND relkind = 'r' AND relforcerowsecurity")"
 chk "une collecte reçue ne se modifie pas (en base)" 1 \
     "$($PSQL -c "UPDATE terrain_sessions SET voyage = 2 WHERE id = '$C1'" 2>&1 | grep -c TERRAIN_FIGE)"
@@ -627,7 +629,7 @@ chk "le type et les chiffres du matricule, aucun engin de la liste : la collecte
     "$(envoyer POST /terrain/collectes "$T_A" "$T/c4.json")|$(sql "SELECT count(*) FROM terrain_points_trace WHERE session_id = '$C4'")|$(val "int(any('L’engin est décrit' in a for a in d['avis']))")"
 chk "la session n'a pas d'engin, il est proposé ; l'élément proposé porte le type et les chiffres, en attente" "true||engin|siipi_engins|chiffres_matricule|benne|$CHIFFRES_A|en_attente" \
     "$(sql "SELECT engin_propose || '|' || coalesce(engin_id, '') FROM terrain_sessions WHERE id = '$C4'")|$(sql "SELECT nature || '|' || liste_siipi || '|' || question || '|' || engin_type_decrit || '|' || engin_matricule_decrit || '|' || issue FROM terrain_elements_proposes WHERE session_id = '$C4'")"
-chk "SIIPI propose l'engin de A dont l'immatriculation se termine par ces chiffres (le même type : camion → benne), et lui seul" "$EN_A|t" \
+chk "SIIPI propose l'engin de A dont l'immatriculation se termine par ces chiffres (le même type : camion → benne), et lui seul" "$EN_A|true" \
     "$(sql "SELECT string_agg(id || '|' || type_concorde::text, ',') FROM app.engins_candidats_decrits((SELECT id FROM terrain_elements_proposes WHERE session_id = '$C4'))")"
 chk "en base : un engin décrit porte son type ET ses chiffres, en chiffres seulement" "1|1" \
     "$(refus_contrainte "UPDATE terrain_elements_proposes SET engin_matricule_decrit = NULL WHERE session_id = '$C4'")|$(refus_contrainte "UPDATE terrain_elements_proposes SET engin_matricule_decrit = '12a4' WHERE session_id = '$C4'")"

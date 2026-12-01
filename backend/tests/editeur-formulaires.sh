@@ -334,7 +334,7 @@ PYEOF
 chk "l'archive : le classeur, les trois listes SIIPI, un LISEZMOI — aucune liste du personnel" \
     "LISEZMOI.txt,siipi_circuits.csv,siipi_engins.csv,siipi_points.csv,test_f1b_releve.xlsx" \
     "$(python3 -c "import json;print(','.join(json.load(open('$T/archive.json'))['noms']))")"
-chk "les CSV portent les colonnes servies, sans ligne (aucun nom de chauffeur)" "name,label,immatriculation,type,classe_collecte,capacite_m3|name,label,circuit_id,voyage,ordre,type,lat,lng" \
+chk "les CSV portent les colonnes servies, sans ligne (aucun nom de chauffeur)" "name,label,immatriculation,type,type_formulaire,classe_collecte,capacite_m3|name,label,circuit_id,voyage,ordre,type,lat,lng" \
     "$(python3 -c "import json;a=json.load(open('$T/archive.json'));print(a['engins']+'|'+a['points'])")"
 chk "l'export de A : introuvable pour B (404), refusé au prestataire, au citoyen et à l'agent de terrain (403)" "404|403|403|403" \
     "$(recevoir "/formulaires-terrain/versions/$V1/export" "$T_B" "$T/x.zip")|$(recevoir "/formulaires-terrain/versions/$V1/export" "$T_P" "$T/x.zip")|$(recevoir "/formulaires-terrain/versions/$V1/export" "$T_C" "$T/x.zip")|$(recevoir "/formulaires-terrain/versions/$V1/export" "$T_AG" "$T/x.zip")"

@@ -85,7 +85,7 @@ définition publiée avant le 30/11/2026 qui ne le porte pas (`DEFINITION_FORMUL
 
 | Liste | Colonnes (cadrage § 4.2) | Lignes |
 |---|---|---|
-| `siipi_engins` | `name`, `label`, `immatriculation`, `type`, `classe_collecte`, `capacite_m3` | engins **en service** de la commune |
+| `siipi_engins` | `name`, `label`, `immatriculation`, `type`, `type_formulaire` (la catégorie du formulaire : benne, tracteur ; migration 117), `classe_collecte`, `capacite_m3` | engins **en service** de la commune |
 | `siipi_circuits` | `name`, `label`, `code`, `mode_collecte`, `poste`, `voyages_par_jour`, `vehicule_id` | circuits actifs, en vigueur au jour de Tunis |
 | `siipi_points` | `name`, `label`, `circuit_id`, `voyage`, `ordre`, `type`, `lat`, `lng` | points actifs de ces circuits |
 
