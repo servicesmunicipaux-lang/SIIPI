@@ -88,6 +88,24 @@ export const MODELES: Modele[] = [
   { fr: "Vérifier le volume ou la classe de la benne, ou les pesées. SIIPI ne corrige rien : il signale l'écart.", ar: 'التثبّت من حجم الصندوق أو صنفه، أو من عمليات الوزن. لا تصحّح المنظومة شيئًا، بل تشير إلى الفارق.' },
   { fr: "Vérifier le volume, la classe ou la charge utile de l'engin. SIIPI ne corrige pas l'estimation : il signale l'écart.", ar: 'التثبّت من حجم المعدة أو صنفها أو حمولتها النافعة. لا تصحّح المنظومة التقدير، بل تشير إلى الفارق.' },
 
+  // --- Assimilés : conventions et levées (lot G7b) ---------------------------------------------
+  // Le sujet est le nom de l'établissement (un nom propre, qui passe tel quel) ; les constats
+  // sont invariants, sauf celui de la fréquence, propre à chaque convention.
+  { fr: "Établissement desservi avant le début de sa convention signée : ses levées ne peuvent pas être enregistrées d'ici là.", ar: 'مؤسسة مخدومة قبل بداية اتفاقيتها الممضاة: لا يمكن تسجيل عمليات رفع فضلاتها إلى ذلك الحين.' },
+  { fr: "Clore la desserte jusqu'au début de la convention, ou la laisser en sachant qu'aucune levée ne s'enregistre avant cette date.", ar: 'غلق الخدمة إلى حين بداية الاتفاقية، أو إبقاؤها مع العلم أنه لا تُسجَّل أي عملية رفع قبل ذلك التاريخ.' },
+  { fr: "Établissement desservi sous une convention du registre d'avant le jalon G, sans termes : ses levées ne peuvent pas être enregistrées.", ar: 'مؤسسة مخدومة بموجب اتفاقية من سجلّ ما قبل المرحلة G، دون بنود: لا يمكن تسجيل عمليات رفع فضلاتها.' },
+  { fr: 'Reprendre la convention du registre en convention de propreté (instruire et signer), ou clore la desserte. SIIPI ne crée aucun constat de manquement à sa place.', ar: 'تحويل اتفاقية السجلّ إلى اتفاقية نظافة (دراستها وإمضاؤها)، أو غلق الخدمة. لا تُحرّر SIIPI أي معاينة إخلال عوضًا عن البلدية.' },
+  { fr: 'Établissement desservi sans convention en vigueur : ses levées ne peuvent pas être enregistrées.', ar: 'مؤسسة مخدومة دون اتفاقية سارية: لا يمكن تسجيل عمليات رفع فضلاتها.' },
+  { fr: 'Instruire et signer une convention, ou clore la desserte. SIIPI ne crée aucun constat de manquement à sa place.', ar: 'دراسة اتفاقية وإمضاؤها، أو غلق الخدمة. لا تُحرّر SIIPI أي معاينة إخلال عوضًا عن البلدية.' },
+  { fr: '%s levée(s) validée(s) sur %s semaine(s) complète(s), pour %s prévue(s) par la convention.', ar: '{0} عملية (عمليات) رفع مصادق عليها على امتداد {1} من الأسابيع الكاملة، مقابل {2} منصوص عليها في الاتفاقية.' },
+  { fr: 'Vérifier les levées proposées en attente ou la fréquence de la convention. Un écart est un avis, pas une sanction.', ar: 'التثبّت من عمليات الرفع المقترحة التي تنتظر المصادقة أو من وتيرة الاتفاقية. الفارق تنبيه وليس عقوبة.' },
+  { fr: 'Convention à instruire sans grille tarifaire approuvée en vigueur à sa date de début.', ar: 'اتفاقية للدراسة دون شبكة تعريفية مصادق عليها وسارية في تاريخ بدايتها.' },
+  { fr: 'Faire approuver une grille qui couvre cette date, ou corriger la date de début.', ar: 'المصادقة على شبكة تغطي هذا التاريخ، أو تصحيح تاريخ البداية.' },
+  { fr: "Convention instruite dont la grille tarifaire ne s'applique plus à sa date de début : elle ne pourra pas être signée.", ar: 'اتفاقية مدروسة لم تعد شبكتها التعريفية سارية في تاريخ بدايتها: لا يمكن إمضاؤها.' },
+  { fr: "La reprendre en brouillon et l'instruire de nouveau avec la grille en vigueur à cette date, ou corriger la date de début.", ar: 'إرجاعها إلى مسودة ودراستها من جديد بالشبكة السارية في ذلك التاريخ، أو تصحيح تاريخ البداية.' },
+  { fr: "Convention expirée sans renouvellement ; l'établissement est toujours desservi.", ar: 'اتفاقية منتهية دون تجديد؛ والمؤسسة لا تزال مخدومة.' },
+  { fr: 'Renouveler la convention ou clore la desserte.', ar: 'تجديد الاتفاقية أو غلق الخدمة.' },
+
   // --- Acteurs informels ----------------------------------------------------------------------
   // Les cartes de pré-collecteur (lot I2).
   { fr: 'La carte %s expire le %s.', ar: 'تنتهي صلوحية البطاقة {0} بتاريخ {1}.' },
