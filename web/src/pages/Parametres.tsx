@@ -11,11 +11,31 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../lib/auth';
-import { api, ErreurApi, type ChangementPreferences } from '../lib/api';
+import { api, ErreurApi, type ChangementPreferences, type Incoherence } from '../lib/api';
 import { creerFormats, PREFERENCES_DEFAUT } from '../lib/formats';
 import { FormulairePopulation, FormulaireSeuilsCommune } from '../composants/ajout/FormulairesParametres';
 
-const DOMAINES = ['circuits', 'parc', 'personnel', 'communication', 'pesees', 'reclamations', 'points', 'kpi'] as const;
+// LA LISTE DES DOMAINES EST CELLE DE L'API (DOMAINES_ALERTE, backend/src/preferences.ts), par le
+// type généré du contrat : un objet indexé par ce type doit porter TOUS ses membres et aucun autre,
+// sinon le typage du front échoue. Recopiée à la main, elle avait pris du retard — carburant,
+// déclassement et acteurs informels émettaient des avis qu'aucune case ne permettait de masquer.
+type DomaineAlerte = Incoherence['domaine'];
+const DOMAINES_CONNUS: Record<DomaineAlerte, true> = {
+  circuits: true,
+  parc: true,
+  personnel: true,
+  communication: true,
+  pesees: true,
+  reclamations: true,
+  points: true,
+  kpi: true,
+  carburant: true,
+  declassement: true,
+  acteurs_informels: true,
+  conventions: true,
+  levees: true,
+};
+const DOMAINES = Object.keys(DOMAINES_CONNUS) as DomaineAlerte[];
 const GRAVITES = ['information', 'avertissement', 'bloquant'] as const;
 
 const champ = 'min-h-11 rounded-lg border border-ardoise-300 bg-white px-3 text-base';
@@ -95,11 +115,11 @@ export function Parametres({ onFermer }: { onFermer: () => void }) {
   const maintenant = new Date();
 
   const masques = new Set<string>(p.alertes.domainesMasques);
-  const basculerDomaine = (d: (typeof DOMAINES)[number]) => {
+  const basculerDomaine = (d: DomaineAlerte) => {
     const n = new Set(masques);
     if (n.has(d)) n.delete(d);
     else n.add(d);
-    void changer({ alertes: { domainesMasques: [...n] as (typeof DOMAINES)[number][] } });
+    void changer({ alertes: { domainesMasques: [...n] as DomaineAlerte[] } });
   };
 
   return (

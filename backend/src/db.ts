@@ -53,11 +53,11 @@ pool.on('error', (err) => {
  * Toutes les requêtes de l'API passent par ici : une requête émise sans
  * contexte est vue comme anonyme et ne renvoie aucune ligne métier.
  */
-async function withSecurityContext<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+async function withSecurityContext<T>(fn: (client: pg.PoolClient) => Promise<T>, debut = 'BEGIN'): Promise<T> {
   const context = currentContext();
   const client = await pool.connect();
   try {
-    await client.query('BEGIN');
+    await client.query(debut);
     if (!isServerScript) {
       // set_config(..., is_local = true) : la valeur ne survit pas à la
       // transaction, donc elle ne peut pas fuir vers la requête suivante qui
@@ -103,4 +103,16 @@ export async function queryOne<T = any>(text: string, params: any[] = []): Promi
 /** Exécute une série de requêtes dans une transaction unique. */
 export async function withTransaction<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
   return withSecurityContext(fn);
+}
+
+/**
+ * Plusieurs lectures qui doivent voir la base au même instant : une transaction
+ * REPEATABLE READ en lecture seule. En READ COMMITTED (le défaut), chaque requête
+ * prend son propre instantané, et un tableau de bord lu en dix requêtes pouvait
+ * montrer une levée validée entre deux d'entre elles dans un chiffre et pas dans
+ * l'autre. Le niveau d'isolement se fixe au BEGIN, avant toute requête — avant même
+ * les set_config du contexte de sécurité, qui en sont déjà une.
+ */
+export async function withLectureCoherente<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  return withSecurityContext(fn, 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
 }

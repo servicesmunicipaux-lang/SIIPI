@@ -71,6 +71,7 @@ import { dessertesRouter } from './routes/dessertes.routes.js';
 import { leveesRouter } from './routes/levees.routes.js';
 import { campagnesPeseeRouter, densitesAssimilesRouter } from './routes/campagnesPesee.routes.js';
 import { constatsAssimilesRouter } from './routes/constatsAssimiles.routes.js';
+import { tableauAssimilesRouter } from './routes/tableauAssimiles.routes.js';
 // La couche WaPla : app.ts monte ses routes, et c'est tout ce que SIIPI en connaît.
 import { waplaRouter } from './wapla/routes.js';
 import { courrielRouter } from './routes/courriel.routes.js';
@@ -300,6 +301,8 @@ export const ROUTEURS: Array<[string, Router]> = [
   ['/densites-assimiles', densitesAssimilesRouter],
   // Les manquements des établissements (lot G7a).
   ['/constats-assimiles', constatsAssimilesRouter],
+  // Le tableau de bord des assimilés, en lecture (lot G7b).
+  ['/assimiles', tableauAssimilesRouter],
   // La couche WaPla, à part : elle lit SIIPI, SIIPI ne la lit jamais (SPEC_wapla § 2).
   ['/wapla', waplaRouter],
   // Le serveur de courriel : son état et un essai, pour la FNCT (v0.15.47).

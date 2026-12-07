@@ -15,6 +15,8 @@ La méthode :
     voyages du jour, à partir de la date de début du circuit ;
   - ODD_11_6_1_A = pesé ménager ÷ (ménager + assimilé), seulement si TOUS les
     voyages attendus sont pesés et qu'il y a une production et une population ;
+  - le proxy des assimilés seul (gisement WaCT, option 1, lot G7b) = gisement
+    assimilé ci-dessus, en tonnes, sans condition de pesée ;
   - ODD_12_3_1_B = production spécifique × part des organiques ÷ 100 (kg/hab/j),
     total = population × ce ratio ÷ 1000 (t/j) ; rien sans production, population
     ou caractérisation, et rien quand la commune a déclaré l'indicateur.
@@ -55,6 +57,11 @@ def commune(s, c):
               if debut <= dt.date.fromisoformat(p['date']) <= fin}
 
     r = {'ODD_11_6_1_A': None, 'ODD_12_3_1_B': None}
+    # Le proxy des assimilés seul (G7b, gisement WaCT option 1) : il ne dépend ni des
+    # circuits ni des pesées, seulement de la production, de la population et de la part.
+    r['proxy_assimile_t'] = None
+    if production and population:
+        r['proxy_assimile_t'] = arrondi(production * population * jours * part / (100 - part) / 1000, '0.001')
     if production and population and attendus and attendus <= set(pesees) and sum(pesees.values()) > 0:
         menager = production * population * jours
         assimile = menager * part / (100 - part)

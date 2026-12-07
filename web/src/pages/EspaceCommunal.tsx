@@ -54,9 +54,10 @@ import { Conventions } from '../composants/communal/Conventions';
 import { Levees } from '../composants/communal/Levees';
 import { CampagnesPesee } from '../composants/communal/CampagnesPesee';
 import { ManquementsAssimiles } from '../composants/communal/ManquementsAssimiles';
+import { TableauAssimiles } from '../composants/communal/TableauAssimiles';
 import type { EcranAjout } from '../composants/ajout/registre';
 
-type Onglet = 'accueil' | 'constat' | 'carte' | 'decoupage' | 'reclamations' | 'suggestions' | 'preuve' | 'indicateurs' | 'maCommune' | 'coutComplet' | 'coutCollecte' | 'grillesTarifaires' | 'etablissements' | 'conventions' | 'wapla' | 'circuits' | 'points' | 'registres' | 'parc' | 'gps' | 'carburant' | 'declassement' | 'documents' | 'personnel' | 'pesees' | 'levees' | 'campagnesPesee' | 'manquements' | 'acteursInformels' | 'communication' | 'rapports' | 'references' | 'contacts' | 'comptes';
+type Onglet = 'accueil' | 'constat' | 'carte' | 'decoupage' | 'reclamations' | 'suggestions' | 'preuve' | 'indicateurs' | 'maCommune' | 'coutComplet' | 'coutCollecte' | 'grillesTarifaires' | 'etablissements' | 'conventions' | 'tableauAssimiles' | 'wapla' | 'circuits' | 'points' | 'registres' | 'parc' | 'gps' | 'carburant' | 'declassement' | 'documents' | 'personnel' | 'pesees' | 'levees' | 'campagnesPesee' | 'manquements' | 'acteursInformels' | 'communication' | 'rapports' | 'references' | 'contacts' | 'comptes';
 
 // LES CINQ PÔLES, ET CE QUI DÉCIDE DE L'AFFECTATION.
 //
@@ -115,6 +116,9 @@ const ENTREES: EntreeNavigation<Onglet>[] = [
   // Les établissements à conventionner (jalon G, lot G2a), jamais supprimés : fermés.
   { cle: 'etablissements', pole: 'pilotage' },
   { cle: 'conventions', pole: 'pilotage' },
+  // Le tableau de bord des assimilés (jalon G, lot G7b) : il se lit en fin de mois, avec les
+  // conventions et le coût, pas le soir de la tournée — d'où le pilotage, et pas le terrain.
+  { cle: 'tableauAssimiles', pole: 'pilotage' },
   // La couche WaPla : des estimations de planification, à part de SIIPI.
   { cle: 'wapla',         pole: 'pilotage' },
 
@@ -396,6 +400,7 @@ export function EspaceCommunal({
         {onglet === 'grillesTarifaires' && <GrillesTarifaires communeId={communeId} />}
         {onglet === 'etablissements' && <Etablissements communeId={communeId} cibleId={etablissementCible} onCibleMontree={() => setEtablissementCible(null)} />}
         {onglet === 'conventions' && <Conventions communeId={communeId} />}
+        {onglet === 'tableauAssimiles' && <TableauAssimiles communeId={communeId} />}
         {onglet === 'wapla' && <EcranWapla communeId={communeId} fnct={estFnct} />}
         {onglet === 'acteursInformels' && cadreInformelActif && <ActeursInformels communeId={communeId} />}
         {onglet === 'contacts' && <Contacts communeId={communeId} />}

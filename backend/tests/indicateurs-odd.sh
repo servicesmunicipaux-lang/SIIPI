@@ -189,6 +189,19 @@ chk "A : chaque terme, comme le témoin (pesé, gisement ménager, gisement assi
 chk "A : la provenance de chaque terme (estimé ; pesé ; proxy de 30 % ; population et production avec leur source)" \
     "estime|pese|proxy|30|TEST INS 2025|TEST PCGD|26|26" \
     "$(val "'|'.join(str(x) for x in [d[0]['detail']['nature'], d[0]['detail']['provenance_collecte'], d[0]['detail']['provenance_assimiles'], int(float(d[0]['detail']['part_assimiles_pct'])), d[0]['detail']['population_provenance'], d[0]['detail']['production_source'], d[0]['detail']['voyages_peses'], d[0]['detail']['voyages_attendus']])")"
+# Le gisement des assimilés du tableau de bord (G7b, app._gisement_proxy) reprend
+# l'expression de l'ODD : les deux doivent rendre le même millième, sans condition.
+proxy_t() { # commune — les tonnes du proxy de septembre, ou « aucune »
+  $PSQL -c "SELECT COALESCE((SELECT round(assimile_kg / 1000, 3)::text FROM app._gisement_proxy('$1', DATE '2026-09-01', DATE '2026-09-30')), 'aucune')" | tr -d ' '
+}
+chk "A : le proxy des assimilés du tableau (G7b) est, au millième, le gisement assimilé de l'ODD, et le témoin" \
+    "$(val "float(d[0]['detail']['gisement_assimile_t'])")|$(attendu A "['proxy_assimile_t']")" \
+    "$(python3 -c "print(float('$(proxy_t $A)'))")|$(python3 -c "print(float('$(proxy_t $A)'))")"
+chk "B, sans production : aucun proxy (le témoin non plus), et aucun ODD" "aucune|None|None" \
+    "$(proxy_t $B)|$(attendu B "['proxy_assimile_t']")|$(serie $B ODD_11_6_1_A "$T_B")"
+chk "C, un voyage pesé sur trente : le proxy existe et vaut le témoin, l'ODD n'existe pas" \
+    "$(attendu C "['proxy_assimile_t']")|None" \
+    "$(python3 -c "print(float('$(proxy_t $C)'))")|$(serie $C ODD_11_6_1_A "$T_C")"
 chk "A : le taux de collecte ne change pas (75,8 %) ; l'ODD, qui ajoute les assimilés, est plus bas" "75.8|1" \
     "$(serie $A TAUX_COLLECTE "$T_A")|$(python3 -c "print(1 if $(serie $A ODD_11_6_1_A "$T_A") < 75.8 else 0)")"
 fiche $A "$T_A"

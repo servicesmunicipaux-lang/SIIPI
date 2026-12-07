@@ -23439,6 +23439,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assimiles/tableau": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Le tableau de bord des assimilés d’une période
+         * @description Lot G7b. Lu dans un seul instantané. Établissements à la date de référence ; conventionnement par catégorie (M2-2 réparti) ; levées prévues et réalisées par convention et par mois ; tonnage estimé (jamais additionné à une pesée) ; gisement WaCT (option 3, sinon proxy, sinon non renseigné) ; manquements par type et par mois. Directeur et FNCT ; un prestataire : 403 ; hors du périmètre : 404 ; une période mal formée, d’avant 2000 ou qui commence après aujourd’hui : 400. Aucun classement, aucun montant.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    communeId?: string;
+                    periode?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Le tableau de la période. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TableauAssimiles"];
+                    };
+                };
+                /** @description Requête invalide — le détail indique les champs en cause. */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Authentification requise, ou jeton expiré. */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Rôle insuffisant, ou action hors du périmètre de votre commune. */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+                /** @description Ressource introuvable — ou hors de votre périmètre : le cloisonnement ne révèle pas son existence. */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Erreur"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/acteurs-informels": {
         parameters: {
             query?: never;
@@ -24878,7 +24956,7 @@ export interface paths {
                             surface?: "km2" | "ha";
                         };
                         alertes?: {
-                            domainesMasques?: ("circuits" | "parc" | "personnel" | "communication" | "pesees" | "reclamations" | "points" | "kpi")[];
+                            domainesMasques?: ("circuits" | "parc" | "personnel" | "communication" | "pesees" | "reclamations" | "points" | "kpi" | "carburant" | "declassement" | "acteurs_informels" | "conventions" | "levees")[];
                             /** @enum {string} */
                             graviteMin?: "information" | "avertissement" | "bloquant";
                         };
@@ -37965,7 +38043,7 @@ export interface components {
             };
             alertes: {
                 /** @description Domaines du panneau « À vérifier » que la personne ne veut plus voir. Un avis bloquant reste toujours affiché. */
-                domainesMasques: ("circuits" | "parc" | "personnel" | "communication" | "pesees" | "reclamations" | "points" | "kpi")[];
+                domainesMasques: ("circuits" | "parc" | "personnel" | "communication" | "pesees" | "reclamations" | "points" | "kpi" | "carburant" | "declassement" | "acteurs_informels" | "conventions" | "levees")[];
                 /** @enum {string} */
                 graviteMin: "information" | "avertissement" | "bloquant";
             };
@@ -38208,10 +38286,14 @@ export interface components {
         Incoherence: {
             /** @enum {string} */
             gravite: "bloquant" | "avertissement" | "information";
-            /** @enum {string} */
-            domaine: "circuits" | "parc" | "personnel" | "communication" | "pesees";
+            /**
+             * @description Le domaine de l’avis : la liste de preferences.ts, celle de tous les domaines émis.
+             * @enum {string}
+             */
+            domaine: "circuits" | "parc" | "personnel" | "communication" | "pesees" | "reclamations" | "points" | "kpi" | "carburant" | "declassement" | "acteurs_informels" | "conventions" | "levees";
             sujet: string;
-            sujet_id: string;
+            /** @description L’identifiant du sujet (circuit, engin, établissement, convention…) ; null pour un avis de commune (seuils, indicateurs). */
+            sujet_id: string | null;
             /** @description Ce qui a été vu. */
             constat: string;
             /** @description Ce qu'il y a à faire — pas une injonction. */
@@ -40135,6 +40217,225 @@ export interface components {
                 /** @description Le moment du geste. */
                 created_at: string;
             }[];
+        };
+        TableauAssimiles: {
+            periode: string;
+            debut: string;
+            fin: string;
+            /** @description La fin de la période, bornée au jour de Tunis : rien n’est compté après. Le tableau des levées s’arrête, lui, à levees_jusqu_au (la veille pour la période en cours). */
+            date_reference: string;
+            /** @description null : aucun établissement inscrit à la date de référence (non renseigné). */
+            etablissements: {
+                date_reference: string;
+                inscrits: number;
+                /** @description Ouverts à la date de référence (périodes de fermeture datées) = actifs + à vérifier + fermés depuis. */
+                recenses: number;
+                actifs: number;
+                a_verifier: number;
+                fermes_depuis: number;
+                /** @description Couverts à la date de référence (convention signée en vigueur, ou registre). */
+                conventionnes: number;
+                convention_expiree: number;
+            } | null;
+            /** @description M2-2 réparti par catégorie (sous convention pendant la période) : la somme est M2-2. Aucun rang. */
+            conventionnement: {
+                categorie: string | null;
+                libelle_fr: string | null;
+                libelle_ar: string | null;
+                cible: number;
+                conventionnes: number;
+                dont_a_verifier: number;
+                /** @description Conventionnés / cible, une fraction ; null sans cible. */
+                taux: number | null;
+            }[];
+            levees: {
+                /** Format: uuid */
+                convention_id: string;
+                /** @description Le numéro scellé CV-…. */
+                numero: string | null;
+                /** Format: uuid */
+                commerce_id: string;
+                etablissement: string;
+                mois: string;
+                /** @description Au prorata du jour, au 0,1. Rendues même registre non tenu : elles viennent des termes. */
+                prevues: number;
+                /** @description Levées validées du mois, jusqu’à levees_jusqu_au ; null : registre des levées non tenu à la fin de ce mois, bornée à la veille (non renseigné, jamais 0) — un mois rend dans une année ce qu’il rend demandé seul. */
+                realisees: number | null;
+                /** @description Réalisées − prévues, au prorata : neutre, un avis ; null : registre des levées non tenu à la fin du mois (bornée à la veille). */
+                ecart: number | null;
+                jours_ferme: number;
+                jours_sans_desserte: number;
+                /** @description Semaines complètes jugées : lundi–dimanche, rattachées au mois de leur lundi, finies au plus tard la veille, les 7 jours dans la période effective, desservis et ouverts, et le registre des levées de la commune tenu dès leur lundi (la règle des avis de fréquence). 0 pour un mois d’avant la première levée. */
+                semaines_jugees: number;
+                /** @description Prévues sur les semaines jugées ; null sans semaine jugée. */
+                prevues_semaines: number | null;
+                /** @description null : aucune semaine jugée, ou registre des levées non tenu à la fin du mois. */
+                realisees_semaines: number | null;
+                /**
+                 * @description Sur les semaines jugées ; null : aucune semaine jugée (un mois d’avant la première levée n’en a pas), ou registre des levées non tenu à la fin du mois.
+                 * @enum {string|null}
+                 */
+                verdict: "en_dessous" | "conforme" | null;
+            }[];
+            /** @description Le drapeau de la période : le registre des levées de la commune est-il tenu à levees_jusqu_au (une levée de la commune, tout statut, datée au plus tard ce jour-là) ? false : aucun mois n’a de réalisées, d’écart, de réalisées des semaines ni de verdict (null : non renseigné, jamais 0 ; les prévues restent). Chaque mois se juge aussi à sa propre fin, bornée à la veille : true n’empêche pas qu’un mois d’avant la première levée reste null. Ce drapeau ne commande pas les avis de fréquence de « À vérifier » : ils ne dépendent pas de la période demandée, et jugent leurs propres semaines (les semaines complètes parmi les quatre dernières, chacune seulement si le registre était tenu dès son lundi). */
+            levees_registre_tenu: boolean;
+            /** @description Le dernier jour compté par le tableau des levées, et celui où levees_registre_tenu est jugé : la fin de la période, bornée à la veille (jour de Tunis) — pour une période passée, son dernier jour ; pour la période en cours, hier (le 1er du mois, ce jour précède le début de la période, et le tableau est vide). Ce n’est pas date_reference : le tonnage estimé compte jusqu’à date_reference, et y compte déjà une levée datée d’aujourd’hui, qui n’entre dans le tableau des levées que demain. null seulement si l’état des levées n’a pas pu être lu ; jamais une date supposée. */
+            levees_jusqu_au: string | null;
+            /** @description Conventions signées (ou résiliées) qui ont au moins un jour effectif dans [début, date de référence] — la condition du tonnage. Distingue « aucune convention » d’un tableau des levées vide parce qu’aucun jour n’est encore écoulé (il s’arrête à la veille). */
+            conventions_en_vigueur: number;
+            tonnage: {
+                conventions: {
+                    /** Format: uuid */
+                    convention_id: string;
+                    numero: string | null;
+                    /** Format: uuid */
+                    commerce_id: string;
+                    etablissement: string;
+                    levees: number;
+                    sans_volume: number;
+                    sans_densite: number;
+                    /** @description null : aucune levée, ou une levée sans volume ou sans densité. */
+                    kg_min: number | null;
+                    /** @description Fourchette haute. */
+                    kg_max: number | null;
+                    densites: {
+                        /** Format: uuid */
+                        id: string;
+                        source: string;
+                        /** @enum {string} */
+                        portee: "commune" | "nationale";
+                        densite_min: number;
+                        densite_max: number;
+                        date_effet: string;
+                    }[];
+                }[];
+                levees_total: number | null;
+                sans_volume: number | null;
+                sans_densite: number | null;
+                /**
+                 * @description Pourquoi le total est null.
+                 * @enum {string|null}
+                 */
+                raison: "aucune_levee" | "donnees_manquantes" | null;
+                /** @description Estimé, jamais facturé ni additionné à une pesée. */
+                total_kg_min: number | null;
+                /** @description Fourchette haute. */
+                total_kg_max: number | null;
+                /** @description Les densités employées, une fois chacune. */
+                densites: {
+                    /** Format: uuid */
+                    id: string;
+                    source: string;
+                    /** @enum {string} */
+                    portee: "commune" | "nationale";
+                    densite_min: number;
+                    densite_max: number;
+                    date_effet: string;
+                }[];
+            };
+            gisement: {
+                categories: {
+                    /** @description null : les établissements d’avant le jalon G, sans catégorie. */
+                    categorie: string | null;
+                    libelle_fr: string | null;
+                    libelle_ar: string | null;
+                    /**
+                     * @description WaCT option 3 (échantillonnage direct) ; null : non renseigné, production déclarée attendue au recensement (G3).
+                     * @enum {string|null}
+                     */
+                    option: "echantillonnage" | null;
+                    /** @description Des établissements de la catégorie ne sont pas comptés (sans valeur d’échelle, ou dans une unité sans ratio) : rien n’est extrapolé. */
+                    partielle: boolean;
+                    /** @description Établissements recensés de la catégorie, hors « à vérifier ». */
+                    etablissements: number;
+                    comptes: number;
+                    /** @description Somme des unités ; null sans option. */
+                    kg_jour: number | null;
+                    /** @description Fourchette basse. */
+                    kg_jour_min: number | null;
+                    /** @description Fourchette haute. */
+                    kg_jour_max: number | null;
+                    non_comptes_sans_echelle: number;
+                    non_comptes_autre_unite: number;
+                    /** @description Doublons probables, jamais comptés. */
+                    a_verifier_non_comptes: number;
+                    unites: {
+                        unite_echelle: string;
+                        /** @description Établissements comptés dans cette unité (une valeur d’échelle, un ratio retenu). */
+                        comptes: number;
+                        /** @description La somme de leurs valeurs d’échelle. */
+                        valeur_echelle: number;
+                        /** @description Somme × médiane du ratio, kg par jour, au 0,1. */
+                        kg_jour: number;
+                        /** @description Somme × 1er quartile. */
+                        kg_jour_min: number;
+                        /** @description Somme × 3e quartile. */
+                        kg_jour_max: number;
+                        /** @description Le kg/jour/unité de la campagne retenue. */
+                        ratio: {
+                            n: number;
+                            q1: number;
+                            mediane: number;
+                            q3: number;
+                        };
+                        campagne: {
+                            /** Format: uuid */
+                            id: string;
+                            intitule: string;
+                            /** @description Jour de Tunis de la clôture. */
+                            close_le: string;
+                        };
+                    }[];
+                }[];
+                commune: {
+                    /**
+                     * @description L’option WaCT retenue : 3 si toutes les catégories l’ont sans non compté, sinon 1 (proxy), sinon null (non renseigné).
+                     * @enum {string|null}
+                     */
+                    option: "echantillonnage" | "proxy" | null;
+                    etablissements: number;
+                    comptes: number;
+                    /** @description Le gisement retenu, kg par jour. */
+                    kg_jour: number | null;
+                    /** @description Option 3 seulement. */
+                    kg_jour_min: number | null;
+                    /** @description Option 3 seulement. */
+                    kg_jour_max: number | null;
+                    non_comptes_sans_echelle: number;
+                    non_comptes_autre_unite: number;
+                    a_verifier_non_comptes: number;
+                    /** @description Le proxy WaCT quand il est calculable, rendu même si l’option 3 est retenue ; null sinon. */
+                    proxy: {
+                        /** @description Assimilés du proxy / jours de la période, au 0,1. */
+                        kg_jour: number;
+                        /** @description Tonnes de la période, au 0,001 (l’expression de l’ODD 11.6.1). */
+                        t_periode: number;
+                        jours: number;
+                        /** @description Production ménagère théorique de la période (saison comprise). */
+                        menager_kg: number;
+                        /** @description Paramètre national daté part_assimiles_proxy, à la date de référence. */
+                        part_pct: number;
+                        population: number | null;
+                        population_provenance: string | null;
+                        population_saisonniere: number | null;
+                        jours_en_saison: number | null;
+                        production_kg_hab_j: number | null;
+                        production_source: string | null;
+                    } | null;
+                } | null;
+            };
+            /** @description Hors annulés ; null : aucun constat saisi (registre non tenu). Un mois sans ligne : aucun manquement saisi. */
+            manquements: {
+                mois: string;
+                /** @enum {string} */
+                type: "depot_hors_conteneur" | "conteneur_non_conforme" | "debordement" | "tri_non_respecte" | "absence_convention" | "autre";
+                nombre: number;
+                leves: number;
+                classes: number;
+            }[] | null;
+            manquements_annules: number | null;
+            /** @description Les assiettes et les impayés attendent le lot G6. */
+            assiettes: null;
         };
         ActeurInformel: {
             /** Format: uuid */

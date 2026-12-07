@@ -45,7 +45,14 @@ export function ecartVoulu(e: Incoherence, { domainesMasques, graviteMin }: { do
   );
 }
 
-export function Coherence({ communeId }: { communeId: string }) {
+/**
+ * `domaines` restreint le panneau à quelques familles d'avis (le tableau des assimilés n'en
+ * montre que deux) : le filtre se fait ici, AVANT les préférences, pour que « N avis masqués »
+ * compte les seuls avis de ces familles — un nombre qui engloberait les circuits dirait, sur
+ * l'écran des conventions, que des avis de conventions sont cachés alors qu'aucun ne l'est.
+ * Sans `domaines`, le panneau reste celui du constat du jour, tel quel.
+ */
+export function Coherence({ communeId, domaines }: { communeId: string; domaines?: readonly Incoherence['domaine'][] }) {
   const { t, i18n } = useTranslation();
   const arabe = i18n.language.startsWith('ar');
   const [ecarts, setEcarts] = useState<Incoherence[] | null>(null);
@@ -67,11 +74,12 @@ export function Coherence({ communeId }: { communeId: string }) {
     };
   }, [communeId]);
 
-  if (!ecarts || ecarts.length === 0) return null;
+  const concernes = ecarts && domaines ? ecarts.filter((e) => domaines.includes(e.domaine)) : ecarts;
+  if (!concernes || concernes.length === 0) return null;
 
   const voulu = (e: Incoherence) => ecartVoulu(e, alertes);
-  const retenus = sansFiltre ? ecarts : ecarts.filter(voulu);
-  const masques = ecarts.length - ecarts.filter(voulu).length;
+  const retenus = sansFiltre ? concernes : concernes.filter(voulu);
+  const masques = concernes.length - concernes.filter(voulu).length;
   if (retenus.length === 0 && masques === 0) return null;
 
   const tries = [...retenus].sort((a, b) => (RANG[a.gravite] ?? 9) - (RANG[b.gravite] ?? 9));

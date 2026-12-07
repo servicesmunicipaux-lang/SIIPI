@@ -218,6 +218,7 @@ import {
   GRAVITES,
 } from '../preferences.js';
 import { parametresCommuneSchema, localisationSchema } from '../routes/communes.routes.js';
+import { periodeTableauSchema } from '../routes/tableauAssimiles.routes.js';
 import { lectureFichierGeoSchema, propositionDecoupageSchema } from '../routes/decoupage.routes.js';
 import {
   commentaireFnctSchema,
@@ -667,9 +668,9 @@ const Incoherence = registry.register(
   'Incoherence',
   z.object({
     gravite: z.enum(['bloquant', 'avertissement', 'information']),
-    domaine: z.enum(['circuits', 'parc', 'personnel', 'communication', 'pesees']),
+    domaine: z.enum(DOMAINES_ALERTE).openapi({ description: 'Le domaine de l’avis : la liste de preferences.ts, celle de tous les domaines émis.' }),
     sujet: z.string(),
-    sujet_id: z.string(),
+    sujet_id: z.string().nullable().openapi({ description: 'L’identifiant du sujet (circuit, engin, établissement, convention…) ; null pour un avis de commune (seuils, indicateurs).' }),
     constat: z.string().openapi({ description: 'Ce qui a été vu.' }),
     quoi_faire: z.string().openapi({ description: "Ce qu'il y a à faire — pas une injonction." }),
     sujet_ar: z.string().nullable().openapi({ description: 'Le sujet en arabe quand c’est un libellé fixe (« Réclamations ») ; null pour un nom propre, qui passe tel quel.' }),
@@ -6272,6 +6273,191 @@ registry.registerPath({
   security: SECURISE,
   request: { params: pConstat, body: { content: { 'application/json': { schema: sanctionSchema } } } },
   responses: { 201: json(ConstatAssimileDetail, 'Sanction enregistrée.'), ...REPONSES_COMMUNES, ...REFUS_CONSTAT },
+});
+
+// --- Le tableau de bord des assimilés (lot G7b, migration 108) ------------------------------
+const TAG_TABLEAU_ASSIMILES = 'Tableau de bord des assimilés';
+const nombreOuNul = (d: string) => z.number().nullable().openapi({ description: d });
+const UniteGisement = z.object({
+  unite_echelle: z.string(),
+  comptes: z.number().int().openapi({ description: 'Établissements comptés dans cette unité (une valeur d’échelle, un ratio retenu).' }),
+  valeur_echelle: z.number().openapi({ description: 'La somme de leurs valeurs d’échelle.' }),
+  kg_jour: z.number().openapi({ description: 'Somme × médiane du ratio, kg par jour, au 0,1.' }),
+  kg_jour_min: z.number().openapi({ description: 'Somme × 1er quartile.' }),
+  kg_jour_max: z.number().openapi({ description: 'Somme × 3e quartile.' }),
+  ratio: z.object({ n: z.number().int(), q1: z.number(), mediane: z.number(), q3: z.number() }).openapi({ description: 'Le kg/jour/unité de la campagne retenue.' }),
+  campagne: z.object({ id: z.string().uuid(), intitule: z.string(), close_le: z.string().openapi({ description: 'Jour de Tunis de la clôture.' }) }),
+});
+const CategorieGisement = z.object({
+  categorie: z.string().nullable().openapi({ description: 'null : les établissements d’avant le jalon G, sans catégorie.' }),
+  libelle_fr: z.string().nullable(),
+  libelle_ar: z.string().nullable(),
+  option: z.enum(['echantillonnage']).nullable().openapi({ description: 'WaCT option 3 (échantillonnage direct) ; null : non renseigné, production déclarée attendue au recensement (G3).' }),
+  partielle: z.boolean().openapi({ description: 'Des établissements de la catégorie ne sont pas comptés (sans valeur d’échelle, ou dans une unité sans ratio) : rien n’est extrapolé.' }),
+  etablissements: z.number().int().openapi({ description: 'Établissements recensés de la catégorie, hors « à vérifier ».' }),
+  comptes: z.number().int(),
+  kg_jour: nombreOuNul('Somme des unités ; null sans option.'),
+  kg_jour_min: nombreOuNul('Fourchette basse.'),
+  kg_jour_max: nombreOuNul('Fourchette haute.'),
+  non_comptes_sans_echelle: z.number().int(),
+  non_comptes_autre_unite: z.number().int(),
+  a_verifier_non_comptes: z.number().int().openapi({ description: 'Doublons probables, jamais comptés.' }),
+  unites: z.array(UniteGisement),
+});
+const ProxyGisement = z.object({
+  kg_jour: z.number().openapi({ description: 'Assimilés du proxy / jours de la période, au 0,1.' }),
+  t_periode: z.number().openapi({ description: 'Tonnes de la période, au 0,001 (l’expression de l’ODD 11.6.1).' }),
+  jours: z.number().int(),
+  menager_kg: z.number().openapi({ description: 'Production ménagère théorique de la période (saison comprise).' }),
+  part_pct: z.number().openapi({ description: 'Paramètre national daté part_assimiles_proxy, à la date de référence.' }),
+  population: z.number().nullable(),
+  population_provenance: z.string().nullable(),
+  population_saisonniere: z.number().int().nullable(),
+  jours_en_saison: z.number().int().nullable(),
+  production_kg_hab_j: z.number().nullable(),
+  production_source: z.string().nullable(),
+});
+const DensiteEmployee = z.object({
+  id: z.string().uuid(),
+  source: z.string(),
+  portee: z.enum(['commune', 'nationale']),
+  densite_min: z.number(),
+  densite_max: z.number(),
+  date_effet: z.string(),
+});
+const TableauAssimiles = registry.register(
+  'TableauAssimiles',
+  z.object({
+    periode: z.string(),
+    debut: z.string(),
+    fin: z.string(),
+    date_reference: z.string().openapi({ description: 'La fin de la période, bornée au jour de Tunis : rien n’est compté après. Le tableau des levées s’arrête, lui, à levees_jusqu_au (la veille pour la période en cours).' }),
+    etablissements: z
+      .object({
+        date_reference: z.string(),
+        inscrits: z.number().int(),
+        recenses: z.number().int().openapi({ description: 'Ouverts à la date de référence (périodes de fermeture datées) = actifs + à vérifier + fermés depuis.' }),
+        actifs: z.number().int(),
+        a_verifier: z.number().int(),
+        fermes_depuis: z.number().int(),
+        conventionnes: z.number().int().openapi({ description: 'Couverts à la date de référence (convention signée en vigueur, ou registre).' }),
+        convention_expiree: z.number().int(),
+      })
+      .nullable()
+      .openapi({ description: 'null : aucun établissement inscrit à la date de référence (non renseigné).' }),
+    conventionnement: z
+      .array(
+        z.object({
+          categorie: z.string().nullable(),
+          libelle_fr: z.string().nullable(),
+          libelle_ar: z.string().nullable(),
+          cible: z.number().int(),
+          conventionnes: z.number().int(),
+          dont_a_verifier: z.number().int(),
+          taux: z.number().nullable().openapi({ description: 'Conventionnés / cible, une fraction ; null sans cible.' }),
+        })
+      )
+      .openapi({ description: 'M2-2 réparti par catégorie (sous convention pendant la période) : la somme est M2-2. Aucun rang.' }),
+    levees: z.array(
+      z.object({
+        convention_id: z.string().uuid(),
+        numero: z.string().nullable().openapi({ description: 'Le numéro scellé CV-….' }),
+        commerce_id: z.string().uuid(),
+        etablissement: z.string(),
+        mois: z.string(),
+        prevues: z.number().openapi({ description: 'Au prorata du jour, au 0,1. Rendues même registre non tenu : elles viennent des termes.' }),
+        realisees: z.number().int().nullable().openapi({
+          description:
+            'Levées validées du mois, jusqu’à levees_jusqu_au ; null : registre des levées non tenu à la fin de ce mois, bornée à la veille (non renseigné, jamais 0) — un mois rend dans une année ce qu’il rend demandé seul.',
+        }),
+        ecart: nombreOuNul('Réalisées − prévues, au prorata : neutre, un avis ; null : registre des levées non tenu à la fin du mois (bornée à la veille).'),
+        jours_ferme: z.number().int(),
+        jours_sans_desserte: z.number().int(),
+        semaines_jugees: z.number().int().openapi({
+          description:
+            'Semaines complètes jugées : lundi–dimanche, rattachées au mois de leur lundi, finies au plus tard la veille, les 7 jours dans la période effective, desservis et ouverts, et le registre des levées de la commune tenu dès leur lundi (la règle des avis de fréquence). 0 pour un mois d’avant la première levée.',
+        }),
+        prevues_semaines: nombreOuNul('Prévues sur les semaines jugées ; null sans semaine jugée.'),
+        realisees_semaines: z.number().int().nullable().openapi({ description: 'null : aucune semaine jugée, ou registre des levées non tenu à la fin du mois.' }),
+        verdict: z.enum(['en_dessous', 'conforme']).nullable().openapi({
+          description: 'Sur les semaines jugées ; null : aucune semaine jugée (un mois d’avant la première levée n’en a pas), ou registre des levées non tenu à la fin du mois.',
+        }),
+      })
+    ),
+    levees_registre_tenu: z.boolean().openapi({
+      description:
+        'Le drapeau de la période : le registre des levées de la commune est-il tenu à levees_jusqu_au (une levée de la commune, tout statut, datée au plus tard ce jour-là) ? false : aucun mois n’a de réalisées, d’écart, de réalisées des semaines ni de verdict (null : non renseigné, jamais 0 ; les prévues restent). Chaque mois se juge aussi à sa propre fin, bornée à la veille : true n’empêche pas qu’un mois d’avant la première levée reste null. Ce drapeau ne commande pas les avis de fréquence de « À vérifier » : ils ne dépendent pas de la période demandée, et jugent leurs propres semaines (les semaines complètes parmi les quatre dernières, chacune seulement si le registre était tenu dès son lundi).',
+    }),
+    levees_jusqu_au: z.string().nullable().openapi({
+      description:
+        'Le dernier jour compté par le tableau des levées, et celui où levees_registre_tenu est jugé : la fin de la période, bornée à la veille (jour de Tunis) — pour une période passée, son dernier jour ; pour la période en cours, hier (le 1er du mois, ce jour précède le début de la période, et le tableau est vide). Ce n’est pas date_reference : le tonnage estimé compte jusqu’à date_reference, et y compte déjà une levée datée d’aujourd’hui, qui n’entre dans le tableau des levées que demain. null seulement si l’état des levées n’a pas pu être lu ; jamais une date supposée.',
+    }),
+    conventions_en_vigueur: z.number().int().openapi({
+      description:
+        'Conventions signées (ou résiliées) qui ont au moins un jour effectif dans [début, date de référence] — la condition du tonnage. Distingue « aucune convention » d’un tableau des levées vide parce qu’aucun jour n’est encore écoulé (il s’arrête à la veille).',
+    }),
+    tonnage: z.object({
+      conventions: z.array(
+        z.object({
+          convention_id: z.string().uuid(),
+          numero: z.string().nullable(),
+          commerce_id: z.string().uuid(),
+          etablissement: z.string(),
+          levees: z.number().int(),
+          sans_volume: z.number().int(),
+          sans_densite: z.number().int(),
+          kg_min: nombreOuNul('null : aucune levée, ou une levée sans volume ou sans densité.'),
+          kg_max: nombreOuNul('Fourchette haute.'),
+          densites: z.array(DensiteEmployee),
+        })
+      ),
+      levees_total: z.number().int().nullable(),
+      sans_volume: z.number().int().nullable(),
+      sans_densite: z.number().int().nullable(),
+      raison: z.enum(['aucune_levee', 'donnees_manquantes']).nullable().openapi({ description: 'Pourquoi le total est null.' }),
+      total_kg_min: nombreOuNul('Estimé, jamais facturé ni additionné à une pesée.'),
+      total_kg_max: nombreOuNul('Fourchette haute.'),
+      densites: z.array(DensiteEmployee).openapi({ description: 'Les densités employées, une fois chacune.' }),
+    }),
+    gisement: z.object({
+      categories: z.array(CategorieGisement),
+      commune: z
+        .object({
+          option: z.enum(['echantillonnage', 'proxy']).nullable().openapi({ description: 'L’option WaCT retenue : 3 si toutes les catégories l’ont sans non compté, sinon 1 (proxy), sinon null (non renseigné).' }),
+          etablissements: z.number().int(),
+          comptes: z.number().int(),
+          kg_jour: nombreOuNul('Le gisement retenu, kg par jour.'),
+          kg_jour_min: nombreOuNul('Option 3 seulement.'),
+          kg_jour_max: nombreOuNul('Option 3 seulement.'),
+          non_comptes_sans_echelle: z.number().int(),
+          non_comptes_autre_unite: z.number().int(),
+          a_verifier_non_comptes: z.number().int(),
+          proxy: ProxyGisement.nullable().openapi({ description: 'Le proxy WaCT quand il est calculable, rendu même si l’option 3 est retenue ; null sinon.' }),
+        })
+        .nullable(),
+    }),
+    manquements: z
+      .array(z.object({ mois: z.string(), type: z.enum(TYPES_CONSTAT), nombre: z.number().int(), leves: z.number().int(), classes: z.number().int() }))
+      .nullable()
+      .openapi({ description: 'Hors annulés ; null : aucun constat saisi (registre non tenu). Un mois sans ligne : aucun manquement saisi.' }),
+    manquements_annules: z.number().int().nullable(),
+    assiettes: z.null().openapi({ description: 'Les assiettes et les impayés attendent le lot G6.' }),
+  })
+);
+
+registry.registerPath({
+  method: 'get', path: '/assimiles/tableau', tags: [TAG_TABLEAU_ASSIMILES],
+  summary: 'Le tableau de bord des assimilés d’une période',
+  description:
+    'Lot G7b. Lu dans un seul instantané. Établissements à la date de référence ; conventionnement par catégorie (M2-2 réparti) ; levées prévues et réalisées par convention et par mois ; tonnage estimé (jamais additionné à une pesée) ; gisement WaCT (option 3, sinon proxy, sinon non renseigné) ; manquements par type et par mois. Directeur et FNCT ; un prestataire : 403 ; hors du périmètre : 404 ; une période mal formée, d’avant 2000 ou qui commence après aujourd’hui : 400. Aucun classement, aucun montant.',
+  security: SECURISE,
+  request: {
+    query: z.object({
+      communeId: paramCommuneId.optional(),
+      periode: periodeTableauSchema.optional().openapi({ description: 'AAAA-MM (un mois) ou AAAA (une année), à partir de 2000 ; le mois en cours (jour de Tunis) par défaut.' }),
+    }),
+  },
+  responses: { 200: json(TableauAssimiles, 'Le tableau de la période.'), ...REPONSES_COMMUNES },
 });
 
 const ActeurInformel = registry.register(
