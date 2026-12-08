@@ -1,6 +1,6 @@
 -- =============================================================================
--- 116 — Jalon F, F8 : corrections de la relecture (version 0.15.104).
--- docs/specs_metier/SPEC_F_releve_terrain.md § F8 ; migration 115.
+-- 116 — Jalon F, F8 : corrections de la relecture (version 0.15.105).
+-- docs/specs_metier/SPEC_F_releve_terrain.md § F8 ; migration 116.
 --
 -- 1. L'IMPORT DANS L'ÉDITEUR EST INSCRIT (imports_editeur). Jusqu'ici, une version
 --    de l'éditeur se disait partie d'un fichier par un nom et une empreinte envoyés
@@ -13,7 +13,7 @@
 --    ligne. La version nomme l'import par son identifiant (importe_id), d'une commune de
 --    son périmètre, et la base vérifie que la provenance recopiée est bien la sienne.
 --
--- 2. LA PROVENANCE NE S'EFFACE PLUS. La migration 115 laissait passer un UPDATE qui
+-- 2. LA PROVENANCE NE S'EFFACE PLUS. La migration 116 laissait passer un UPDATE qui
 --    remettait edite_depuis_version_id à NULL (pour ON DELETE SET NULL). Une version
 --    n'est jamais effacée (aucun droit DELETE) : la clé passe en ON DELETE RESTRICT, et
 --    tout changement de la provenance est refusé, NULL compris.
@@ -34,7 +34,7 @@ CREATE INDEX IF NOT EXISTS ix_imports_editeur_commune ON imports_editeur (commun
 
 COMMENT ON TABLE imports_editeur IS
   'Jalon F, F8.2 : un XLSForm ouvert dans l''éditeur de formulaires (POST /formulaires-terrain/editeur/import), inscrit avec son fichier, dans la même transaction. '
-  'Une version de l''éditeur qui en part le nomme (formulaires_terrain_versions.importe_id). Jamais modifié, jamais effacé par l''application (migration 116).';
+  'Une version de l''éditeur qui en part le nomme (formulaires_terrain_versions.importe_id). Jamais modifié, jamais effacé par l''application (migration 117).';
 COMMENT ON COLUMN imports_editeur.commune_id IS
   'La commune qui a importé (son directeur) ; NULL : la FNCT, pour un formulaire national. Une version ne part que d''un import de son périmètre.';
 COMMENT ON COLUMN imports_editeur.nom IS 'Le nom du fichier tel que déposé (nomFichier), recopié dans la version qui en part.';
@@ -57,7 +57,7 @@ BEGIN
   RETURN NEW;
 END;
 $$;
-COMMENT ON FUNCTION app.import_editeur_fige() IS 'F8.2 : un import de l''éditeur ne change jamais ; seul son auteur passe à NULL quand le compte est effacé (migration 116).';
+COMMENT ON FUNCTION app.import_editeur_fige() IS 'F8.2 : un import de l''éditeur ne change jamais ; seul son auteur passe à NULL quand le compte est effacé (migration 117).';
 DROP TRIGGER IF EXISTS trg_import_editeur_fige ON imports_editeur;
 CREATE TRIGGER trg_import_editeur_fige BEFORE UPDATE ON imports_editeur FOR EACH ROW EXECUTE FUNCTION app.import_editeur_fige();
 
@@ -94,7 +94,7 @@ ALTER TABLE formulaires_terrain_versions ADD CONSTRAINT formulaires_terrain_vers
   importe_id IS NULL OR importe_fichier_sha256 IS NOT NULL);
 COMMENT ON COLUMN formulaires_terrain_versions.importe_id IS
   'F8.2 : l''import de l''éditeur (imports_editeur) dont cette version est partie, de son périmètre ; nom, empreinte et chemin (importe_fichier_*) en sont recopiés. '
-  'Obligatoire pour toute version inscrite avec un fichier importé depuis la migration 116. Ne change jamais.';
+  'Obligatoire pour toute version inscrite avec un fichier importé depuis la migration 117. Ne change jamais.';
 COMMENT ON COLUMN formulaires_terrain_versions.importe_fichier_nom IS
   'F8.2 : le nom du XLSForm importé dans l''éditeur dont cette version est partie (origine editeur), tel que déposé — recopié de l''import (importe_id). Ne change jamais.';
 
@@ -104,7 +104,7 @@ ALTER TABLE formulaires_terrain_versions ADD CONSTRAINT formulaires_terrain_vers
   FOREIGN KEY (edite_depuis_version_id) REFERENCES formulaires_terrain_versions(id) ON DELETE RESTRICT;
 COMMENT ON COLUMN formulaires_terrain_versions.edite_depuis_version_id IS
   'F8.2 : la version du même formulaire que l''éditeur a ouverte pour en faire celle-ci (origine editeur). Null pour une version partie de rien, '
-  'd''un formulaire type (voir formulaires_terrain.copie_de_version_id) ou d''un fichier importé. Ne change jamais, NULL compris (migration 116) ; '
+  'd''un formulaire type (voir formulaires_terrain.copie_de_version_id) ou d''un fichier importé. Ne change jamais, NULL compris (migration 117) ; '
   'la version de départ ne s''efface pas (ON DELETE RESTRICT).';
 
 CREATE OR REPLACE FUNCTION app.formulaire_terrain_version_provenance() RETURNS trigger
@@ -115,7 +115,7 @@ DECLARE
   v_import  RECORD;
 BEGIN
   IF TG_OP = 'UPDATE' THEN
-    -- Aucune exception : la remise à NULL qu'admettait la migration 115 effaçait la provenance.
+    -- Aucune exception : la remise à NULL qu'admettait la migration 116 effaçait la provenance.
     IF NEW.edite_depuis_version_id IS DISTINCT FROM OLD.edite_depuis_version_id
        OR NEW.importe_id IS DISTINCT FROM OLD.importe_id
        OR NEW.importe_fichier_nom IS DISTINCT FROM OLD.importe_fichier_nom
@@ -150,4 +150,4 @@ END;
 $$;
 COMMENT ON FUNCTION app.formulaire_terrain_version_provenance() IS
   'F8.2 : la version qu''ouvre l''éditeur est du même formulaire ; un fichier importé se dit par son import, du périmètre du formulaire, recopié tel quel ; '
-  'la provenance d''une version (edite_depuis_version_id, importe_id, importe_fichier_*) ne change jamais, NULL compris (migrations 115 et 116).';
+  'la provenance d''une version (edite_depuis_version_id, importe_id, importe_fichier_*) ne change jamais, NULL compris (migrations 116 et 117).';

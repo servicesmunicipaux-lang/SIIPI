@@ -1,4 +1,4 @@
-// Les formulaires de terrain (jalon F, F1, migration 108).
+// Les formulaires de terrain (jalon F, F1, migration 109).
 //
 //   GET  /formulaires-terrain?communeId=…                 la liste (la commune : les siens, les types, les nationaux affectés ; la FNCT sans commune : les nationaux)
 //   GET  /formulaires-terrain/en-service?communeId=…      les versions publiées en service dans une commune (ce que le téléphone téléchargera)
@@ -32,7 +32,7 @@
 //
 // QUI ÉCRIT. La FNCT écrit les formulaires nationaux ; le directeur, ceux de sa
 // commune. La FNCT lit ceux d'une commune sans les modifier : la commune décide.
-// La base le tient (politiques de la migration 108) ; la route le dit en mots.
+// La base le tient (politiques de la migration 109) ; la route le dit en mots.
 //
 // LE CONTRÔLE N'EST JAMAIS REPRIS DE L'ÉCRAN : à l'enregistrement, le fichier est
 // relu et contrôlé de nouveau.
@@ -176,7 +176,7 @@ export const definitionEditeeSchema = z
     trace: z.object({ reglage_kobo: texteEdite(200).nullable().optional() }).nullable().optional(),
   });
 // F8.2 : le XLSForm importé dans l'éditeur, que la version nomme comme son point de départ.
-// Par l'identifiant de l'import que SIIPI a gardé (POST /editeur/import, migration 116) :
+// Par l'identifiant de l'import que SIIPI a gardé (POST /editeur/import, migration 117) :
 // un nom et une empreinte envoyés par l'écran se seraient dits de n'importe quel fichier
 // du volume, celui d'une autre commune compris.
 export const importeSchema = z
@@ -685,7 +685,7 @@ async function communeDeConception(req: Request, refusFnct: string): Promise<str
 }
 
 // F8.2 : un XLSForm (Kobo, ou un export de SIIPI) ouvert dans l'éditeur. Le fichier passe
-// le contrôle de F1 ; il est inscrit (imports_editeur, migration 116 : la commune, le nom
+// le contrôle de F1 ; il est inscrit (imports_editeur, migration 117 : la commune, le nom
 // tel que déposé, l'empreinte, l'auteur) et gardé sur le volume, rangé par son empreinte,
 // dans la même transaction — un fichier sur le volume a toujours sa ligne. La version que
 // l'on enregistrera depuis l'éditeur nomme cet import par son identifiant ; aucune version
@@ -967,7 +967,7 @@ formulairesTerrainRouter.get(
 );
 
 // F1b : réenregistrer un brouillon de l'éditeur. Sa définition ET son classeur changent
-// ensemble (migration 112) ; un brouillon téléversé ou copié garde son fichier, et
+// ensemble (migration 113) ; un brouillon téléversé ou copié garde son fichier, et
 // l'éditeur en fait une version nouvelle.
 formulairesTerrainRouter.put(
   '/versions/:id/definition',
@@ -1081,7 +1081,7 @@ formulairesTerrainRouter.put(
       throw new ApiError(409, 'Un formulaire type est national. La FNCT copie d’abord ce formulaire en formulaire national, puis le marque « type ».');
     }
     // Un type sans version publiée : chaque commune le verrait sans pouvoir ni le lire
-    // ni le copier. La base le refuse aussi (migration 109).
+    // ni le copier. La base le refuse aussi (migration 110).
     if (d.estType === true && !f.est_type && !f.version_publiee) {
       throw new ApiError(409, 'Publiez une version de ce formulaire avant d’en faire un formulaire type.');
     }

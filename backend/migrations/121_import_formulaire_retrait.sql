@@ -1,9 +1,9 @@
 -- =============================================================================
 -- 120 — L'import depuis l'application respecte le retrait du directeur
---       (relecture de la migration 119, décision du 30/11/2026, partie 2)
+--       (relecture de la migration 120, décision du 30/11/2026, partie 2)
 -- =============================================================================
 --
--- 1. LE RETRAIT TIENT. La migration 119 ne cherchait « le même fichier » que
+-- 1. LE RETRAIT TIENT. La migration 120 ne cherchait « le même fichier » que
 --    parmi les versions publiées, et ne refusait un nouvel import que pour un
 --    formulaire conçu dans SIIPI : un formulaire né de l'application, retiré par
 --    le directeur, revenait en service au premier import suivant (même fichier,
@@ -132,7 +132,7 @@ $$;
 REVOKE ALL ON FUNCTION app.terrain_importer_formulaire(text, text, text, jsonb, jsonb, text, text, text, text, integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.terrain_importer_formulaire(text, text, text, jsonb, jsonb, text, text, text, text, integer) TO siipi_app;
 COMMENT ON FUNCTION app.terrain_importer_formulaire(text, text, text, jsonb, jsonb, text, text, text, text, integer) IS
-  'Décision du 30/11/2026, partie 2 (migrations 119, 120) : un XLSForm contrôlé par F1 (l''API l''a lu), inscrit en formulaire communal de la commune de '
+  'Décision du 30/11/2026, partie 2 (migrations 120, 121) : un XLSForm contrôlé par F1 (l''API l''a lu), inscrit en formulaire communal de la commune de '
   'l''agent de terrain appelant et publié aussitôt. Même empreinte déjà en service : rendu, rien de créé (deja_en_service), avec le code et les titres '
   'du formulaire trouvé. Refusé (IMPORT_REFUSE) : le code d''un formulaire conçu dans SIIPI, d''un formulaire national en service, ou d''un formulaire '
   'né de l''application que la commune a retiré. Un formulaire né de l''application reçoit sinon une nouvelle version, publiée, qui remplace la '

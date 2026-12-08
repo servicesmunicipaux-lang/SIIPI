@@ -1,7 +1,7 @@
 # Jalon F — l'API terrain (contrat de l'application mobile)
 
-**Statut :** contrat en vigueur depuis la v0.15.101 (F2), corrigé après relecture (migration `111_terrain_depot_relecture.sql`).
-**Producteur :** `backend/src/routes/terrain.routes.ts`, zone de dépôt des migrations `110_terrain_depot.sql` et `111_terrain_depot_relecture.sql`. **Lecteur :** l'application Flutter (`mobile/lib/reseau/client_terrain.dart`, seul fichier qui parle à
+**Statut :** contrat en vigueur depuis la v0.15.102 (F2), corrigé après relecture (migration `112_terrain_depot_relecture.sql`).
+**Producteur :** `backend/src/routes/terrain.routes.ts`, zone de dépôt des migrations `111_terrain_depot.sql` et `112_terrain_depot_relecture.sql`. **Lecteur :** l'application Flutter (`mobile/lib/reseau/client_terrain.dart`, seul fichier qui parle à
 SIIPI). Les schémas d'exécution (zod) sont ceux du contrat OpenAPI servi par l'API (`GET /openapi.json`, étiquette « API terrain ») ; ce
 document en donne la lecture, les exemples et les règles que le schéma ne dit pas. Toute évolution change ce document, le producteur et
 l'application dans le même commit ; un changement incompatible change le numéro de format (`siipi-collecte/2`).
@@ -66,7 +66,7 @@ Une version publiée ne change jamais (F1) : **son identifiant est sa version**.
 
 La définition est celle de `DEFINITION_FORMULAIRE.md`. Une version qui n'est pas en service dans la commune de l'agent : `404`.
 Elle est servie **telle que SIIPI la lit aujourd'hui** (`definitionServie`, `terrain.routes.ts`) : les colonnes des fichiers externes
-d'après la correspondance du jour (`engins.csv` : `type_engin` ← `type_formulaire`, migration 117), et `engin_decrit` repéré sur une
+d'après la correspondance du jour (`engins.csv` : `type_engin` ← `type_formulaire`, migration 118), et `engin_decrit` repéré sur une
 définition publiée avant le 30/11/2026 qui ne le porte pas (`DEFINITION_FORMULAIRE.md` § 5.1). La version publiée, elle, ne change pas.
 
 ### 1.4 `GET /terrain/listes` et `GET /terrain/listes/{nom}`
@@ -85,7 +85,7 @@ définition publiée avant le 30/11/2026 qui ne le porte pas (`DEFINITION_FORMUL
 
 | Liste | Colonnes (cadrage § 4.2) | Lignes |
 |---|---|---|
-| `siipi_engins` | `name`, `label`, `immatriculation`, `type`, `type_formulaire` (la catégorie du formulaire : benne, tracteur ; migration 117), `classe_collecte`, `capacite_m3` | engins **en service** de la commune |
+| `siipi_engins` | `name`, `label`, `immatriculation`, `type`, `type_formulaire` (la catégorie du formulaire : benne, tracteur ; migration 118), `classe_collecte`, `capacite_m3` | engins **en service** de la commune |
 | `siipi_circuits` | `name`, `label`, `code`, `mode_collecte`, `poste`, `voyages_par_jour`, `vehicule_id` | circuits actifs, en vigueur au jour de Tunis |
 | `siipi_points` | `name`, `label`, `circuit_id`, `voyage`, `ordre`, `type`, `lat`, `lng` | points actifs de ces circuits |
 
@@ -169,7 +169,7 @@ aussi). Une **clé inconnue** (dont toute clé qui désignerait une personne : `
   questions de `definition.engin_decrit` — un type (« Autre » compris) **et** les chiffres du matricule (1 à 12 chiffres ; les chiffres
   arabes orientaux sont lus en chiffres latins) — suffisent. La session est reçue **sans engin** (`engin_id` NULL, `engin_propose`
   vrai), un **élément proposé** de nature `engin` porte le type et les chiffres (`engin_type_decrit`, `engin_matricule_decrit`, migration
-  118 ; sa `valeur` : « type · chiffres »), et un avis le dit. Une description commencée mais incomplète (type sans matricule, matricule
+  119 ; sa `valeur` : « type · chiffres »), et un avis le dit. Une description commencée mais incomplète (type sans matricule, matricule
   sans type, matricule qui n'est pas en chiffres) est refusée avec une trace (`422`, le message nomme ce qui manque) ; sans trace, les
   réponses sont gardées telles quelles. Le serveur ne lit pas les contraintes XLSForm : c'est le **téléphone** qui ne lance le trajet
   qu'une fois le matricule conforme à la contrainte de sa question (la version 1 de la FNCT : `regex(., '^\d{4,6}$')`, 4 à 6 chiffres),
@@ -240,7 +240,7 @@ par aucun indicateur, rien n'en sort vers une table métier avant la validation 
   engin décrit, « Relevés de terrain » (F6) montre les engins de la commune dont l'immatriculation se termine par ces chiffres
   (`app.engins_candidats_decrits` : tous, aucun choisi, le type dit sans écarter personne) ; **le directeur** rapproche, accepte en entrant
   l'engin au registre, ou rejette — **rien n'est rattaché d'office**. Aucune personne proposée.
-- **Renvois différents** (`terrain_renvois_differents`, migration 111) : la session, l'empreinte du corps renvoyé, l'heure. Aucun compte.
+- **Renvois différents** (`terrain_renvois_differents`, migration 112) : la session, l'empreinte du corps renvoyé, l'heure. Aucun compte.
 - **Journal d'audit** : la réception d'une session y entre, et l'inscription du fichier d'un média ; **sans compte** — une ligne écrite par
   un agent de terrain n'a pas de `changed_by` (le rôle reste), et `depose_par` n'y entre jamais : le journal, que lit le directeur, ne rend
   pas le déposant par la session ni par le fichier d'un média. Aucune position (points, tronçons, réponses, médias n'y passent pas).
@@ -315,7 +315,7 @@ déclarée). Corps : les octets, **1 Mo au plus**.
 ## 4bis. Importer un formulaire depuis l'application (`POST /terrain/formulaires/import`)
 
 Décision écrite de Karim Larguech du 30/11/2026, partie 2 (`DECISIONS_2026-11-12.md` § 3, point ouvert 1, « tranché le 30/11/2026 ») ;
-migration `119_import_formulaire_application.sql`.
+migration `120_import_formulaire_application.sql`.
 
 L'agent de terrain choisit un XLSForm dans les fichiers de son téléphone (bouton « Importer un formulaire » de l'accueil, sélecteur de
 documents du système) et l'envoie :
@@ -332,7 +332,7 @@ documents du système) et l'envoie :
 | Accepté | `201` : un formulaire **communal** de la commune de l'agent, **publié aussitôt** (`app.terrain_importer_formulaire`) ; il descend à la synchronisation suivante (`GET /terrain/formulaires`). |
 | Même fichier | La même empreinte déjà en service dans la commune (même sous un autre nom) : `200 { "deja_en_service": true }`, la version en service, **rien de créé** ; `formulaire.code` et `formulaire.titre` sont ceux du formulaire **trouvé** (un fichier renommé, sans `form_id`, n'en donne pas le code). |
 | Nouvelle version | Un formulaire **né de l'application** et en service reçoit une nouvelle version publiée ; la précédente est retirée (« Remplacée par la version n (importée depuis l'application) »), et le formulaire prend le titre du nouveau fichier. |
-| Retiré | Un formulaire né de l'application que la commune a **retiré** (aucune version en service) : `409`, en mots — un import ne le remet jamais en service, même fichier ou non (migration 120) ; l'agent voit le directeur, ou change `form_id`. |
+| Retiré | Un formulaire né de l'application que la commune a **retiré** (aucune version en service) : `409`, en mots — un import ne le remet jamais en service, même fichier ou non (migration 121) ; l'agent voit le directeur, ou change `form_id`. |
 | Code protégé | Le code d'un formulaire conçu dans SIIPI par la commune (portail, éditeur, copie), ou d'un formulaire national en service dans la commune : `409`, en mots — l'agent ne remplace jamais le formulaire du directeur ni celui de la FNCT ; il change `form_id`. |
 | Le directeur | Le voit dans *Formulaires de terrain*, marqué « Importé depuis l'application » (`importe_application`, origine `import_application`), et le **retire** comme tout formulaire de sa commune. |
 | Personnes | Ce qui désigne une personne est **neutralisé** par F1 (`DEFINITION_FORMULAIRE.md` § 8) ; `siipi_personnel` n'est jamais servie. Le déposant n'est porté que par la base (`terrain_imports_formulaires.depose_par`, aucun privilège pour l'API) : ni la version, ni sa publication, ni le formulaire, ni le journal d'audit, ni aucune réponse ne le portent. |

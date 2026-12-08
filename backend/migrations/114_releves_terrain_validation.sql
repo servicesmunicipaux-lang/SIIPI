@@ -4,7 +4,7 @@
 -- cadrage F0, §§ 5.2 et 5.3 : docs/specs_metier/jalon_f/F0_CADRAGE.md).
 --
 -- LA COMMUNE DÉCIDE, LA PLATEFORME PROPOSE (règle d'or 1.5). Une collecte reçue
--- (migration 110) reste dans la zone de dépôt tant que le directeur de la commune
+-- (migration 111) reste dans la zone de dépôt tant que le directeur de la commune
 -- ne l'a pas validée ; elle n'entre dans les tables métier (circuits, arrêts,
 -- tronçons) que par son geste d'intégration. Chaque geste — valider, rejeter,
 -- intégrer, corriger, rattacher, décider d'un élément proposé — est une FONCTION
@@ -43,13 +43,13 @@ ALTER TABLE circuits DROP CONSTRAINT IF EXISTS circuits_trace_source_valide;
 ALTER TABLE circuits ADD  CONSTRAINT circuits_trace_source_valide
   CHECK (trace_source IS NULL OR trace_source IN ('kmz_prevu', 'gps_observe', 'saisie', 'releve_terrain'));
 COMMENT ON COLUMN circuits.trace_source IS
-  'kmz_prevu (tracé dessiné, itinéraire prévu) | gps_observe (relevé GPS importé) | saisie | releve_terrain (trajet relevé par l''application de terrain et intégré par la commune, jalon F, migration 113). Un itinéraire prévu (kmz_prevu, saisie) n''est jamais remplacé par un relevé de terrain. Le tracé sert à l''affichage, jamais à une règle métier.';
+  'kmz_prevu (tracé dessiné, itinéraire prévu) | gps_observe (relevé GPS importé) | saisie | releve_terrain (trajet relevé par l''application de terrain et intégré par la commune, jalon F, migration 114). Un itinéraire prévu (kmz_prevu, saisie) n''est jamais remplacé par un relevé de terrain. Le tracé sert à l''affichage, jamais à une règle métier.';
 
 ALTER TABLE points_collecte DROP CONSTRAINT IF EXISTS points_collecte_source_valide;
 ALTER TABLE points_collecte ADD  CONSTRAINT points_collecte_source_valide
   CHECK (source IN ('import_kml', 'saisie', 'suggestion_citoyen', 'releve_terrain'));
 COMMENT ON COLUMN points_collecte.source IS
-  'import_kml | saisie | suggestion_citoyen | releve_terrain (point relevé par l''application de terrain, intégré par la commune : jalon F, migration 113). Un arrêt proposé par un habitant n''a pas la même valeur de preuve qu''un relevé GPS du service : la colonne garde la différence lisible.';
+  'import_kml | saisie | suggestion_citoyen | releve_terrain (point relevé par l''application de terrain, intégré par la commune : jalon F, migration 114). Un arrêt proposé par un habitant n''a pas la même valeur de preuve qu''un relevé GPS du service : la colonne garde la différence lisible.';
 
 -- ---------------------------------------------------------------------------
 -- 2. Les tronçons d'un circuit (table métier)
@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS troncons_circuits (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_troncons_circuits_rang ON troncons_circuits (circuit_id, rang) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS ix_troncons_circuits_commune ON troncons_circuits (commune_id);
 COMMENT ON TABLE troncons_circuits IS
-  'Jalon F, F6.4 (migration 113) : les tronçons d''un circuit, avec leur type de collecte, nés de l''intégration d''un relevé de terrain validé par la commune. Le trajet relevé y est gardé même quand l''itinéraire prévu du circuit (circuits.trace) ne doit pas être remplacé. Suppression logique seulement.';
+  'Jalon F, F6.4 (migration 114) : les tronçons d''un circuit, avec leur type de collecte, nés de l''intégration d''un relevé de terrain validé par la commune. Le trajet relevé y est gardé même quand l''itinéraire prévu du circuit (circuits.trace) ne doit pas être remplacé. Suppression logique seulement.';
 COMMENT ON COLUMN troncons_circuits.mode_collecte IS
   'Le type de collecte du tronçon (porte_a_porte, conteneurs, mixte) : la correction de la commune, sinon la réponse du groupe troncon du formulaire ; NULL : non renseigné, jamais deviné.';
 COMMENT ON COLUMN troncons_circuits.longueur_m IS
@@ -125,7 +125,7 @@ CREATE TABLE IF NOT EXISTS terrain_decisions (
 );
 CREATE INDEX IF NOT EXISTS ix_terrain_decisions_session ON terrain_decisions (session_id, decide_le);
 COMMENT ON TABLE terrain_decisions IS
-  'Jalon F, F6 (migration 113) : chaque décision de la commune sur une collecte reçue — validée, rejetée (avec son motif), intégrée (avec le circuit et le bilan de ce qui a été posé). Ajoutée, jamais réécrite ; l''état courant est sur terrain_sessions.etat, et le journal d''audit garde le changement (F6.8).';
+  'Jalon F, F6 (migration 114) : chaque décision de la commune sur une collecte reçue — validée, rejetée (avec son motif), intégrée (avec le circuit et le bilan de ce qui a été posé). Ajoutée, jamais réécrite ; l''état courant est sur terrain_sessions.etat, et le journal d''audit garde le changement (F6.8).';
 COMMENT ON COLUMN terrain_decisions.bilan IS
   'À l''intégration : ce qui a été posé (arrêts créés et remplacés, tronçons, itinéraire posé ou gardé, avis).';
 
@@ -175,7 +175,7 @@ CREATE TABLE IF NOT EXISTS terrain_corrections (
 );
 CREATE INDEX IF NOT EXISTS ix_terrain_corrections_session ON terrain_corrections (session_id, ordre);
 COMMENT ON TABLE terrain_corrections IS
-  'Jalon F, F6.3 (migration 113) : les corrections de la commune sur une collecte reçue — déplacer un point, changer son type, l''écarter ; corriger les bornes d''un tronçon, son type, l''écarter. Écrites À CÔTÉ de la donnée brute, qui ne change jamais ; la valeur en vigueur d''un objet est sa dernière correction (ordre), retour_brut ramenant à la donnée reçue. Ajoutées, jamais réécrites.';
+  'Jalon F, F6.3 (migration 114) : les corrections de la commune sur une collecte reçue — déplacer un point, changer son type, l''écarter ; corriger les bornes d''un tronçon, son type, l''écarter. Écrites À CÔTÉ de la donnée brute, qui ne change jamais ; la valeur en vigueur d''un objet est sa dernière correction (ordre), retour_brut ramenant à la donnée reçue. Ajoutées, jamais réécrites.';
 COMMENT ON COLUMN terrain_corrections.retour_brut IS
   'La correction annule les précédentes de même nature sur le même objet : la donnée reçue vaut de nouveau.';
 
@@ -203,7 +203,7 @@ CREATE TABLE IF NOT EXISTS terrain_rattachements (
 );
 CREATE INDEX IF NOT EXISTS ix_terrain_rattachements_media ON terrain_rattachements (media_id, ordre);
 COMMENT ON TABLE terrain_rattachements IS
-  'Jalon F, F6.6 (migration 113) : le rattachement, confirmé ou choisi par la commune, d''un objet libre (note, son, photo, vidéo) à un tronçon, un point relevé ou un arrêt. SIIPI propose le plus proche par la position et l''heure ; seule la commune rattache. Le dernier rattachement d''un média vaut (aucun : détaché). Ajouté, jamais réécrit.';
+  'Jalon F, F6.6 (migration 114) : le rattachement, confirmé ou choisi par la commune, d''un objet libre (note, son, photo, vidéo) à un tronçon, un point relevé ou un arrêt. SIIPI propose le plus proche par la position et l''heure ; seule la commune rattache. Le dernier rattachement d''un média vaut (aucun : détaché). Ajouté, jamais réécrit.';
 COMMENT ON COLUMN terrain_rattachements.proposition_suivie IS
   'Vrai si la commune a confirmé l''élément que SIIPI proposait ; faux si elle en a choisi un autre.';
 
@@ -513,7 +513,7 @@ COMMENT ON FUNCTION app.releve_decider_element(uuid, text, text, text) IS
 -- ---------------------------------------------------------------------------
 ALTER TABLE access_log ADD COLUMN IF NOT EXISTS terrain_session_ids UUID[] NOT NULL DEFAULT ARRAY[]::uuid[];
 COMMENT ON COLUMN access_log.terrain_session_ids IS
-  'Collectes de terrain dont l''auteur a été lu par le directeur de la commune (jalon F, F6, migration 113).';
+  'Collectes de terrain dont l''auteur a été lu par le directeur de la commune (jalon F, F6, migration 114).';
 
 -- Ne lit que la session et le compte : jamais un point de trace, jamais une
 -- liste (DECISIONS_2026-11-12.md § 3, point ouvert 1, variante B du cadrage).

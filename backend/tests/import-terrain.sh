@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # Un formulaire importé depuis l'application de terrain (décision écrite de
-# Karim Larguech du 30/11/2026, partie 2 ; migrations 119 et 120).
+# Karim Larguech du 30/11/2026, partie 2 ; migrations 120 et 121).
 #
 # POST /terrain/formulaires/import : l'agent de terrain envoie un XLSForm (.xlsx,
 # ou .xls Excel 97-2003, reconnu dans ses octets) ; SIIPI lui applique le MÊME
@@ -18,7 +18,7 @@
 # Puis l'import .xlsx et .xls (la même définition, témoin compris), en service
 # pour la seule commune de l'agent, invisible d'une autre, le rejeu « déjà en
 # service » (qui nomme le formulaire trouvé), le retrait par le directeur, qui tient
-# (un nouvel import ne le remet pas en service, migration 120), et les lignes rouges : aucun compte sur
+# (un nouvel import ne le remet pas en service, migration 121), et les lignes rouges : aucun compte sur
 # la version ni sa publication, ni au journal ; le déposant porté par la base
 # seule, illisible par l'API, absent de toute réponse.
 #

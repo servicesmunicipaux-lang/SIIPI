@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Jalon F, F2 — l'API terrain et la zone de dépôt (migration 110).
+# Jalon F, F2 — l'API terrain et la zone de dépôt (migration 111).
 # docs/specs_metier/SPEC_F_releve_terrain.md § F2 ; cadrage F0, §§ 1, 4, 5, 6 ;
 # contrat : docs/specs_metier/jalon_f/API_TERRAIN.md.
 #
@@ -458,7 +458,7 @@ chk "les listes servies : trois, chacune avec sa version" "200|siipi_circuits,si
     "$(envoyer GET /terrain/listes "$T_A")|$(val "','.join(sorted(l['nom'] for l in d['listes'] if l['version']))")"
 envoyer GET /terrain/listes/siipi_engins "$T_A" >/dev/null
 VER_ENGINS=$(val "d['version']")
-chk "siipi_engins : l'engin en service seulement, les colonnes du cadrage (et type_formulaire, migration 117), aucun nom de chauffeur" \
+chk "siipi_engins : l'engin en service seulement, les colonnes du cadrage (et type_formulaire, migration 118), aucun nom de chauffeur" \
     "$EN_A|capacite_m3,classe_collecte,immatriculation,label,name,type,type_formulaire|0" \
     "$(val "','.join(l['name'] for l in d['lignes'])")|$(val "','.join(sorted(d['lignes'][0]))")|$(grep -c 'Chauffeur' "$T/r.json")"
 chk "siipi_circuits et siipi_points : le circuit et son point, sans observation libre" "1|1|0" \
@@ -590,8 +590,8 @@ chk "aucune vue ne joint le déposant aux points de trace" 0 \
     "$(sql "SELECT count(*) FROM pg_views WHERE definition ILIKE '%depose_par%' AND definition ILIKE '%terrain_points_trace%'")"
 chk "aucune fonction ne joint le déposant aux points de trace" 0 \
     "$(sql "SELECT count(*) FROM pg_proc WHERE prosrc ILIKE '%depose_par%' AND prosrc ILIKE '%terrain_points_trace%'")"
-# Deux déposants, et deux seulement : celui d'une collecte (migration 110) et celui d'un formulaire importé
-# depuis l'application (migration 119, décision du 30/11/2026) ; l'un et l'autre illisibles par l'API.
+# Deux déposants, et deux seulement : celui d'une collecte (migration 111) et celui d'un formulaire importé
+# depuis l'application (migration 120, décision du 30/11/2026) ; l'un et l'autre illisibles par l'API.
 chk "aucune colonne de personne dans la zone de dépôt, hors les deux déposants (collecte, formulaire importé)" "terrain_imports_formulaires.depose_par,terrain_sessions.depose_par" \
     "$(sql "SELECT string_agg(table_name || '.' || column_name, ',' ORDER BY table_name, column_name) FROM information_schema.columns WHERE table_name LIKE 'terrain\_%' AND (column_name ~ '(user|depos|agent|auteur|compte|par$|nom)')")"
 chk "les deux déposants sont illisibles par l'API (privilège de colonne retiré)" "1|1" \
@@ -619,7 +619,7 @@ chk "une collecte reçue ne se modifie pas (en base)" 1 \
 
 echo
 echo "8 bis. L'engin décrit (décision du 30/11/2026) : reçu, proposé, jamais rattaché d'office"
-# Un geste refusé par la contrainte de la migration 118, dans une transaction annulée.
+# Un geste refusé par la contrainte de la migration 119, dans une transaction annulée.
 refus_contrainte() { $PSQL -c "BEGIN; $1; ROLLBACK;" 2>&1 | grep -c 'terrain_elements_proposes_engin_decrit'; }
 chk "le formulaire de la FNCT décrit l'engin, servi au téléphone (Type_d_engin, chiffres_matricule)" "Type_d_engin|chiffres_matricule" \
     "$(envoyer GET "/terrain/formulaires/versions/$V2" "$T_A" >/dev/null; val "d['definition']['engin_decrit']['type'] + '|' + d['definition']['engin_decrit']['matricule']")"

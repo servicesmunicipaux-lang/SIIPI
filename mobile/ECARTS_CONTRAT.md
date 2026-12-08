@@ -1,6 +1,6 @@
 # SIIPI Terrain — écarts au contrat, et contrat supposé de l'API terrain
 
-**Date :** 19/11/2026, repris le 20/11/2026 (F2, v0.15.101) · **Sous-jalons :** F3 (socle mobile), F4 (trace, § 8), F5 (objets libres, § 9) · **Statut :** le contrat est désormais `docs/specs_metier/jalon_f/API_TERRAIN.md` ; ce fichier ne tient plus que les écarts.
+**Date :** 19/11/2026, repris le 20/11/2026 (F2, v0.15.102) · **Sous-jalons :** F3 (socle mobile), F4 (trace, § 8), F5 (objets libres, § 9) · **Statut :** le contrat est désormais `docs/specs_metier/jalon_f/API_TERRAIN.md` ; ce fichier ne tient plus que les écarts.
 
 Ce fichier dit où l'application s'écarte des contrats du jalon F, ou ce qu'elle a dû supposer faute de contrat. Le serveur
 n'a pas été modifié pour l'application (consigne de F3) ; c'est F2 qui tranche, et seul `lib/reseau/client_terrain.dart`
@@ -8,7 +8,7 @@ change si le contrat retenu diffère.
 
 ## 1. Le contrat : `API_TERRAIN.md` (F2) — aucun écart de route
 
-**20/11/2026 (F2, v0.15.101).** L'API terrain existe (`backend/src/routes/terrain.routes.ts`, migration 110) et son contrat
+**20/11/2026 (F2, v0.15.102).** L'API terrain existe (`backend/src/routes/terrain.routes.ts`, migration 111) et son contrat
 définitif est `docs/specs_metier/jalon_f/API_TERRAIN.md`. Il **reprend le contrat supposé ci-dessous** : mêmes chemins, mêmes
 corps, mêmes réponses, même idempotence, mêmes morceaux de 1 Mo, mêmes versions de listes. **Aucun écart de route ni de corps :
 `lib/reseau/client_terrain.dart` n'a pas changé.** La campagne `api-terrain` l'éprouve contre SIIPI par curl ; l'application
@@ -27,7 +27,7 @@ précise, sans rien changer pour l'application :
   `nom_ar` (contexte) ; `etat`, `recue_le` (accusé) ; `version_id` (définition). `contenu_different` et `medias_refuses` sont
   lus depuis la relecture de F2 (ci-dessous).
 
-**Relecture de F2 (v0.15.101, migration 111).** Deux réponses de l'API sont désormais lues par l'application
+**Relecture de F2 (v0.15.102, migration 112).** Deux réponses de l'API sont désormais lues par l'application
 (`lib/reseau/client_terrain.dart`, `lib/synchro/file_envoi.dart`) :
 
 - **`contenu_different`.** Un renvoi « déjà reçu » au contenu différent (l'accusé du premier envoi perdu, la collecte

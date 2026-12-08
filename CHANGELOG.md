@@ -5,20 +5,20 @@ un lot de fonctionnalités groupées par dépendance réelle, pas par rubrique d
 cahier des charges. Chaque entrée renvoie aux identifiants du cahier des
 charges (`B5.5.2`, `C3.1`, …) tels que suivis dans la feuille de route.
 
-## [0.15.106] — 2026-11-30 — Jalon F : l'engin décrit, l'import d'un formulaire depuis l'application (application de terrain 0.7.0)
+## [0.15.107] — 2026-11-30 — Jalon F : l'engin décrit, l'import d'un formulaire depuis l'application (application de terrain 0.7.0)
 
 **Décision écrite de Karim Larguech du 30/11/2026** (`docs/specs_metier/DECISIONS_2026-11-12.md` § 4 et § 5 ; le point ouvert 1
 est tranché pour l'engin de la branche « Collecte depuis le terrain »). Deux parties, développées sur `jalon-f/engin-decrit` et
 `jalon-f/import-application`, réunies sur `jalon-f/integration`.
 
-### Changé — la catégorie du formulaire dans `engins.csv` (cd9c421, migration 117)
+### Changé — la catégorie du formulaire dans `engins.csv` (cd9c421, migration 118)
 - La liste « Engin » du formulaire de la FNCT se filtre par `benne` ou `tracteur` ; `engins.csv` servait le type SIIPI
   (`benne_tasseuse`, `camion`…) et seuls les tracteurs passaient le filtre. `siipi_engins` gagne **`type_formulaire`**
-  (migration `117_engins_type_formulaire.sql`), servi dans la colonne `type_engin` ; les versions déjà publiées reçoivent la
+  (migration `118_engins_type_formulaire.sql`), servi dans la colonne `type_engin` ; les versions déjà publiées reçoivent la
   correspondance du jour. La branche « Télécharger depuis la plateforme » garde sa liste `engin`, ainsi filtrée.
 - La fonction qui devait appliquer cette correspondance aux versions publiées n'était appelée nulle part : `definitionServie`
   (`routes/terrain.routes.ts`) l'applique désormais, et la correspondance benne / tracteur n'a plus qu'une définition,
-  `app.type_formulaire_engin` (migration 118).
+  `app.type_formulaire_engin` (migration 119).
 
 ### Changé — l'engin décrit (partie 1)
 - **Dans la branche « Collecte depuis le terrain », l'application n'affiche aucune liste d'engin.** Le trajet part dès que le
@@ -28,7 +28,7 @@ est tranché pour l'engin de la branche « Collecte depuis le terrain »). Deux 
   nommé comme un type d'engin et un `text` ou `integer` nommé comme un matricule, dans un même groupe, hors répétition, non
   neutralisés. Un formulaire qui ne les porte pas garde `engin_decrit = null` et son comportement d'avant.
 - **La collecte est reçue sans engin** (`engin_id` NULL, `engin_propose` vrai) ; l'engin décrit devient un **élément proposé**
-  de nature engin qui porte le type et les chiffres (migration `118_engin_decrit.sql` : les deux colonnes ensemble ou aucune).
+  de nature engin qui porte le type et les chiffres (migration `119_engin_decrit.sql` : les deux colonnes ensemble ou aucune).
   Une description incomplète (type seul, chiffres seuls, autre chose que des chiffres) est refusée **en nommant ce qui manque** ;
   une trace sans engin ni désigné, ni proposé, ni décrit reste refusée.
 - **Relevés de terrain (F6) : SIIPI propose, le directeur décide.** `app.engins_candidats_decrits` rend **tous** les engins de
@@ -59,7 +59,7 @@ est tranché pour l'engin de la branche « Collecte depuis le terrain »). Deux 
   reçoit une nouvelle version publiée, qui remplace la précédente et lui donne son titre ; **un formulaire né de l'application que
   la commune a retiré : `409`**, aucun import ne le remet en service. Sans réseau, rien n'est mis en file : l'agent recommence
   avec du réseau.
-- **Migration `119_import_formulaire_application.sql`** : origine `import_application`, qui **interdit tout auteur** sur la
+- **Migration `120_import_formulaire_application.sql`** : origine `import_application`, qui **interdit tout auteur** sur la
   version et sur sa publication ; table `terrain_imports_formulaires`, où le déposant est porté une seule fois et où **l'API n'a
   aucun privilège** ; fonction `app.terrain_importer_formulaire` (SECURITY DEFINER) ; chemins `.xls` admis.
 - **Portail** : *Formulaires de terrain* marque « Importé depuis l'application » (FR, AR) ; le directeur le retire.
@@ -69,10 +69,10 @@ est tranché pour l'engin de la branche « Collecte depuis le terrain »). Deux 
 ### À confirmer par Karim Larguech (`DECISIONS_2026-11-12.md` § 5)
 - Le refus `409` du code d'un formulaire conçu dans SIIPI ou national, le remplacement d'un formulaire né de l'application par un
   nouvel import, et l'absence de file hors réseau.
-- Un formulaire né de l'application que le directeur a retiré n'est remis en service par aucun import (migration 120).
+- Un formulaire né de l'application que le directeur a retiré n'est remis en service par aucun import (migration 121).
 
 ### Relecture (30/11/2026)
-- **Le retrait du directeur tient** (migration `120_import_formulaire_retrait.sql`) : `app.terrain_importer_formulaire` refusait
+- **Le retrait du directeur tient** (migration `121_import_formulaire_retrait.sql`) : `app.terrain_importer_formulaire` refusait
   seulement le code d'un formulaire conçu dans SIIPI ; un formulaire né de l'application, retiré par le directeur, revenait en service
   au premier import suivant (même fichier, ou même `form_id`). La fonction rend aussi le code et les titres du formulaire **trouvé**
   (un fichier renommé, déjà en service, était annoncé sous le nom du fichier), et une nouvelle version importée donne son titre au
@@ -90,13 +90,13 @@ est tranché pour l'engin de la branche « Collecte depuis le terrain »). Deux 
   en français ou en arabe — sur l'élément (`engin_decrit.type_libelle`) et dans l'avis (`type_fr`, `type_ar`).
 - **Ce qui a tourné** (pile d'essai) : `flutter analyze` sans remarque, `flutter test` 267 réussis et 2 sautés ; backend `tsc` et
   web `npm run lint` : code 0 ; `verifier:contrat` : 519 routes servies, 519 documentées ; campagnes `import-terrain` (52 réussis)
-  et `validation-releves` (92 réussis) seules ; migration 120 appliquée puis rejouée ; le seed des formulaires types éprouvé dans
+  et `validation-releves` (92 réussis) seules ; migration 121 appliquée puis rejouée ; le seed des formulaires types éprouvé dans
   trois transactions annulées (version 2 publiée, version retirée, version publiée par la FNCT). **`npm test` complet n'a pas tourné.**
 
 ### Ce que les essais éprouvent
 - **Campagnes** : `api-terrain`, `validation-releves`, `formulaires-terrain` étendues (engin décrit) ; **`import-terrain`**,
   nouvelle, inscrite dans la chaîne `test` de `backend/package.json`. Campagnes présentes : 100 ; enchaînées par `npm test` :
-  100. **Aucune de ces quatre campagnes n'a encore tourné, ni `npm test` complet** ; les migrations 118 et 119 n'ont été
+  100. **Aucune de ces quatre campagnes n'a encore tourné, ni `npm test` complet** ; les migrations 119 et 120 n'ont été
   éprouvées que dans des transactions annulées sur la pile d'essai, pas rejouées sur une chaîne neuve.
 - **À la réunion** : `flutter analyze` sans remarque ; `flutter test` : 265 réussis, 2 sautés (les essais contre une API
   réelle) ; backend `tsc` (TypeScript 5.8.3) et `npm run lint` : code 0 ; `verifier:contrat` : 519 routes servies, 519
@@ -109,7 +109,7 @@ est tranché pour l'engin de la branche « Collecte depuis le terrain »). Deux 
   un formulaire dont les questions sont nommées autrement que les variantes reconnues n'est pas « décrit » ; les messages du
   contrôle de F1 restent en français dans l'écran arabe de l'application.
 
-## [0.15.105] — 2026-11-27 — Jalon F : la version 2 du formulaire de la FNCT (changement B)
+## [0.15.106] — 2026-11-27 — Jalon F : la version 2 du formulaire de la FNCT (changement B)
 
 **Décision de Karim Larguech du 26/11/2026, validée par écrit** : la version 2 du formulaire de la FNCT devient le
 formulaire de référence et le formulaire type. Elle est la version 1 plus **une ligne**, dans la branche « Collecte
@@ -166,8 +166,8 @@ l'agent ne pouvait jamais y enregistrer de trajet (constaté sur émulateur le 2
 ## Application de terrain 0.6.0 — 2026-11-27 — l'envoi au choix de l'agent
 
 L'application de collecte (`mobile/`) passe à la version 0.6.0 (`pubspec.yaml` 0.6.0+4). **Rien ne change dans l'API ni
-dans le serveur** : les `package.json` du backend et du web ne bougent pas pour elle (développée sur la 0.15.104,
-fusionnée sur `jalon-f/integration` après la 0.15.105). Demande de
+dans le serveur** : les `package.json` du backend et du web ne bougent pas pour elle (développée sur la 0.15.105,
+fusionnée sur `jalon-f/integration` après la 0.15.106). Demande de
 Karim Larguech, étapes validées par écrit le 26/11/2026 : « je veux choisir si j'envoie le formulaire à SIIPI ou non ».
 
 ### Changé
@@ -199,7 +199,7 @@ Karim Larguech, étapes validées par écrit le 26/11/2026 : « je veux choisir 
   essais contre l'API réelle, sans `SIIPI_API`) ; lancés contre l'API de la pile d'essai (`siipi_integ`), les deux essais
   de `api_reelle_test.dart` passent, et la commune de test et ses comptes sont effacés en partant.
 
-## [0.15.104] — 2026-11-26 — Jalon F, F8 : l'éditeur complet de formulaires
+## [0.15.105] — 2026-11-26 — Jalon F, F8 : l'éditeur complet de formulaires
 
 Le sous-jalon F8 du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md` § F8) : l'éditeur de F1b reçoit la logique
 avancée, pour que SIIPI ne dépende plus de Kobo, même pour un formulaire complexe. **Un menu n'est qu'une façon
@@ -229,7 +229,7 @@ téléphone n'apprend rien de nouveau, et le contrôle reste celui de F1. F8.1 e
   l'enregistrerait, la fait relire, et la compare à la lue : **`sansPerte`, et chaque écart nommé, jamais corrigé en
   silence** (`ouvrirDansEditeur`, `ecartsDefinitions`). Les éléments neutralisés arrivent marqués, verrouillés dans
   l'éditeur.
-- **La migration 115** (`115_formulaires_editeur_complet.sql`) : une version de l'éditeur dit d'où elle part —
+- **La migration 116** (`116_formulaires_editeur_complet.sql`) : une version de l'éditeur dit d'où elle part —
   `edite_depuis_version_id` (une version **du même formulaire**) ou `importe_fichier_nom`, `_sha256`, `_chemin` (le
   fichier importé, rangé par son empreinte) ; les deux ne se cumulent pas, ne concernent que l'origine `editeur`, et
   **ne changent jamais** (contraintes et déclencheur `app.formulaire_terrain_version_provenance`). `POST
@@ -272,7 +272,7 @@ formulaire type n'est que lu.
   texte, un calcul sur une question entière, `. > ${n1}` sur `n1`, un calcul qui se lit lui-même sont refusés en 400.
 - **Le message d'une contrainte, en français ET en arabe**, menu ou texte (400 sinon) ; l'écran ne l'envoie que les
   deux langues remplies.
-- **L'import est inscrit** (migration 116, `imports_editeur`, RLS ENABLE et FORCE) : la commune ou le national, le nom
+- **L'import est inscrit** (migration 117, `imports_editeur`, RLS ENABLE et FORCE) : la commune ou le national, le nom
   tel que déposé, l'empreinte, l'auteur. La version nomme l'import par son identifiant (`importe : {id}`), d'une
   commune de son périmètre (404 sinon), et la base vérifie que la provenance recopiée est la sienne. Une empreinte
   d'un fichier du volume ne suffit plus (celui d'une autre commune, celui du formulaire type), le nom n'est plus
@@ -289,7 +289,7 @@ formulaire type n'est que lu.
 - **Les menus** : « plus grand / plus petit que » seulement entre deux nombres ou deux dates ; « a coché » comparé à un
   texte (zod), sans quoi le menu se perdait à la réouverture ; « nombre de chiffres » sur un texte seulement ; un
   nombre de 15 caractères au plus.
-- **La provenance ne s'efface plus** (migration 116) : `edite_depuis_version_id` passe en `ON DELETE RESTRICT`, et
+- **La provenance ne s'efface plus** (migration 117) : `edite_depuis_version_id` passe en `ON DELETE RESTRICT`, et
   le déclencheur refuse tout changement, NULL compris.
 - **L'écran** : la bascule menus / texte est inactive sur une question verrouillée ; la logique relue est rangée par la
   clé de la question, et renommer une question ne lui fait plus perdre son menu.
@@ -302,7 +302,7 @@ formulaire type n'est que lu.
 ### Application mobile SIIPI Terrain (F3, F4, F5) — sans changement de version du serveur
 
 L'application de collecte (`mobile/`, Flutter, Android) a sa propre version (`mobile/pubspec.yaml`) ; elle n'a rien
-changé au serveur, dont la version reste 0.15.104. **Développée, non essayée sur téléphone ; APK à construire après
+changé au serveur, dont la version reste 0.15.105. **Développée, non essayée sur téléphone ; APK à construire après
 installation du SDK Android** (`mobile/README.md` § 5 et § 6).
 
 - **F3 — le socle** : connexion d'un agent de terrain (jeton au Keystore, nom de l'agent jamais gardé), formulaires
@@ -321,7 +321,7 @@ installation du SDK Android** (`mobile/README.md` § 5 et § 6).
   218 tests réussis, 1 sauté (`test/integration/api_reelle_test.dart`, qui ne tourne qu'avec `SIIPI_API` : lancé
   contre l'API réelle le même jour, collecte du formulaire de la FNCT reçue une fois malgré deux accusés perdus).
 
-## [0.15.103] — 2026-11-23 — Jalon F, F6 : la validation des relevés de terrain et leur intégration dans SIIPI
+## [0.15.104] — 2026-11-23 — Jalon F, F6 : la validation des relevés de terrain et leur intégration dans SIIPI
 
 Le sous-jalon F6 du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md`, F6.1 à F6.8 ; cadrage F0, §§ 5.2 et 5.3) :
 l'écran où la commune contrôle les collectes reçues de l'application de terrain et les fait entrer dans ses circuits.
@@ -331,7 +331,7 @@ côté. Les lignes rouges de `DECISIONS_2026-11-12.md` § 3 tiennent : **aucune 
 agent** ; le directeur lit l'auteur d'UNE collecte, dans sa fiche, et chaque lecture est journalisée.
 
 ### Ajouté
-- **La migration 113** (`113_releves_terrain_validation.sql`) : la provenance `releve_terrain` pour un itinéraire
+- **La migration 114** (`114_releves_terrain_validation.sql`) : la provenance `releve_terrain` pour un itinéraire
   (`circuits.trace_source`) et pour un arrêt (`points_collecte.source`) ; **`troncons_circuits`**, table métier des
   tronçons d'un circuit avec leur type de collecte (NULL : non renseigné, jamais deviné), leur longueur sur
   l'ellipsoïde et leur collecte d'origine (RLS, audit sans la géométrie) ; dans la zone de dépôt, **`terrain_decisions`**
@@ -383,7 +383,7 @@ agent** ; le directeur lit l'auteur d'UNE collecte, dans sa fiche, et chaque lec
 - Les réponses de `/releves-terrain` numérotent points de trace, tronçons et points relevés par **`numero`**, jamais
   `rang` : la campagne `wapla-agregats` refuse toute clé `rang` rendue par une route (aucun classement).
 
-### Corrigé à la relecture (migration 114, `114_releves_terrain_relecture.sql`)
+### Corrigé à la relecture (migration 115, `115_releves_terrain_relecture.sql`)
 - **Un prestataire lisait en base tous les tronçons de sa commune**, géométrie comprise, sans voir aucun circuit : la
   politique de `troncons_circuits` reposait sur `app.can_read_commune()`. Elle est désormais celle des arrêts — la
   commune et la FNCT, le prestataire pour ses seuls circuits (`app.mes_circuits()`), **jamais une ligne supprimée**.
@@ -452,7 +452,7 @@ tel quel** et le trajet entre en tronçon « non renseigné », dit. L'export GP
 l'intégration par la même fonction. Tout dans deux communes de test, comptes temporaires, base réelle intacte pendant
 et en partant.
 
-## [0.15.102] — 2026-11-23 — Jalon F, F1b : l'éditeur simple de formulaires dans SIIPI
+## [0.15.103] — 2026-11-23 — Jalon F, F1b : l'éditeur simple de formulaires dans SIIPI
 
 Le sous-jalon F1b du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md`, F1b.1 à F1b.8) : concevoir dans le portail
 les formulaires courants, sans passer par Kobo. **L'éditeur n'a ni format ni contrôle à lui** : l'arbre de questions
@@ -471,7 +471,7 @@ est refusée avec les messages de F1. Les lignes rouges de `DECISIONS_2026-11-12
   d'origine, à l'octet près. Le formulaire de la FNCT passé par l'éditeur redonne sa définition à l'identique (hors
   numéros de ligne). `services/export.ts` gagne `classeurTexte` (un classeur de plusieurs feuilles), et son `zip`
   accepte des octets et une date fixe.
-- **La migration 112** (`112_formulaires_editeur.sql`) : une troisième origine de version, `editeur` ; **un brouillon de
+- **La migration 113** (`113_formulaires_editeur.sql`) : une troisième origine de version, `editeur` ; **un brouillon de
   l'éditeur se réenregistre** — sa définition et son classeur changent ensemble (le classeur précédent reste sur le
   volume) — tandis qu'un brouillon téléversé ou copié garde son fichier, et qu'une version publiée ou retirée ne change
   plus (déclencheur `app.formulaire_terrain_version_figee`, repris).
@@ -557,7 +557,7 @@ formulaire de la FNCT passé par l'éditeur. **La réouverture dans Kobo reste �
 - Les points ouverts restent ouverts : les réglages du trajet en deux `calculate` réservés (cadrage § 4.3) ; la liste
   `siipi_personnel` réservée, jamais proposée (point ouvert 2).
 
-## [0.15.101] — 2026-11-20 — Jalon F, F2 : l'API terrain et la zone de dépôt
+## [0.15.102] — 2026-11-20 — Jalon F, F2 : l'API terrain et la zone de dépôt
 
 Le sous-jalon F2 du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md`, F2.1 à F2.7), construit sur les
 propositions du cadrage F0 (`docs/specs_metier/jalon_f/F0_CADRAGE.md`, §§ 1, 4, 5 et 6). Son contrat est
@@ -568,7 +568,7 @@ lignes rouges (aucune trace ni aucun point rattaché à une personne, aucune joi
 nom d'agent servi, des instants avec décalage et le jour de Tunis).
 
 ### Ajouté
-- **Le rôle `agent_terrain`** (F2.1, point ouvert 5 construit dans la variante du cadrage § 1.3 ; migration 110) :
+- **Le rôle `agent_terrain`** (F2.1, point ouvert 5 construit dans la variante du cadrage § 1.3 ; migration 111) :
   `users_role_check` à cinq valeurs, un agent toujours rattaché à une commune (contrainte), `UserRole`, contrat, comptes
   (`ROLES_COMMUNAUX`) et l'écran *Comptes* du directeur, libellés fr et ar. **Il reste hors de
   `app.can_read_commune()`** et **`app.is_authenticated()` ne le compte plus** : les vingt-six politiques qui s'ouvraient
@@ -604,7 +604,7 @@ nom d'agent servi, des instants avec décalage et le jour de Tunis).
   `reconnaitreMediaTerrain`, `nettoyerMediaTerrain` ; `fichiers` admet le son et la vidéo pour ce seul usage, 50 Mo).
   Plafonds du cadrage § 6 : photo et son 8 Mo, vidéo 50 Mo, 200 Mo par collecte, 120 s de son, 30 s de vidéo, note de
   2 000 caractères affichés (graphèmes).
-- **La zone de dépôt** (F2.5, migration 110) : sept tables aux noms du cadrage § 5.1 — `terrain_sessions`,
+- **La zone de dépôt** (F2.5, migration 111) : sept tables aux noms du cadrage § 5.1 — `terrain_sessions`,
   `terrain_reponses`, `terrain_points_trace`, `terrain_troncons`, `terrain_points_releves`, `terrain_medias`,
   `terrain_elements_proposes` —, `FORCE ROW LEVEL SECURITY`, **comptées par aucun indicateur**. Le **déposant**
   (`depose_par`) est posé par la base, une fois, sur la session seule, et **illisible par toute requête de l'API**
@@ -624,7 +624,7 @@ nom d'agent servi, des instants avec décalage et le jour de Tunis).
   prouver qu'« aucune route ne rend un rang » : le numéro d'ordre d'un point de trace (`rang`, corps de
   `POST /terrain/collectes`) la faisait échouer. Elle ne lit plus que ce que les routes rendent.
 
-### Corrigé après relecture (migration 111, `111_terrain_depot_relecture.sql`)
+### Corrigé après relecture (migration 112, `112_terrain_depot_relecture.sql`)
 - **Le déposant ne sort plus par le journal d'audit.** Le déclencheur d'audit de `terrain_sessions` écrivait la ligne
   entière, `depose_par` compris, et le compte de l'agent dans `changed_by` : le directeur, qui lit le journal de sa
   commune, retrouvait le déposant que le privilège de colonne lui cachait, et le joignait aux points de trace par la
@@ -695,7 +695,7 @@ bouge, le formulaire type du seed n'est que lu.
 - Un WebM enregistré en direct (élément de taille inconnue) n'est lu que jusqu'à cet élément : ses `Tags` éventuels
   au-delà ne sont pas retirés (constat ; l'appareil photo d'Android écrit du MP4).
 
-## [0.15.100] — 2026-11-16 — Jalon F, F1 : les formulaires de terrain dans SIIPI
+## [0.15.101] — 2026-11-16 — Jalon F, F1 : les formulaires de terrain dans SIIPI
 
 Le sous-jalon F1 du jalon F (`docs/specs_metier/SPEC_F_releve_terrain.md`, F1.1 à F1.7), construit sur les
 propositions du cadrage F0 (`docs/specs_metier/jalon_f/F0_CADRAGE.md`, §§ 3 et 4), retenues comme base de travail.
@@ -703,7 +703,7 @@ Les points ouverts de `DECISIONS_2026-11-12.md` § 3 ne sont pas tranchés : F1 
 d'agent servi, aucun type de question qui désignerait une personne ou son téléphone).
 
 ### Ajouté
-- **Les formulaires de terrain et leurs versions** (migration 108 : `formulaires_terrain`,
+- **Les formulaires de terrain et leurs versions** (migration 109 : `formulaires_terrain`,
   `formulaires_terrain_versions`, `formulaires_terrain_affectations`). Chaque téléversement crée une **version
   numérotée** (1, 2, 3…) : brouillon → publiée → retirée (ou brouillon → retirée), avec un motif. **Une version
   publiée ne se modifie plus** — sa définition, son fichier, son numéro : la base le tient (déclencheur
@@ -738,7 +738,7 @@ d'agent servi, aucun type de question qui désignerait une personne ou son tél�
   téléphone téléchargera (F3).
   **Point ouvert, pas tranché :** qui affecte un formulaire conçu par une commune (`SPEC_F:219` contre `:227`,
   cadrage F0 § 7, « à lever par écrit »). La variante construite est celle de `SPEC_F:227` : un formulaire communal
-  reste dans sa commune, la base refuse son affectation (déclencheur de la migration 108) ; la FNCT peut le copier en
+  reste dans sa commune, la base refuse son affectation (déclencheur de la migration 109) ; la FNCT peut le copier en
   formulaire national. À trancher par Nacer et Karim Larguech, par une entrée datée au registre des décisions.
   **Second écart à valider :** les réglages de la trace sont deux `calculate` réservés, `trajet_intervalle_s` et
   `trajet_distance_m` (option B du cadrage § 4.3), et non la colonne `parameters` de `SPEC_F:206`, que pyxform
@@ -789,7 +789,7 @@ neutralisés**.
   de l'application) ; versions, publication, retrait, fichier d'origine, affectation (FNCT), copie d'un formulaire
   type. FR et AR.
 
-### Corrigé (relecture de F1, migration 109)
+### Corrigé (relecture de F1, migration 110)
 - Un `communeId` portant un caractère de contrôle rend **404, jamais 500** (liste, en service, téléversement,
   copie) ; un directeur qui demande une commune hors de son périmètre (`app.mes_communes()`) reçoit **404** sur la
   liste et sur « en service », au lieu d'y lire les formulaires nationaux affectés à une autre commune.
@@ -799,7 +799,7 @@ neutralisés**.
   **une colonne répétée dans `settings`**, nommée (la dernière l'emportait en silence). Un groupe refusé pour son nom
   reste ouvert pour la suite : son `end_group` ne ferme plus le groupe parent (plus d'erreur fausse).
 - **Un formulaire sans version publiée ne devient pas « type »** : 409 par la route, refus en base
-  (`app.formulaire_terrain_type_controle`, migration 109) ; le seed inscrit le formulaire type, publie sa version,
+  (`app.formulaire_terrain_type_controle`, migration 110) ; le seed inscrit le formulaire type, publie sa version,
   puis le marque « type ».
 - **La copie sous un autre code** porte ce code dans `definition.formulaire.id`, et l'écart avec le `form_id` du
   fichier d'origine est dit dans ses avis.

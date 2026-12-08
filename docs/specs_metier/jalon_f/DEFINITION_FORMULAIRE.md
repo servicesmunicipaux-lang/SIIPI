@@ -1,13 +1,13 @@
 # Jalon F — la définition JSON d'un formulaire de terrain (format `siipi-formulaire/1`)
 
-**Statut :** contrat en vigueur depuis la v0.15.100 (F1). **Producteur :** `backend/src/services/xlsform.ts` (`lireXlsForm`), seul
-endroit où un XLSForm devient une définition. **L'éditeur de SIIPI (F1b, v0.15.102) n'est pas un second producteur** : l'arbre qu'il construit
+**Statut :** contrat en vigueur depuis la v0.15.101 (F1). **Producteur :** `backend/src/services/xlsform.ts` (`lireXlsForm`), seul
+endroit où un XLSForm devient une définition. **L'éditeur de SIIPI (F1b, v0.15.103) n'est pas un second producteur** : l'arbre qu'il construit
 est écrit en XLSForm (`backend/src/services/xlsformEcriture.ts`), puis relu par `lireXlsForm` ; la définition gardée est celle que ce contrôle
 produit, et le classeur écrit devient le fichier d'origine de la version (export Kobo : `GET /formulaires-terrain/versions/{id}/export`). **Lecteurs :** l'application mobile (F3), l'éditeur de formulaires (F1b, F8), l'aperçu du portail
 (`web/src/composants/terrain/ApercuFormulaire.tsx`). Toute évolution de ce format change ce document **et** le producteur dans le même commit ;
 un changement incompatible change le numéro de format (`siipi-formulaire/2`), et l'application refuse un format qu'elle ne connaît pas.
 
-La définition est gardée avec sa version (`formulaires_terrain_versions.definition`, migration 108), figée dès la publication. Elle se lit par
+La définition est gardée avec sa version (`formulaires_terrain_versions.definition`, migration 109), figée dès la publication. Elle se lit par
 `GET /formulaires-terrain/versions/{id}` (champ `definition`). Le fichier d'origine reste disponible par `GET /formulaires-terrain/versions/{id}/fichier`,
 pour être rouvert dans Kobo ; l'application ne le lit jamais.
 
@@ -146,7 +146,7 @@ fixées par le cadrage § 4.2 :
 
 | Liste | Colonnes |
 |---|---|
-| `siipi_engins` | `name`, `label`, `immatriculation`, `type`, `type_formulaire` (catégorie du formulaire, migration 117), `classe_collecte`, `capacite_m3` (engins en service ; jamais de nom de chauffeur) |
+| `siipi_engins` | `name`, `label`, `immatriculation`, `type`, `type_formulaire` (catégorie du formulaire, migration 118), `classe_collecte`, `capacite_m3` (engins en service ; jamais de nom de chauffeur) |
 | `siipi_circuits` | `name`, `label`, `code`, `mode_collecte`, `poste`, `voyages_par_jour`, `vehicule_id` |
 | `siipi_points` | `name`, `label`, `circuit_id`, `voyage`, `ordre`, `type`, `lat`, `lng` |
 
@@ -167,14 +167,14 @@ SIIPI de la commune de l'agent, avec les colonnes que le formulaire emploie**, p
 | Fichier du formulaire | Liste SIIPI | Colonnes du fichier ← source dans SIIPI |
 |---|---|---|
 | `siipi_engins.csv`, `siipi_circuits.csv`, `siipi_points.csv` | la liste du même nom | chaque colonne du tableau ci-dessus, telle quelle |
-| `engins.csv` (formulaire de la FNCT : la question `engin` de la branche « Télécharger depuis la plateforme » ; `engin_terrain` dans la version 2, retirée le 30/11/2026) | `siipi_engins` | `name` ← `name` ; `label` ← `label` ; `matricule` ← `immatriculation` ; `id_commune` ← `commune:code_municipalite` (le code municipal de la commune de l'agent, le même sur chaque ligne : celui des choix `commune` du formulaire) ; `type_engin` ← `type_formulaire` (la catégorie du formulaire : `benne`, `tracteur`, sinon vide — `app.type_formulaire_engin`, migrations 117 et 118) |
+| `engins.csv` (formulaire de la FNCT : la question `engin` de la branche « Télécharger depuis la plateforme » ; `engin_terrain` dans la version 2, retirée le 30/11/2026) | `siipi_engins` | `name` ← `name` ; `label` ← `label` ; `matricule` ← `immatriculation` ; `id_commune` ← `commune:code_municipalite` (le code municipal de la commune de l'agent, le même sur chaque ligne : celui des choix `commune` du formulaire) ; `type_engin` ← `type_formulaire` (la catégorie du formulaire : `benne`, `tracteur`, sinon vide — `app.type_formulaire_engin`, migrations 118 et 119) |
 
 Chaque entrée de `fichiers` porte `fichier` (tel qu'écrit), `liste_siipi`, `colonnes` (colonne du fichier → source ; une source `commune:…` est
 une valeur de la commune) et `questions`. Un `pulldata` ou un `choice_filter` ne peut nommer qu'une colonne du fichier. **Un fichier absent de
 la table est refusé, nommé** (« le fichier vehicules.csv ne correspond à aucune liste servie par SIIPI »). **`personnel.csv` n'est jamais
 servi** : il porte des noms d'agents ; la question qui le nomme est neutralisée (§ 8). Le service lui-même (le CSV envoyé au téléphone)
 viendra en F2–F3 ; il suivra cette table. Les choix `benne` et `tracteur` de la liste `type_engin` du formulaire de la FNCT ne sont
-pas des valeurs de `vehicules.type` (`benne_tasseuse`…) : depuis la migration 117, `type_engin` est servi depuis `type_formulaire`, la
+pas des valeurs de `vehicules.type` (`benne_tasseuse`…) : depuis la migration 118, `type_engin` est servi depuis `type_formulaire`, la
 catégorie du formulaire, et le filtre `type_engin=${type_engin}` retient une benne tasseuse. **L'API sert la correspondance du jour**,
 pas celle figée à la publication (`definitionServie`, `terrain.routes.ts`).
 
@@ -338,10 +338,10 @@ expression que les menus ne savent pas dire reste du texte.
 un fichier, `GET /formulaires-terrain/versions/{id}/editeur` pour une version gardée). L'API réécrit la définition comme l'éditeur
 l'enregistrerait, la fait relire par le contrôle de F1, et la compare à la définition lue (hors numéros de ligne) : `sansPerte`, et chaque
 écart nommé — jamais corrigé en silence. Le formulaire de référence de la FNCT s'ouvre et s'enregistre sans modification à l'identique
-(campagne `editeur-complet`). **Un import est inscrit** (`imports_editeur`, migration 116 : sa commune ou le national, le nom tel que
+(campagne `editeur-complet`). **Un import est inscrit** (`imports_editeur`, migration 117 : sa commune ou le national, le nom tel que
 déposé, l'empreinte, l'auteur), et son fichier écrit sur le volume dans la même transaction. Une version enregistrée depuis l'éditeur dit
 d'où elle part : `edite_depuis_version_id` (la version du même formulaire ouverte) ou **`importe_id`**, un import **de son périmètre**
 (404 sinon), dont la base recopie et vérifie le nom, l'empreinte et le chemin (`importe_fichier_*`), et dont la définition garde au moins
 la moitié des questions (métadonnées, groupes et éléments neutralisés mis à part) ; cette provenance ne change jamais, NULL compris, et la
-version de départ ne s'efface pas (migrations 115 et 116). Un classeur n'est écrit sur le volume qu'avec la ligne qui le nomme, dans la
+version de départ ne s'efface pas (migrations 116 et 117). Un classeur n'est écrit sur le volume qu'avec la ligne qui le nomme, dans la
 même transaction : un refus (un code déjà pris, 409) n'y laisse aucun fichier.

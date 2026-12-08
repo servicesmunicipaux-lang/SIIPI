@@ -88,4 +88,4 @@ END;
 $$;
 GRANT EXECUTE ON FUNCTION app.terrain_liste(text) TO siipi_app;
 COMMENT ON FUNCTION app.terrain_liste(text) IS
-  'Une liste servie à l''agent de terrain pour sa commune (siipi_engins, siipi_circuits, siipi_points), en texte, avec sa version (empreinte du contenu). Aucun nom de personne. siipi_engins porte type_formulaire, la catégorie du formulaire de la FNCT (benne, tracteur, sinon NULL ; migration 117). siipi_personnel : refus LISTE_NON_SERVIE (point ouvert 2). Autre nom : aucune ligne.';
+  'Une liste servie à l''agent de terrain pour sa commune (siipi_engins, siipi_circuits, siipi_points), en texte, avec sa version (empreinte du contenu). Aucun nom de personne. siipi_engins porte type_formulaire, la catégorie du formulaire de la FNCT (benne, tracteur, sinon NULL ; migration 118). siipi_personnel : refus LISTE_NON_SERVIE (point ouvert 2). Autre nom : aucune ligne.';

@@ -39894,7 +39894,7 @@ export interface paths {
         get?: never;
         /**
          * Réenregistrer un brouillon de l’éditeur (F1b)
-         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. Un brouillon d’origine editeur seulement : sa définition et son classeur changent ensemble (migration 112). Une version publiée, retirée, téléversée ou copiée ne se réécrit pas (409) : on enregistre une nouvelle version.
+         * @description La définition est écrite en XLSForm par l’API, puis relue par le contrôle du téléversement (F1) : la définition gardée est celle que ce contrôle produit, et le classeur écrit devient le fichier d’origine de la version. Un champ calculé (ligne, role, listes_siipi, fichiers, trace, neutralises) peut manquer. Un brouillon d’origine editeur seulement : sa définition et son classeur changent ensemble (migration 113). Une version publiée, retirée, téléversée ou copiée ne se réécrit pas (409) : on enregistre une nouvelle version.
          */
         put: {
             parameters: {

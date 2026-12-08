@@ -50,7 +50,7 @@ ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN (
     'agent_terrain'             -- Agent de terrain — application de collecte (jalon F), rien d'autre
 ));
 COMMENT ON COLUMN users.role IS
-  'Rôle RBAC : super_admin_fnct | admin_commune | gestionnaire_prestataire | citoyen | agent_terrain. agent_terrain (jalon F, migration 110) ne lit aucune table métier : il télécharge les formulaires et les listes de sa commune et envoie ses collectes, par le seul groupe de routes /terrain.';
+  'Rôle RBAC : super_admin_fnct | admin_commune | gestionnaire_prestataire | citoyen | agent_terrain. agent_terrain (jalon F, migration 111) ne lit aucune table métier : il télécharge les formulaires et les listes de sa commune et envoie ses collectes, par le seul groupe de routes /terrain.';
 
 -- Un agent de terrain appartient à une commune, toujours : ses formulaires,
 -- ses listes et sa zone de dépôt sont ceux de cette commune.
@@ -65,7 +65,7 @@ CREATE OR REPLACE FUNCTION app.is_authenticated() RETURNS boolean
   LANGUAGE sql STABLE AS
 $$ SELECT app.current_user_id() IS NOT NULL AND app.current_role_name() IS DISTINCT FROM 'agent_terrain' $$;
 COMMENT ON FUNCTION app.is_authenticated() IS
-  'Un compte connecté de SIIPI, hors agent de terrain (migration 110) : l''agent ne lit rien des tables de SIIPI, seulement ce que les fonctions app.terrain_* lui rendent.';
+  'Un compte connecté de SIIPI, hors agent de terrain (migration 111) : l''agent ne lit rien des tables de SIIPI, seulement ce que les fonctions app.terrain_* lui rendent.';
 
 -- L'agent de terrain de la requête, relu en base : sa commune s'il est actif,
 -- non retiré, et toujours agent de terrain ; NULL sinon. Toute fonction et

@@ -14,13 +14,13 @@
 -- 1. L'origine `import_application` s'ajoute à celles de la version.
 -- 2. Le fichier d'origine peut être un .xls (Excel 97-2003) : le chemin rangé par
 --    l'empreinte porte l'extension du format reconnu dans les octets (.xlsx ou
---    .xls), pour la version, pour l'import de l'éditeur (116) et pour la version
---    qui en part (115).
--- 3. LE DÉPOSANT N'EST PORTÉ QU'UNE FOIS, comme celui d'une collecte (110) :
+--    .xls), pour la version, pour l'import de l'éditeur (117) et pour la version
+--    qui en part (116).
+-- 3. LE DÉPOSANT N'EST PORTÉ QU'UNE FOIS, comme celui d'une collecte (111) :
 --    `terrain_imports_formulaires.depose_par`, posé par la base, illisible par
 --    l'API (aucun privilège sur la table). La version, le formulaire, la
 --    publication n'ont aucun compte (televerse_par, cree_par, publie_par NULL) ;
---    le journal d'audit écrit par un agent de terrain n'a pas de compte (111).
+--    le journal d'audit écrit par un agent de terrain n'a pas de compte (112).
 --    Aucune vue, aucune fonction ne rend ce déposant ni ne compte par lui.
 -- 4. La fonction `app.terrain_importer_formulaire` (SECURITY DEFINER) inscrit et
 --    publie, sous verrou, pour la seule commune de l'agent appelant (relue par
@@ -50,9 +50,9 @@ ALTER TABLE formulaires_terrain_versions ADD CONSTRAINT formulaires_terrain_vers
 
 COMMENT ON COLUMN formulaires_terrain_versions.origine IS
   'televersement : un fichier déposé ; copie : la copie d''une version d''un autre formulaire (F1.7), avec sa définition et son fichier ; '
-  'editeur : conçue dans l''éditeur de SIIPI (F1b), le fichier étant le XLSForm que l''API en a écrit puis relu par le contrôle de F1 (migration 112) ; '
+  'editeur : conçue dans l''éditeur de SIIPI (F1b), le fichier étant le XLSForm que l''API en a écrit puis relu par le contrôle de F1 (migration 113) ; '
   'import_application : importée par un agent de terrain depuis l''application (décision du 30/11/2026), contrôlée par F1, publiée aussitôt dans sa commune, '
-  'sans auteur sur la version (le déposant est dans terrain_imports_formulaires, illisible par l''API ; migration 119).';
+  'sans auteur sur la version (le déposant est dans terrain_imports_formulaires, illisible par l''API ; migration 120).';
 
 -- ---------------------------------------------------------------------------
 -- 2. Le fichier d'origine : .xlsx ou .xls
@@ -82,10 +82,10 @@ ALTER TABLE imports_editeur ADD CONSTRAINT imports_editeur_chemin CHECK (
 
 COMMENT ON COLUMN formulaires_terrain_versions.fichier_chemin IS
   'Le fichier d''origine, sur le volume de stockage, rangé par son empreinte, avec l''extension du format reconnu dans ses octets (.xlsx, ou .xls Excel 97-2003 '
-  'depuis la migration 119) : rouvert dans Kobo, jamais réécrit. Une copie pointe sur le même fichier. '
-  'Un brouillon de l''éditeur (origine editeur) pointe sur le classeur de son dernier enregistrement ; les précédents restent sur le volume (migration 112).';
+  'depuis la migration 120) : rouvert dans Kobo, jamais réécrit. Une copie pointe sur le même fichier. '
+  'Un brouillon de l''éditeur (origine editeur) pointe sur le classeur de son dernier enregistrement ; les précédents restent sur le volume (migration 113).';
 COMMENT ON COLUMN imports_editeur.chemin IS
-  'Le fichier sur le volume de stockage, rangé par son empreinte (_formulaires_terrain/xx/<sha256>.xlsx, ou .xls depuis la migration 119) : jamais réécrit.';
+  'Le fichier sur le volume de stockage, rangé par son empreinte (_formulaires_terrain/xx/<sha256>.xlsx, ou .xls depuis la migration 120) : jamais réécrit.';
 
 -- ---------------------------------------------------------------------------
 -- 3. Le déposant d'un import, porté une fois
@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS terrain_imports_formulaires (
     commune_id       TEXT NOT NULL REFERENCES communes(id) ON DELETE CASCADE,
     version_id       UUID NOT NULL UNIQUE REFERENCES formulaires_terrain_versions(id) ON DELETE CASCADE,
     fichier_sha256   TEXT NOT NULL CHECK (fichier_sha256 ~ '^[0-9a-f]{64}$'),
-    -- RESTRICT, comme terrain_sessions.depose_par (migration 111) : un compte qui a
+    -- RESTRICT, comme terrain_sessions.depose_par (migration 112) : un compte qui a
     -- déposé ne s'efface pas, il se désactive.
     depose_par       UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     recu_le          TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -103,7 +103,7 @@ CREATE TABLE IF NOT EXISTS terrain_imports_formulaires (
 CREATE INDEX IF NOT EXISTS ix_terrain_imports_formulaires_commune ON terrain_imports_formulaires (commune_id);
 
 COMMENT ON TABLE terrain_imports_formulaires IS
-  'Décision du 30/11/2026, partie 2 (migration 119) : un XLSForm importé depuis l''application de terrain. Une ligne par version née d''un import ; '
+  'Décision du 30/11/2026, partie 2 (migration 120) : un XLSForm importé depuis l''application de terrain. Une ligne par version née d''un import ; '
   'écrite par app.terrain_importer_formulaire seule. Aucun privilège pour l''API : le déposant n''est jamais lu, affiché ni compté.';
 COMMENT ON COLUMN terrain_imports_formulaires.depose_par IS
   'L''agent de terrain qui a importé, porté UNE fois ici, comme le déposant d''une collecte (terrain_sessions.depose_par) ; posé par la base. '
@@ -220,6 +220,6 @@ $$;
 REVOKE ALL ON FUNCTION app.terrain_importer_formulaire(text, text, text, jsonb, jsonb, text, text, text, text, integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.terrain_importer_formulaire(text, text, text, jsonb, jsonb, text, text, text, text, integer) TO siipi_app;
 COMMENT ON FUNCTION app.terrain_importer_formulaire(text, text, text, jsonb, jsonb, text, text, text, text, integer) IS
-  'Décision du 30/11/2026, partie 2 (migration 119) : un XLSForm contrôlé par F1 (l''API l''a lu), inscrit en formulaire communal de la commune de l''agent '
+  'Décision du 30/11/2026, partie 2 (migration 120) : un XLSForm contrôlé par F1 (l''API l''a lu), inscrit en formulaire communal de la commune de l''agent '
   'de terrain appelant et publié aussitôt. Même empreinte déjà en service : rendu, rien de créé (deja_en_service). Le code d''un formulaire conçu dans '
   'SIIPI ou d''un formulaire national en service est refusé (IMPORT_REFUSE). Le déposant n''est porté que par terrain_imports_formulaires.';

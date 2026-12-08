@@ -14,7 +14,7 @@ DefinitionFormulaire chargerReference() => DefinitionFormulaire.lire(jsonDecode(
     as Map<String, dynamic>);
 
 /// Engins fictifs, de même forme que la liste `siipi_engins` servie par SIIPI
-/// (`type_formulaire` : la catégorie du formulaire de la FNCT, migration 117,
+/// (`type_formulaire` : la catégorie du formulaire de la FNCT, migration 118,
 /// que `engins.csv` sert dans `type_engin`).
 final listesFictives = SourceListesMemoire(
   listes: {
@@ -187,7 +187,7 @@ void main() {
       final engin = m.definition.parNom['engin']!;
       expect(m.choix(engin).map((c) => c.nom), ['autre']);
       m.repondre('type_engin', 'benne');
-      // Depuis la migration 117, une benne tasseuse est servie dans la
+      // Depuis la migration 118, une benne tasseuse est servie dans la
       // catégorie « benne » du formulaire : e-3 passe le filtre.
       expect(m.choix(engin).map((c) => c.nom), ['e-1', 'e-3', 'autre']);
       m.repondre('type_engin', 'tracteur');

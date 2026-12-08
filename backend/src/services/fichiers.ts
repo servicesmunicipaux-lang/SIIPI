@@ -41,7 +41,7 @@ export type TypeFichier =
   | 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
   | 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
   // Le son et la vidéo : des médias de terrain seulement (jalon F, usage
-  // « terrain », migration 110) ; reconnaitreType ne les reconnaît jamais.
+  // « terrain », migration 111) ; reconnaitreType ne les reconnaît jamais.
   | 'audio/mp4'
   | 'video/mp4'
   | 'video/3gpp'
@@ -68,7 +68,7 @@ const TAILLE_MAX_LOGO_OCTETS = 1024 * 1024;
 /** Le plafond applicable, selon l'usage déclaré au dépôt. */
 export function tailleMaxPour(usage?: string | null): number {
   // Un média de terrain va jusqu'à 50 Mo (une vidéo de 30 s, cadrage F0 § 6) ;
-  // la photo et le son restent à 8 Mo, tenus par terrain_medias (migration 110).
+  // la photo et le son restent à 8 Mo, tenus par terrain_medias (migration 111).
   if (usage === 'rapport_etude' || usage === 'terrain') return TAILLE_MAX_RAPPORT_OCTETS;
   if (usage === 'logo_commune') return TAILLE_MAX_LOGO_OCTETS;
   return TAILLE_MAX_OCTETS;

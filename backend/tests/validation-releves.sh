@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # Jalon F, F6 — la validation des relevés de terrain et leur intégration dans
-# SIIPI (migration 113). docs/specs_metier/SPEC_F_releve_terrain.md § F6 ;
+# SIIPI (migration 114). docs/specs_metier/SPEC_F_releve_terrain.md § F6 ;
 # cadrage F0, §§ 5.2 et 5.3.
 #
 # Critère de sortie de F6 : une collecte de circuit mixte, envoyée par l'API

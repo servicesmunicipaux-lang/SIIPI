@@ -34,15 +34,15 @@ ALTER TABLE formulaires_terrain_versions ADD CONSTRAINT formulaires_terrain_vers
 
 COMMENT ON COLUMN formulaires_terrain_versions.origine IS
   'televersement : un fichier déposé ; copie : la copie d''une version d''un autre formulaire (F1.7), avec sa définition et son fichier ; '
-  'editeur : conçue dans l''éditeur de SIIPI (F1b), le fichier étant le XLSForm que l''API en a écrit puis relu par le contrôle de F1 (migration 112).';
+  'editeur : conçue dans l''éditeur de SIIPI (F1b), le fichier étant le XLSForm que l''API en a écrit puis relu par le contrôle de F1 (migration 113).';
 COMMENT ON COLUMN formulaires_terrain_versions.fichier_chemin IS
   'Le fichier d''origine, sur le volume de stockage, rangé par son empreinte : rouvert dans Kobo, jamais réécrit. Une copie pointe sur le même fichier. '
-  'Un brouillon de l''éditeur (origine editeur) pointe sur le classeur de son dernier enregistrement ; les précédents restent sur le volume (migration 112).';
+  'Un brouillon de l''éditeur (origine editeur) pointe sur le classeur de son dernier enregistrement ; les précédents restent sur le volume (migration 113).';
 
 -- ---------------------------------------------------------------------------
 -- 2. Le brouillon de l'éditeur se réenregistre
 -- ---------------------------------------------------------------------------
--- Reprise de la fonction de la migration 108 : seule change la règle du fichier,
+-- Reprise de la fonction de la migration 109 : seule change la règle du fichier,
 -- qui suit la définition d'un brouillon de l'éditeur.
 CREATE OR REPLACE FUNCTION app.formulaire_terrain_version_figee() RETURNS trigger
   LANGUAGE plpgsql AS
@@ -88,7 +88,7 @@ BEGIN
   RETURN NEW;
 END;
 $$;
--- Le déclencheur de la migration 108 appelle déjà cette fonction ; il est reposé
+-- Le déclencheur de la migration 109 appelle déjà cette fonction ; il est reposé
 -- pour que la migration se suffise.
 DROP TRIGGER IF EXISTS trg_formulaires_terrain_versions_figee ON formulaires_terrain_versions;
 CREATE TRIGGER trg_formulaires_terrain_versions_figee BEFORE UPDATE ON formulaires_terrain_versions
@@ -96,7 +96,7 @@ CREATE TRIGGER trg_formulaires_terrain_versions_figee BEFORE UPDATE ON formulair
 
 COMMENT ON FUNCTION app.formulaire_terrain_version_figee() IS
   'Une version publiée ne se modifie plus ; le numéro, l''origine et l''auteur ne changent jamais ; le fichier ne change pas, sauf celui d''un '
-  'brouillon de l''éditeur, qui suit sa définition (migrations 108 et 112).';
+  'brouillon de l''éditeur, qui suit sa définition (migrations 109 et 113).';
 
 -- Le fichier d'un brouillon de l'éditeur se remplace : le privilège de colonne
 -- le permet, le déclencheur ci-dessus dit quand.

@@ -92,7 +92,7 @@ Le formulaire ne se modifie que par une décision écrite (la version 2 du 26/11
 être réglé ailleurs ou par la FNCT.
 
 - **Types d'engin.** Les choix `benne` et `tracteur` de la liste `type_engin` (`choices:380-381`) ne sont pas les types de SIIPI
-  (`vehicules.type` : `benne_tasseuse`, `tracteur`, `camion`…). Réglé au service de la liste (migrations 117 et 118) : la colonne
+  (`vehicules.type` : `benne_tasseuse`, `tracteur`, `camion`…). Réglé au service de la liste (migrations 118 et 119) : la colonne
   `type_engin` d'`engins.csv` porte la catégorie du formulaire (`app.type_formulaire_engin`), et le filtre de `survey:31` retient une
   benne tasseuse.
 - **« Autre » comme type d'engin** (branche terrain). Aucun engin de SIIPI n'a la catégorie `OTHER` : avec les chiffres du matricule,

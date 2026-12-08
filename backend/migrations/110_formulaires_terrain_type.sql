@@ -27,4 +27,4 @@ CREATE TRIGGER trg_formulaires_terrain_type_controle BEFORE INSERT OR UPDATE OF 
   FOR EACH ROW EXECUTE FUNCTION app.formulaire_terrain_type_controle();
 
 COMMENT ON FUNCTION app.formulaire_terrain_type_controle() IS
-  'Refuse qu''un formulaire devienne « type » sans version publiée : chaque commune le verrait sans pouvoir le lire ni le copier (migration 109).';
+  'Refuse qu''un formulaire devienne « type » sans version publiée : chaque commune le verrait sans pouvoir le lire ni le copier (migration 110).';

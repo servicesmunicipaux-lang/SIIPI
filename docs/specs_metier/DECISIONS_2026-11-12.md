@@ -51,9 +51,9 @@ saisi. Elle remplace la version 2 du formulaire de la FNCT (26/11/2026), qui ajo
 |---|---|
 | **Aucune liste d'engin** dans la branche « Collecte depuis le terrain » du formulaire de la FNCT | Le formulaire de référence et le formulaire type **redeviennent la version 1** (`formulaire_reference/collecte_donnees_primaires_fnct.xlsx`, SHA-256 `534bba4f…`) ; la version 2 est archivée (`formulaire_reference/archives/collecte_donnees_primaires_fnct_v2.xlsx`, `b784cecb…`) ; le seed retire une version 2 publiée avec le motif de cette décision, jamais effacée |
 | **Le trajet part** dès que le **type d'engin** est choisi (`Type_d_engin` : benne, tracteur, « Autre » — « Autre » suffit) **et** les **chiffres du matricule** saisis (`chiffres_matricule`) | L'engin est **décrit** : `definition.engin_decrit` (`DEFINITION_FORMULAIRE.md` § 5.1, règle générique, pas propre au formulaire de la FNCT) ; l'application refuse le trajet en nommant ce qui manque (type, matricule, chiffres) |
-| L'engin décrit est **proposé, jamais désigné d'office** | SIIPI reçoit la collecte sans engin (`engin_id` NULL, `engin_propose` vrai) ; la description devient un **élément proposé** de nature engin, qui porte le type et les chiffres (migration 118). Une trace sans engin ni désigné, ni proposé, ni décrit reste refusée |
+| L'engin décrit est **proposé, jamais désigné d'office** | SIIPI reçoit la collecte sans engin (`engin_id` NULL, `engin_propose` vrai) ; la description devient un **élément proposé** de nature engin, qui porte le type et les chiffres (migration 119). Une trace sans engin ni désigné, ni proposé, ni décrit reste refusée |
 | Dans « Relevés de terrain » (F6), **SIIPI propose** l'engin de la commune dont l'immatriculation se termine par ces chiffres ; **le directeur confirme ou choisit** | `app.engins_candidats_decrits` : tous les engins qui conviennent, **aucun choisi** ; le type dit s'il concorde, sans écarter personne ; la décision passe par les gestes existants de F6 (rapprocher, accepter en entrant l'engin au registre, rejeter). **Rien n'est rattaché d'office** |
-| La branche « Télécharger depuis la plateforme » **garde sa liste** `engin` | Inchangée, avec la catégorie du formulaire servie dans `type_engin` (`type_formulaire`, migration 117) |
+| La branche « Télécharger depuis la plateforme » **garde sa liste** `engin` | Inchangée, avec la catégorie du formulaire servie dans `type_engin` (`type_formulaire`, migration 118) |
 
 La ligne rouge tient : la trace appartient à la collecte et à son engin (désigné, ou décrit puis rattaché par la commune), jamais à
 une personne. Les autres questions du point ouvert 1 (le téléphone, ce que garde le journal) ne sont pas tranchées par cette entrée.
@@ -73,7 +73,7 @@ aussitôt pour la commune de l'agent** (formulaire communal), puis synchronisé.
 Les lignes rouges tiennent : aucune personne nommée (la neutralisation de F1 est inchangée), `siipi_personnel` jamais servie, l'auteur de
 l'import porté seulement comme le déposant d'une session — jamais affiché, jamais agrégé.
 
-**Ce qui l'applique** : migrations `119_import_formulaire_application.sql` et `120_import_formulaire_retrait.sql` (origine `import_application`, `terrain_imports_formulaires`,
+**Ce qui l'applique** : migrations `120_import_formulaire_application.sql` et `121_import_formulaire_retrait.sql` (origine `import_application`, `terrain_imports_formulaires`,
 `app.terrain_importer_formulaire`), `POST /terrain/formulaires/import` (`jalon_f/API_TERRAIN.md` § 4bis), lecteur `.xls`
 (`backend/src/services/xls.ts`, `jalon_f/DEFINITION_FORMULAIRE.md` § 0), écran *Formulaires de terrain* du portail, application mobile
 (`mobile/README.md` § 3 quater), campagne `import-terrain`.
@@ -84,6 +84,6 @@ l'import porté seulement comme le déposant d'une session — jamais affiché, 
    dans sa commune : même code, refus en mots (`409`), il change `form_id`. Un formulaire né de l'application et en service reçoit, lui,
    une nouvelle version publiée, qui remplace la précédente et lui donne son titre.
 2. Sans réseau, l'import n'est pas mis en file sur le téléphone : l'agent le recommence avec du réseau.
-3. **Le retrait du directeur tient** (relecture du 30/11/2026, migration `120_import_formulaire_retrait.sql`) : un formulaire né de
+3. **Le retrait du directeur tient** (relecture du 30/11/2026, migration `121_import_formulaire_retrait.sql`) : un formulaire né de
    l'application que la commune a retiré n'est remis en service par aucun import, même du même fichier (`409`, en mots). Sans cette règle,
    le premier agent qui réimportait le fichier, ou le rejouait, annulait le retrait pour tous les téléphones de la commune.

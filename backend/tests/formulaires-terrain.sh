@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Jalon F, F1 — les formulaires de terrain dans SIIPI (migration 108).
+# Jalon F, F1 — les formulaires de terrain dans SIIPI (migration 109).
 # docs/specs_metier/SPEC_F_releve_terrain.md § F1 ; cadrage F0, §§ 3 et 4.
 #
 # Critère de sortie de F1 : le formulaire de référence — LE FORMULAIRE DE LA FNCT,
@@ -349,7 +349,7 @@ chk "ce qui ne désigne personne n'est pas neutralisé (commune, engin, trajet, 
     "$(ref "'|'.join(str(int(bool(Q[n]['neutralise']))) for n in ['commune','engin','trajet','Localisation','photo'])")"
 chk "aucun nom de liste personnel servi : listes_siipi = siipi_engins seule, aucun fichier personnel" "siipi_engins|0" \
     "$(ref "','.join(l['nom'] for l in d['definition']['listes_siipi'])")|$(ref "int('personnel' in json.dumps([d['definition']['listes_siipi'], d['definition']['fichiers']]))")"
-chk "engins.csv servi depuis siipi_engins, colonnes du formulaire (matricule ← immatriculation, id_commune ← code municipal, type_engin ← catégorie du formulaire, migration 117)" \
+chk "engins.csv servi depuis siipi_engins, colonnes du formulaire (matricule ← immatriculation, id_commune ← code municipal, type_engin ← catégorie du formulaire, migration 118)" \
     "engins.csv|siipi_engins|immatriculation|commune:code_municipalite|type_formulaire|engin,matricule_engin" \
     "$(ref "'|'.join([d['definition']['fichiers'][0]['fichier'], d['definition']['fichiers'][0]['liste_siipi'], d['definition']['fichiers'][0]['colonnes']['matricule'], d['definition']['fichiers'][0]['colonnes']['id_commune'], d['definition']['fichiers'][0]['colonnes']['type_engin'], ','.join(d['definition']['fichiers'][0]['questions'])])")"
 chk "version 1 : aucun engin_terrain ; la branche « Collecte depuis le terrain » (group_mb2qr63) ne pose aucune liste d'engin" "0|0" \
@@ -420,7 +420,7 @@ chk "le détail du formulaire liste ses 3 versions, la plus récente d'abord" "3
     "$(envoyer GET "/formulaires-terrain/$F_NAT" "$T_F" >/dev/null; val "','.join(str(v['numero']) for v in d['versions_liste'])")"
 
 echo
-echo "5. La base refuse aussi (migration 108)"
+echo "5. La base refuse aussi (migration 109)"
 chk "réécrire la définition d'une version publiée : refusé" 1 "$(refus_sql "UPDATE formulaires_terrain_versions SET definition = definition || '{\"x\":1}' WHERE id = '$V2'" 'VERSION_FIGEE')"
 chk "remettre une version publiée en brouillon : refusé" 1 "$(refus_sql "UPDATE formulaires_terrain_versions SET etat = 'brouillon', publie_le = NULL WHERE id = '$V2'" 'VERSION_FIGEE')"
 chk "changer le fichier d'une version : refusé" 1 "$(refus_sql "UPDATE formulaires_terrain_versions SET fichier_nom = 'autre.xlsx' WHERE id = '$V1'" 'VERSION_FIGEE')"

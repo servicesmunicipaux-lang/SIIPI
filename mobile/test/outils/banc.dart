@@ -35,7 +35,7 @@ Map<String, dynamic> definitionReference() => jsonDecode(
 /// La version 2 (décision du 26/11/2026), formulaire de référence jusqu'au
 /// 30/11/2026, retirée depuis : la version 1 plus `engin_terrain`, l'engin de
 /// la liste dans la branche « Collecte depuis le terrain ». Lue en base le
-/// 27/11/2026 ; `engin_decrit` et la correspondance de la migration 117 ajoutés
+/// 27/11/2026 ; `engin_decrit` et la correspondance de la migration 118 ajoutés
 /// le 30/11/2026 par le contrôle de F1.
 Map<String, dynamic> definitionReferenceV2() => jsonDecode(
     File('test/donnees/collecte_donnees_primaires_v2.definition.json').readAsStringSync()) as Map<String, dynamic>;
@@ -45,7 +45,7 @@ Map<String, dynamic> definitionReferenceV2() => jsonDecode(
 const textesEssai = TextesNotification(
     titre: 'TEST titre', enCours: 'TEST en cours', enPause: 'TEST en pause', gpsCoupe: 'TEST GPS coupé');
 
-/// Engins fictifs, de même forme que `siipi_engins` (depuis la migration 117,
+/// Engins fictifs, de même forme que `siipi_engins` (depuis la migration 118,
 /// `type_formulaire` : la catégorie du formulaire de la FNCT, que `engins.csv`
 /// sert dans `type_engin`).
 final enginsFictifs = <Map<String, String>>[

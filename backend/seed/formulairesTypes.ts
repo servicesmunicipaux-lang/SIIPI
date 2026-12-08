@@ -106,7 +106,7 @@ export async function seedFormulairesTypes(client: pg.PoolClient): Promise<void>
       if (!form) {
         form = (await client.query<{ id: string }>(
           // Inscrit d'abord comme formulaire national ordinaire : la base refuse un « type »
-          // sans version publiée (migration 109). Il devient type une fois sa version publiée.
+          // sans version publiée (migration 110). Il devient type une fois sa version publiée.
           `INSERT INTO formulaires_terrain (commune_id, code, titre_fr, titre_ar) VALUES (NULL, $1, $2, $3) RETURNING id`,
           [code, t.titreFr, t.titreAr]
         )).rows[0];

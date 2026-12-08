@@ -13,7 +13,7 @@
 //   POST /releves-terrain/{id}/integration             F6.4 aperçu, puis intégration dans un circuit
 //
 // LA COMMUNE DÉCIDE (règle d'or 1.5). Chaque geste est une fonction de la base
-// réservée au directeur de la commune (migration 113) ; la FNCT lit, elle ne
+// réservée au directeur de la commune (migration 114) ; la FNCT lit, elle ne
 // décide pas. La validation, le rejet et l'intégration entrent au journal
 // d'audit (F6.8).
 //

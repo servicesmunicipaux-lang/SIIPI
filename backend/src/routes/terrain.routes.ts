@@ -1,4 +1,4 @@
-// L'API terrain (jalon F, F2 ; migration 110). Le contrat que suit l'application
+// L'API terrain (jalon F, F2 ; migration 111). Le contrat que suit l'application
 // mobile : docs/specs_metier/jalon_f/API_TERRAIN.md.
 //
 //   GET  /terrain/contexte                      la commune de l'agent (colonnes commune:… des fichiers externes), les plafonds
@@ -84,7 +84,7 @@ const TYPES_NATURE: Record<'photo' | 'son' | 'video', readonly TypeMediaTerrain[
  * publiée ne se modifie pas, mais ce que SIIPI en lit est l'affaire du serveur :
  * - les colonnes d'un fichier externe se servent d'après la correspondance du
  *   jour, pas d'après celle figée à la publication : sans cela, les versions
- *   publiées avant la migration 117 filtreraient encore les engins sur leur type
+ *   publiées avant la migration 118 filtreraient encore les engins sur leur type
  *   SIIPI, et aucune benne tasseuse n'apparaîtrait (la fonction était écrite
  *   depuis cd9c421 sans être appelée) ;
  * - l'engin décrit (décision du 30/11/2026) est repéré sur une définition
@@ -371,7 +371,7 @@ terrainRouter.get(
 // octets) passe lireXlsForm ; un refus rend chaque erreur avec sa feuille et sa
 // ligne, et RIEN n'est gardé — ni ligne, ni fichier. Accepté, il devient un
 // formulaire COMMUNAL de la commune de l'agent, publié aussitôt
-// (app.terrain_importer_formulaire, migrations 119 et 120) : le directeur le voit, marqué
+// (app.terrain_importer_formulaire, migrations 120 et 121) : le directeur le voit, marqué
 // « importé depuis l'application », et peut le retirer. Ce qui désigne une personne
 // est neutralisé par F1, comme au portail ; siipi_personnel n'est jamais servie.
 //
@@ -934,7 +934,7 @@ const RENVOI_DIFFERENT =
 
 /**
  * « Déjà reçue » : rien n'est réécrit. Un contenu différent n'est pas appliqué,
- * mais il est consigné (terrain_renvois_differents, migration 111) — dit au
+ * mais il est consigné (terrain_renvois_differents, migration 112) — dit au
  * seul téléphone, il ne laissait aucune trace chez SIIPI (règle d'or 1.5).
  */
 async function dejaRecue(res: Response, id: string, empreinteEnvoi: string) {

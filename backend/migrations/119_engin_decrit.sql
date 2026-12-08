@@ -16,7 +16,7 @@
 -- chiffres (app.engins_candidats_decrits) : tous, quand il y en a plusieurs,
 -- aucun choisi ; le type n'en écarte aucun, il est dit (concorde, diffère,
 -- inconnu). Le directeur rapproche l'élément d'un engin (celui qu'on lui montre
--- ou un autre) ou le rejette, par app.releve_decider_element (migration 114),
+-- ou un autre) ou le rejette, par app.releve_decider_element (migration 115),
 -- inchangée : rien n'est rattaché d'office.
 
 -- ---------------------------------------------------------------------------
@@ -43,7 +43,7 @@ COMMENT ON COLUMN terrain_sessions.engin_id IS
 -- ---------------------------------------------------------------------------
 -- 2. La catégorie du formulaire de la FNCT, en un seul endroit
 -- ---------------------------------------------------------------------------
--- Écrite en clair à la migration 117 dans app.terrain_liste ; les candidats d'un
+-- Écrite en clair à la migration 118 dans app.terrain_liste ; les candidats d'un
 -- engin décrit la comparent au type choisi. Une seule définition, pour que la
 -- liste servie et la proposition ne divergent jamais.
 CREATE OR REPLACE FUNCTION app.type_formulaire_engin(p_type text) RETURNS text
@@ -56,7 +56,7 @@ $$
 $$;
 GRANT EXECUTE ON FUNCTION app.type_formulaire_engin(text) TO siipi_app;
 COMMENT ON FUNCTION app.type_formulaire_engin(text) IS
-  'La catégorie du formulaire de la FNCT (benne, tracteur) d''un type d''engin de SIIPI, sinon NULL : un engin qu''elle ne range ni en benne ni en tracteur se désigne par « Autre ». Servie dans siipi_engins.type_formulaire (migration 117), comparée au type d''un engin décrit (migration 118).';
+  'La catégorie du formulaire de la FNCT (benne, tracteur) d''un type d''engin de SIIPI, sinon NULL : un engin qu''elle ne range ni en benne ni en tracteur se désigne par « Autre ». Servie dans siipi_engins.type_formulaire (migration 118), comparée au type d''un engin décrit (migration 119).';
 
 CREATE OR REPLACE FUNCTION app.terrain_liste(p_nom text)
   RETURNS TABLE (version text, lignes jsonb)
@@ -129,7 +129,7 @@ END;
 $$;
 GRANT EXECUTE ON FUNCTION app.terrain_liste(text) TO siipi_app;
 COMMENT ON FUNCTION app.terrain_liste(text) IS
-  'Une liste servie à l''agent de terrain pour sa commune (siipi_engins, siipi_circuits, siipi_points), en texte, avec sa version (empreinte du contenu). Aucun nom de personne. siipi_engins porte type_formulaire, la catégorie du formulaire de la FNCT (app.type_formulaire_engin : benne, tracteur, sinon NULL ; migrations 117 et 118). siipi_personnel : refus LISTE_NON_SERVIE (point ouvert 2). Autre nom : aucune ligne.';
+  'Une liste servie à l''agent de terrain pour sa commune (siipi_engins, siipi_circuits, siipi_points), en texte, avec sa version (empreinte du contenu). Aucun nom de personne. siipi_engins porte type_formulaire, la catégorie du formulaire de la FNCT (app.type_formulaire_engin : benne, tracteur, sinon NULL ; migrations 118 et 119). siipi_personnel : refus LISTE_NON_SERVIE (point ouvert 2). Autre nom : aucune ligne.';
 
 -- ---------------------------------------------------------------------------
 -- 3. Les engins que SIIPI propose pour un engin décrit
@@ -163,4 +163,4 @@ $$;
 REVOKE ALL ON FUNCTION app.engins_candidats_decrits(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.engins_candidats_decrits(uuid) TO siipi_app;
 COMMENT ON FUNCTION app.engins_candidats_decrits(uuid) IS
-  'Les engins que SIIPI propose pour un engin décrit (décision du 30/11/2026) : ceux de la commune de la collecte dont l''immatriculation, lue en chiffres, se termine par les chiffres saisis ; tous, aucun choisi ; le type dit s''il concorde (vrai, faux, NULL sans catégorie), sans écarter personne. Le directeur décide par app.releve_decider_element. Migration 118.';
+  'Les engins que SIIPI propose pour un engin décrit (décision du 30/11/2026) : ceux de la commune de la collecte dont l''immatriculation, lue en chiffres, se termine par les chiffres saisis ; tous, aucun choisi ; le type dit s''il concorde (vrai, faux, NULL sans catégorie), sans écarter personne. Le directeur décide par app.releve_decider_element. Migration 119.';

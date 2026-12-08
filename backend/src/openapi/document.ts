@@ -10915,7 +10915,7 @@ registry.registerPath({
 });
 
 // ---------------------------------------------------------------------------
-// Les formulaires de terrain (jalon F, F1, migration 108).
+// Les formulaires de terrain (jalon F, F1, migration 109).
 // ---------------------------------------------------------------------------
 const TAG_FORMULAIRES = 'Formulaires de terrain';
 const ConstatFormulaire = z.object({
@@ -11179,7 +11179,7 @@ registry.registerPath({
   responses: { ...REPONSES_COMMUNES, 201: json(VersionCreee, 'Copie enregistrée.'), ...REFUS_GESTE_FORMULAIRE },
 });
 
-// --- F1b : l'éditeur simple (migration 112) ----------------------------------
+// --- F1b : l'éditeur simple (migration 113) ----------------------------------
 const ConstatEdition = ConstatFormulaire.extend({
   element: z.string().nullable().openapi({
     description: 'L’élément visé dans l’éditeur : le nom de la question, ou « liste › choix ». La ligne est celle du classeur que l’API a écrit.',
@@ -11251,7 +11251,7 @@ registry.registerPath({
   method: 'put', path: '/formulaires-terrain/versions/{id}/definition', tags: [TAG_FORMULAIRES],
   summary: 'Réenregistrer un brouillon de l’éditeur (F1b)',
   description:
-    `${MEME_CONTROLE} Un brouillon d’origine editeur seulement : sa définition et son classeur changent ensemble (migration 112). ` +
+    `${MEME_CONTROLE} Un brouillon d’origine editeur seulement : sa définition et son classeur changent ensemble (migration 113). ` +
     'Une version publiée, retirée, téléversée ou copiée ne se réécrit pas (409) : on enregistre une nouvelle version.',
   security: SECURISE,
   request: { params: pFormulaire, body: { content: { 'application/json': { schema: editeurVersionSchema } } } },
@@ -11384,7 +11384,7 @@ registry.registerPath({
 });
 
 // ---------------------------------------------------------------------------
-// L'API terrain (jalon F, F2, migration 110) — contrat détaillé :
+// L'API terrain (jalon F, F2, migration 111) — contrat détaillé :
 // docs/specs_metier/jalon_f/API_TERRAIN.md
 // ---------------------------------------------------------------------------
 const TAG_TERRAIN = 'API terrain';
@@ -11575,7 +11575,7 @@ registry.registerPath({
   },
 });
 
-// Les relevés de terrain dans le portail (jalon F, F6, migration 113).
+// Les relevés de terrain dans le portail (jalon F, F6, migration 114).
 inscrireRelevesTerrain(registry, { SECURISE, json, REPONSES_COMMUNES, Erreur });
 
 // ---------------------------------------------------------------------------
