@@ -11,8 +11,17 @@ export const FORMATS_DATE = ['jj/mm/aaaa', 'aaaa-mm-jj', 'jj mois aaaa'] as cons
 export const UNITES_MASSE = ['t', 'kg'] as const;
 export const UNITES_VOLUME = ['m3', 'l'] as const;
 export const UNITES_SURFACE = ['km2', 'ha'] as const;
-/** Les domaines du panneau « À vérifier » (migrations 033 à 036, et 048). */
-export const DOMAINES_ALERTE = ['circuits', 'parc', 'personnel', 'communication', 'pesees', 'reclamations', 'points', 'kpi'] as const;
+/**
+ * Les domaines du panneau « À vérifier » : TOUS ceux qu'émet une fonction app.incoherences_*
+ * (033 à 036, 048, 058, 059, 064, 068, 087 à 093, et 108 pour les assimilés). Une seule liste,
+ * reprise par le contrat (Incoherence.domaine) et par l'écran des paramètres : une liste par
+ * endroit se périmait en silence, et un domaine absent ne pouvait pas être masqué. La campagne
+ * `tableau-assimiles` vérifie que tout domaine émis y figure.
+ */
+export const DOMAINES_ALERTE = [
+  'circuits', 'parc', 'personnel', 'communication', 'pesees', 'reclamations', 'points', 'kpi',
+  'carburant', 'declassement', 'acteurs_informels', 'conventions', 'levees',
+] as const;
 export const GRAVITES = ['information', 'avertissement', 'bloquant'] as const;
 
 export const preferencesSchema = z

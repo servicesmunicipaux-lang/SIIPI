@@ -230,6 +230,13 @@ export type CoutCollecte = Reponse<'/cout-collecte', 'get'>;
 export type CoutCollecteCircuit = CoutCollecte['circuits'][number];
 export type CoutCollecteEngin = CoutCollecte['engins'][number];
 export type ReferenceCoutEngin = Reponse<'/cout-collecte/references', 'get'>[number];
+// Lot G7b : le tableau de bord des assimilés — une lecture de la base, rien n'y est calculé à l'écran.
+export type TableauAssimiles = Reponse<'/assimiles/tableau', 'get'>;
+export type LigneLeveesAssimiles = TableauAssimiles['levees'][number];
+export type CategorieGisement = TableauAssimiles['gisement']['categories'][number];
+export type GisementCommune = NonNullable<TableauAssimiles['gisement']['commune']>;
+export type TonnageConventionAssimiles = TableauAssimiles['tonnage']['conventions'][number];
+export type DensiteEmployee = TableauAssimiles['tonnage']['densites'][number];
 export type Agent = Reponse<'/personnel', 'get'>[number];
 // --- Lot 16.3 : carnet de bord, carburant, consommation ----------------------
 export type SortieCarnet = Reponse<'/exploitation/carnets', 'get'>[number];
@@ -1834,6 +1841,9 @@ export const api = {
   coutCollecte: (communeId: string, periode: string) =>
     requete<CoutCollecte>(`/cout-collecte?communeId=${encodeURIComponent(communeId)}&periode=${periode}`),
   referencesCoutEngins: () => requete<ReferenceCoutEngin[]>('/cout-collecte/references'),
+  // --- Lot G7b : le tableau de bord des assimilés ------------------------------
+  tableauAssimiles: (communeId: string, periode: string) =>
+    requete<TableauAssimiles>(`/assimiles/tableau?communeId=${encodeURIComponent(communeId)}&periode=${encodeURIComponent(periode)}`),
   coherencePesees: (communeId: string) =>
     requete<Incoherence[]>(`/pesees/coherence?communeId=${encodeURIComponent(communeId)}`),
   creerPesee: (communeId: string, saisie: Record<string, unknown>) =>

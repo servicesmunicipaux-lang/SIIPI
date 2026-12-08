@@ -1111,7 +1111,8 @@
       "campagnesPesee": "Campagnes de pesée",
       "manquements": "Manquements",
       "formulairesTerrain": "Formulaires de terrain",
-      "relevesTerrain": "Relevés de terrain"
+      "relevesTerrain": "Relevés de terrain",
+      "tableauAssimiles": "Assimilés"
     },
     "etats": {
       "fait": "Fait",
@@ -3849,6 +3850,153 @@
         "classe": "Classé sans suite le {{date}}",
         "annule": "Annulé le {{date}}"
       }
+    },
+    "tableauAssimiles": {
+      "periode": "Période",
+      "mois": "Mois",
+      "annee": "Année",
+      "situationAu": "Situation au {{date}}",
+      "chapeau": "Les établissements, leurs conventions, leurs levées et leurs manquements, lus dans les registres de la commune. Une estimation se dit telle, une absence se dit « non renseigné » : rien n'est classé, rien n'est facturé ici.",
+      "sansCategorie": "Sans catégorie (inscrit avant le jalon G)",
+      "unites": {
+        "kgJour": "kg/jour"
+      },
+      "etab": {
+        "titre": "Établissements et conventions",
+        "nonRenseigne": "Non renseigné : aucun établissement inscrit au {{date}}.",
+        "recenses": "Recensés au {{date}}",
+        "detailRecenses": "Actifs : {{actifs}} · à vérifier : {{aVerifier}} · fermés depuis : {{fermes}}",
+        "fermesAuJour": "{{inscrits}}, {{fermes}}.",
+        "inscritsRegistre_one": "{{n}} inscrit au registre",
+        "inscritsRegistre_other": "{{n}} inscrits au registre",
+        "fermesCeJour_one": "dont {{n}} fermé ce jour-là (non recensé)",
+        "fermesCeJour_other": "dont {{n}} fermés ce jour-là (non recensés)",
+        "conventionnes": "Conventionnés au {{date}}",
+        "expiree": "Avec une convention expirée, non couverts au {{date}}",
+        "sur": "sur {{n}}"
+      },
+      "categories": {
+        "titre": "Sous convention pendant la période (M2-2), par catégorie",
+        "aucune": "Non renseigné : aucun établissement dans la cible de l'indicateur M2-2 pour cette période.",
+        "colCategorie": "Catégorie",
+        "colSousConvention": "Sous convention pendant la période",
+        "colDontAVerifier": "Dont à vérifier",
+        "colTaux": "Taux",
+        "sur": "{{conventionnes}} sur {{cible}}",
+        "tauxNonRenseigne": "Non renseigné",
+        "legende": "« Conventionnés au {{date}} » compte les établissements couverts ce jour-là. « Sous convention pendant la période » est le compte de l'indicateur M2-2 : une convention compte sur toute sa période effective, même échue depuis, parmi les établissements actifs inscrits au plus tard à la fin de la période, plus les « à vérifier » sous convention. Les deux nombres peuvent différer. Ordre alphabétique, aucun classement."
+      },
+      "levees": {
+        "titre": "Levées prévues et réalisées, par convention et par mois",
+        "aucune": "Aucune convention signée en vigueur sur la période : aucune levée prévue.",
+        "rienAvantAujourdhui": "Rien à comparer pour l'instant : les levées se comptent jusqu'à la veille, et aucune convention en vigueur n'a encore de jour écoulé sur la période.",
+        "registreNonTenu": "Non renseigné : aucune levée de la commune n'est datée au plus tard du {{date}} (registre des levées non tenu). Les levées prévues viennent des conventions ; les réalisées, l'écart et le verdict ne se lisent pas comme un zéro.",
+        "jusquAu": "Levées comptées jusqu'au {{date}} : celles d'aujourd'hui entrent dans ce tableau demain. Le tonnage estimé, lui, les compte déjà.",
+        "moisAvantPremiere": "Non renseigné pour les mois d'avant la première levée de la commune (registre des levées pas encore tenu) : leurs réalisées, leur écart et leur verdict ne se lisent pas comme un zéro.",
+        "nonRenseigne": "Non renseigné",
+        "colConvention": "Établissement et convention",
+        "colMois": "Mois",
+        "colPrevues": "Prévues (au prorata)",
+        "colRealisees": "Réalisées (validées)",
+        "colEcart": "Écart (au prorata)",
+        "colSemaines": "Semaines complètes",
+        "sansNumero": "Sans numéro",
+        "aucunePrevue": "Aucune levée prévue (non desservi)",
+        "aucuneSemaine": "Aucune semaine complète à juger",
+        "verdicts": {
+          "en_dessous": "En dessous de la fréquence prévue",
+          "conforme": "Conforme à la fréquence prévue"
+        },
+        "semaines": "{{realisees}} pour {{prevues}}, sur {{semaines}}",
+        "realiseesSemaines_one": "{{n}} levée réalisée",
+        "realiseesSemaines_other": "{{n}} levées réalisées",
+        "prevuesSemaines_one": "{{n}} prévue",
+        "prevuesSemaines_other": "{{n}} prévues",
+        "nbSemaines_one": "{{n}} semaine complète",
+        "nbSemaines_other": "{{n}} semaines complètes",
+        "joursFerme_one": "Fermé {{n}} jour : rien de prévu ce jour-là",
+        "joursFerme_other": "Fermé {{n}} jours : rien de prévu ces jours-là",
+        "joursSansDesserte_one": "Non desservi {{n}} jour",
+        "joursSansDesserte_other": "Non desservi {{n}} jours",
+        "avis": "Un écart est un avis, pas une sanction. Le verdict ne juge que les semaines complètes (du lundi au dimanche, desservies et ouvertes, le registre des levées déjà tenu le lundi) ; l'écart du mois, estimé au prorata des jours, se lit sans jugement. Une levée proposée n'est réalisée qu'une fois validée par la commune."
+      },
+      "tonnage": {
+        "titre": "Tonnage estimé des levées validées",
+        "fourchette": "{{min}} à {{max}}",
+        "nonRenseigne": "Non renseigné : des levées manquent de volume ou de densité",
+        "aucuneLevee": "Aucune levée validée sur la période : pas de tonnage estimé.",
+        "conventionAucuneLevee": "Aucune levée validée sur la période",
+        "densites": "Densités employées",
+        "densite": "{{source}} ({{portee}}) : {{min}} à {{max}} kg/m³, depuis le {{date}}"
+      },
+      "gisement": {
+        "titre": "Gisement des assimilés (WaCT, étape 3)",
+        "chapeau": "Ce que produisent tous les établissements recensés au {{date}}, conventionnés ou non, en kilogrammes par jour. Une estimation de planification, nommée par son option sur chaque ligne.",
+        "categoriesTitre": "Par catégorie",
+        "aucuneCategorie": "Aucun établissement recensé au {{date}} : aucune catégorie à estimer.",
+        "aucuneCategorieAVerifier_one": "Aucun établissement compté au {{date}} : {{n}} « à vérifier » (doublon probable), jamais compté. Aucune catégorie à estimer.",
+        "aucuneCategorieAVerifier_other": "Aucun établissement compté au {{date}} : {{n}} « à vérifier » (doublons probables), jamais comptés. Aucune catégorie à estimer.",
+        "options": {
+          "echantillonnage": "Échantillonnage direct (WaCT, option 3)",
+          "proxy": "Proxy WaCT (option 1)",
+          "attendue": "Non renseigné — production déclarée attendue (recensement)"
+        },
+        "partielle": "Partiel",
+        "valeur": "{{valeur}} kg/jour (médiane)",
+        "valeurFourchette": "{{valeur}} kg/jour (médiane), de {{min}} à {{max}}",
+        "quartiles": "De {{min}} à {{max}} kg/jour (1er et 3e quartiles des ratios).",
+        "comptes_one": "{{n}} compté sur {{etablissements}}",
+        "comptes_other": "{{n}} comptés sur {{etablissements}}",
+        "unite": "{{unite}} : {{valeur}} × {{mediane}} kg/jour par unité (médiane ; {{q1}} à {{q3}}) = {{resultat}} kg/jour.",
+        "campagne": "Campagne « {{intitule}} », close le {{date}}, échantillon de {{n}}.",
+        "etablissements_one": "{{n}} établissement",
+        "etablissements_other": "{{n}} établissements",
+        "sansEchelle_one": "{{n}} sans valeur d’échelle, non compté",
+        "sansEchelle_other": "{{n}} sans valeur d’échelle, non comptés",
+        "autreUnite_one": "{{n}} dans une unité sans ratio retenu, non compté",
+        "autreUnite_other": "{{n}} dans une unité sans ratio retenu, non comptés",
+        "aVerifier_one": "{{n}} « à vérifier » (doublon probable), non compté",
+        "aVerifier_other": "{{n}} « à vérifier » (doublons probables), non comptés",
+        "jours_one": "{{n}} jour",
+        "jours_other": "{{n}} jours",
+        "joursGenitif_one": "{{n}} jour",
+        "joursGenitif_other": "{{n}} jours",
+        "communeTitre": "Gisement retenu pour la commune",
+        "communeNonRenseigne": "Non renseigné : les catégories ne sont pas toutes échantillonnées sans exception, et le proxy manque de la production ménagère théorique ou de la part nationale des assimilés.",
+        "communeNonRenseigneSansCategorie": "Non renseigné : aucun établissement compté, et le proxy manque de la production ménagère théorique ou de la part nationale des assimilés.",
+        "communeOption3": "Toutes les catégories recensées sont échantillonnées, sans aucun établissement laissé de côté.",
+        "proxyMemoire": "Pour mémoire, le {{option}} donnerait {{valeur}} kg/jour : il n’est pas retenu et ne s’ajoute à rien.",
+        "proxyPeriode": "Soit {{masse}} sur la période ({{jours}}).",
+        "pourquoiProxy": "Les catégories ne sont pas toutes échantillonnées sans exception : leur somme partielle, visible ci-dessus, n’est jamais ajoutée au proxy.",
+        "jamaisAdditionne": "Jamais additionné à une pesée, jamais facturé.",
+        "termes": {
+          "formule": "Assimilés = ménagers × part ÷ (100 − part).",
+          "part": "Part des assimilés (paramètre national) : {{part}} %",
+          "menager": "Production ménagère théorique : {{masse}} sur {{jours}}",
+          "population": "Population : {{population}} ({{provenance}})",
+          "populationAbsente": "Population : non renseignée",
+          "saison": "— dont {{jours}} en saison, population de saison {{population}}",
+          "production": "Production : {{valeur}} kg/hab/jour (source : {{source}})",
+          "productionAbsente": "Production par habitant : non renseignée",
+          "recensement": "recensement",
+          "sansProvenance": "provenance non renseignée"
+        }
+      },
+      "manquements": {
+        "titre": "Manquements constatés, par mois et par type",
+        "nonTenu": "Non renseigné : aucun constat saisi au {{date}}.",
+        "aucun": "Aucun manquement saisi sur la période.",
+        "colMois": "Mois",
+        "suite": "levés : {{leves}} · classés : {{classes}}",
+        "aucunSaisi": "Aucun manquement saisi",
+        "legende": "« — » : aucun manquement saisi ce mois-là pour ce type. Levés et classés : situation au {{date}}. Les constats annulés (saisis à tort) ne sont pas comptés.",
+        "annules_one": "{{n}} constat annulé sur la période, hors du compte.",
+        "annules_other": "{{n}} constats annulés sur la période, hors du compte."
+      },
+      "assiettes": {
+        "titre": "Assiettes et impayés",
+        "texte": "Ils viendront avec le lot G6 : l'assiette de chaque convention et ses impayés. Rien n'est calculé ici d'ici là."
+      }
     }
   },
   "ajout": {
@@ -4659,7 +4807,12 @@
         "pesees": "Pesées",
         "reclamations": "Réclamations",
         "points": "Actions planifiées sur les points",
-        "kpi": "Indicateurs et fiche d'évaluation"
+        "kpi": "Indicateurs et fiche d'évaluation",
+        "carburant": "Carnet de bord et carburant",
+        "declassement": "Déclassement des engins",
+        "acteurs_informels": "Acteurs informels",
+        "conventions": "Conventions de propreté",
+        "levees": "Levées des établissements"
       },
       "bloquantsToujours": "Un point bloquant s'affiche toujours, quel que soit ce réglage."
     },

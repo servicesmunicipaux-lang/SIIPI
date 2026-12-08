@@ -53,6 +53,10 @@ const ECRAN_DU_DOMAINE: Record<string, string> = {
   carburant: 'carburant',
   declassement: 'declassement',
   acteurs_informels: 'acteursInformels',
+  // Les avis des assimilés (G7b) mènent à l'écran où se fait le geste : signer ou renouveler une
+  // convention, vérifier les levées — pas au tableau qui les constate.
+  conventions: 'conventions',
+  levees: 'levees',
 };
 
 /** L'écran du portail où se tient un registre du mois, selon son code (« Ma commune dans SIIPI »). */

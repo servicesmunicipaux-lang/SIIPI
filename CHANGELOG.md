@@ -832,6 +832,91 @@ par leur identifiant ; aucune ligne d'une commune réelle ne bouge et le formula
 - Les choix `benne` et `tracteur` de la liste `type_engin` du formulaire de la FNCT ne sont pas les types d'engin de
   SIIPI (`benne_tasseuse`, `tracteur`, …) : servi tel quel, le filtre `type_engin=${type_engin}` ne retiendrait aucune
   benne. Constaté, non corrigé (le formulaire ne se modifie pas) ; à régler au service de la liste (F3) ou par la FNCT.
+## [0.15.100] — 2026-12-07 — Jalon G, lot G7b : le tableau de bord des assimilés, le gisement, les alertes
+
+Le lot G7b du jalon G (`docs/specs_metier/SPEC_G_assimiles_conventions.md`, § 5 ; décision du 23 novembre 2026 :
+propositions G7 n° 8, 9 et 10). G7 est fait. G7b ne crée aucune table : il **lit** les registres des lots G2 à G7a
+(migration 108, fonctions seulement).
+
+### Ajouté
+- **L'écran *Assimilés*** du pôle Pilotage (`composants/communal/TableauAssimiles.tsx`, `GET /assimiles/tableau`),
+  par mois ou par année, lu dans **une seule transaction `REPEATABLE READ READ ONLY`** (`withLectureCoherente`) ; la
+  date de référence est celle de la base (jour de Tunis), jamais l'horloge du serveur Node. La FNCT lit le même écran ;
+  un prestataire n'y a pas accès ; une commune inexistante ou un identifiant illisible est introuvable (404) ; une
+  période d'avant 2000 est refusée (400), jamais une erreur du serveur.
+- **Établissements et conventions** : recensés au jour de référence (= actifs + à vérifier + fermés depuis, d'après
+  les **périodes de fermeture datées** de G7a), conventionnés ce jour-là, avec une convention expirée et non couverts ;
+  par catégorie, **le compte de M2-2 réparti** (`app.conventionnement_par_categorie`, même cible et mêmes conventions
+  que l'indicateur — la campagne prouve que la somme des catégories redonne M2-2), le dénominateur affiché, l'ordre
+  alphabétique de la langue de l'écran, **aucun classement**. Les deux mots restent distincts : « conventionnés au
+  JJ/MM » et « sous convention pendant la période (M2-2) ».
+- **Levées prévues et réalisées**, par convention et par mois (`app.levees_prevues_realisees`) : les prévues se
+  comptent **en septièmes entiers** jour par jour (fréquence des termes du jour, rien un jour fermé ou non desservi),
+  une seule division à la fin ; l'écart du mois, au prorata, **se lit sans jugement** ; le **verdict** (« en dessous »,
+  « conforme ») ne juge que les **semaines complètes** (lundi–dimanche, desservies et ouvertes), sinon il n'y en a
+  pas. **Le registre des levées se juge mois par mois et semaine par semaine** : tant que la commune n'a enregistré
+  aucune levée (tout statut) à la fin d'un mois, ses réalisées, son écart et son verdict sont « non renseignés »,
+  jamais 0 ; une semaine n'est jugée que si le registre était tenu dès son lundi — un mois rend ainsi dans l'année ce
+  qu'il rend seul, et aucun avis ne repose sur des zéros que personne ne pouvait saisir (`app.etat_levees`,
+  `app._registre_levees_tenu`). Le tableau compte les levées **jusqu'à la veille** (`levees_jusqu_au`), et l'écran le
+  dit : une levée datée d'aujourd'hui y entre demain, quand le tonnage la compte déjà.
+- **Tonnage estimé** des levées validées (fourchette, densités employées) : un total seulement si rien ne manque ;
+  sans levée validée, « aucune levée validée sur la période », jamais 0 t. Jamais facturé, jamais additionné à une pesée.
+- **Gisement des assimilés (WaCT, étape 3)** (`app.gisement_assimiles`), en kg par jour au jour de référence, **le nom
+  de l'option sur chaque ligne** :
+  - **option 3 — échantillonnage direct** : unités recensées × le ratio kg/jour/unité de la **dernière campagne close
+    au seuil pour cette catégorie et cette unité** (une campagne récente sous le seuil ne cache pas une plus ancienne),
+    fourchette des quartiles ; un établissement sans valeur d'échelle ou dans une autre unité **n'est pas compté, et
+    c'est dit** ; un « à vérifier » (doublon probable) n'est pas compté ;
+  - **option 2** attend la production déclarée du recensement (G3) : **aucun ratio national n'est inventé** ;
+  - **option 1 — proxy WaCT** : ménagers × part ÷ (100 − part), avec la **même expression que l'indicateur ODD 11.6.1**,
+    qui ne change pas (la campagne `indicateurs-odd` prouve l'égalité), et les termes réellement employés (population
+    et sa provenance, jours en saison, production et sa source) ; il ne dépend ni des pesées ni du recensement ;
+  - la commune prend l'option 3 seulement si toutes ses catégories l'ont sans établissement non compté ; sinon le
+    proxy, **jamais additionné à la somme partielle** ; sinon « non renseigné ».
+- **Manquements par mois et par type** (`app.manquements_par_mois`, `app.etat_manquements`) : hors annulés (comptés à
+  part) ; levés et classés à la date de référence ; **sans aucun constat saisi, « non renseigné »** ; un mois sans
+  ligne : « aucun manquement saisi ».
+- **Quatre alertes dans « À vérifier »** (`app.incoherences_assimiles`, domaines `conventions` et `levees`, FR et AR,
+  aucune notification) : établissement desservi sans convention en vigueur — trois textes selon le cas (aucune
+  convention, convention du registre d'avant le jalon G sans termes, convention signée qui commence plus tard) ;
+  convention active **sous sa fréquence sur les 4 dernières semaines complètes** (information) ; convention à
+  instruire sans grille approuvée à sa date de début, ou instruite dont la grille ne s'applique plus ; convention
+  expirée sans renouvellement, l'établissement toujours desservi. **« À renouveler » reste une pastille** (décision du
+  11 novembre). Les textes d'un même cas sont invariants, ce qui permet le regroupement « N × » de l'accueil.
+- **Une seule liste des domaines d'alerte** (`DOMAINES_ALERTE`), celle du contrat et des préférences : les treize
+  domaines réellement émis sont masquables, `carburant`, `declassement` et `acteurs_informels` compris.
+- **Assiettes et impayés** : un encart les annonce pour le lot G6 ; rien n'est calculé.
+
+### Revues
+- Conception relue avant le code par quatre lecteurs : 46 constats confirmés, tous intégrés (dont les levées prévues
+  fractionnaires qui faisaient passer un service exact pour insuffisant, et le ratio d'une catégorie perdu à la
+  campagne suivante).
+- Code relu par quatre lecteurs, chaque constat vérifié par un second : 17 confirmés, tous corrigés (dont le registre
+  des levées non tenu lu comme un zéro, et une réponse d'une période affichée sous une autre).
+- Corrections relues à leur tour par trois lecteurs : 12 constats confirmés, tous corrigés (dont le registre jugé une
+  seule fois pour toute l'année, qui rendait « 0 réalisée, en dessous » aux mois d'avant la première levée, et l'ordre
+  des nombres inversé en arabe dans « N من أصل M »). Les nouveaux contrôles de la campagne ont été éprouvés contre
+  l'ancien code : 10 échouent, comme attendu.
+
+### Vérification
+- Campagne `tableau-assimiles` (308 contrôles, témoin indépendant `tableau_assimiles_attendus.py` sur le jeu
+  fictif `tests/donnees/tableau-assimiles-fictif.json`, en dates relatives ; la part du proxy et le seuil
+  d'échantillon sont lus en base, la part à la date de chaque période — une valeur d'essai datée du 1er du mois le
+  prouve —, et la campagne s'arrête en le nommant si le seuil sort de ce pour quoi le jeu est bâti) ; la frontière de
+  minuit à Tunis est éprouvée sous UTC, UTC−12 et UTC+14. Critère sur une base neuve (000 → 108, la 108 rejouée une seconde fois) :
+  contrat 477/477, 95/95 campagnes, 4806 contrôles réussis, aucun échec ; `audit-blocs.py` : 9 blocs sous condition, tous leurs contrôles ont tourné.
+  Lint du backend et du web sans erreur.
+- Écran vérifié sur le banc, en français et en arabe.
+
+### À trancher hors du code
+- Les libellés arabes nouveaux (« النفايات المشابهة », « أخذ العيّنات المباشر », « التقدير التقريبي ») sont à faire
+  relire.
+- La campagne pose sa ligne du registre d'avant le jalon G comme `levees` le fait déjà (le contrôle de la table est
+  levé le temps de cette seule insertion, dans sa transaction, dans une commune de test) : aucun geste de
+  l'application ne crée plus une telle ligne depuis la v0.15.95.
+- Écart connu, constaté et non corrigé ici : l'acceptation d'une levée suit encore le dernier statut de l'établissement,
+  quand les levées prévues suivent ses périodes de fermeture datées.
 
 ## [0.15.99] — 2026-11-24 — Jalon G, lot G7a : les manquements des établissements
 
