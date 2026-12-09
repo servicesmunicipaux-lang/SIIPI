@@ -79,6 +79,12 @@ echo
 echo "1. Ce que la plateforme refuse"
 chk "une période mal écrite : 400" 400 "$(req GET "/cout-collecte?communeId=$C&periode=2026-13" "" "$T_D")"
 chk "… ni « septembre » : 400" 400 "$(req GET "/cout-collecte?communeId=$C&periode=septembre" "" "$T_D")"
+# L'an 0000 s'écrit comme une période, mais PostgreSQL n'a pas d'année zéro (22008) :
+# laissé passer, il répondait 500, une fausse panne au lieu de dire ce qu'il faut écrire.
+chk "l'an 0000 (année, puis mois) : 400 qui dit « à partir de 2000 », jamais une erreur du serveur" "400|1|400|1" \
+    "$(req GET "/cout-collecte?communeId=$C&periode=0000" "" "$T_D")|$(val "int('partir de 2000' in str(d))")|$(req GET "/cout-collecte?communeId=$C&periode=0000-01" "" "$T_D")|$(val "int('partir de 2000' in str(d))")"
+chk "la borne est 2000 : 1999-12 refusé (400), 2000-01 lu (200)" "400|200" \
+    "$(req GET "/cout-collecte?communeId=$C&periode=1999-12" "" "$T_D")|$(req GET "/cout-collecte?communeId=$C&periode=2000-01" "" "$T_D")"
 chk "le coût d'une autre commune est introuvable : 404" 404 "$(req GET "/cout-collecte?communeId=$C&periode=$MOIS" "" "$T_D2")"
 chk "un prestataire ne lit pas le coût de la commune : 403" 403 "$(req GET "/cout-collecte?communeId=$C&periode=$MOIS" "" "$T_P")"
 chk "un citoyen non plus : 403" 403 "$(req GET "/cout-collecte?communeId=$C&periode=$MOIS" "" "$T_C")"

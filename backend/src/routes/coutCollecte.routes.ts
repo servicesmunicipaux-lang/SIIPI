@@ -19,7 +19,14 @@ export const coutCollecteRouter = Router();
 
 // Le mois courant à Tunis (UTC+1, sans heure d'été).
 const moisCourant = () => new Date(Date.now() + 3_600_000).toISOString().slice(0, 7);
-const periodeSchema = z.string().regex(/^\d{4}(-(0[1-9]|1[0-2]))?$/, 'Période attendue : AAAA-MM (un mois) ou AAAA (une année).');
+export const periodeSchema = z
+  .string()
+  .regex(/^\d{4}(-(0[1-9]|1[0-2]))?$/, 'Période attendue : AAAA-MM (un mois) ou AAAA (une année).')
+  // L'an 0000, que le motif accepte, n'existe pas pour PostgreSQL (22008 : pas d'année
+  // zéro) : laissé passer, il faisait une erreur du serveur (500) au lieu d'un refus qui
+  // dit quoi écrire. La borne est celle du champ « année » de l'écran, qui commence à
+  // 2000. Sur quatre chiffres, l'ordre des textes est celui des nombres.
+  .refine((p) => p.slice(0, 4) >= '2000', 'Période attendue à partir de 2000 : AAAA-MM (un mois) ou AAAA (une année).');
 
 /** Les bornes d'une période « AAAA-MM » ou « AAAA ». */
 function bornes(periode: string): { debut: string; fin: string; annuelle: boolean } {
