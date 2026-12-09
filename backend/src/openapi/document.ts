@@ -82,6 +82,7 @@ import {
 import { valeurParametreSchema, retraitValeurSchema } from '../routes/parametresNationaux.routes.js';
 import { valeurDensiteSchema, retraitDensiteSchema } from '../routes/volumetrie.routes.js';
 import { chargementEtudeSchema } from '../routes/coutComplet.routes.js';
+import { periodeSchema as periodeCoutCollecteSchema } from '../routes/coutCollecte.routes.js';
 import { inscriptionActeurSchema, faitsActeurSchema, demarcheSchema } from '../routes/acteursInformels.routes.js';
 import { elementListeSchema, finElementSchema, retraitElementSchema } from '../routes/reglesInformel.routes.js';
 import {
@@ -3693,7 +3694,9 @@ registry.registerPath({
   request: {
     query: z.object({
       communeId: paramCommuneId.optional(),
-      periode: z.string().regex(/^\d{4}(-\d{2})?$/).optional().openapi({ description: 'AAAA-MM (un mois) ou AAAA (une année) ; le mois en cours par défaut.' }),
+      periode: periodeCoutCollecteSchema
+        .optional()
+        .openapi({ description: 'AAAA-MM (un mois) ou AAAA (une année), à partir de 2000 ; le mois en cours par défaut.' }),
       ...paramsExport,
     }),
   },

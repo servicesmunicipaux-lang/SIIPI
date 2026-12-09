@@ -5,6 +5,36 @@ un lot de fonctionnalités groupées par dépendance réelle, pas par rubrique d
 cahier des charges. Chaque entrée renvoie aux identifiants du cahier des
 charges (`B5.5.2`, `C3.1`, …) tels que suivis dans la feuille de route.
 
+## [0.15.108] — 2026-12-09 — Coût de collecte : l'an 0000 est refusé (400), jamais une erreur du serveur
+
+Constaté le 3 décembre 2026 à la relecture du lot G7b (JC-017). `GET /cout-collecte?periode=0000` (ou `0000-01`)
+passait le motif de la période ; la route en tirait la borne `0000-01-01`, que PostgreSQL refuse (22008 : il n'y a pas
+d'année zéro), et le gestionnaire d'erreurs répondait **500 « Erreur interne du serveur »** au lieu d'un 400 qui dise
+quoi écrire — la famille de JC-006. Le défaut date du lot C (v0.15.81).
+
+### Corrigé
+- **La période du coût de collecte commence en 2000** : le schéma de la route garde son motif et son message, et un
+  raffinement refuse une année antérieure, avec « Période attendue à partir de 2000 : AAAA-MM (un mois) ou AAAA (une
+  année). ». La borne est celle du champ « année » de l'écran *Coût de collecte*. Le reste de la route ne change pas.
+- **Le contrat reprend le schéma de la route** au lieu de sa copie, plus lâche (`^\d{4}(-\d{2})?$` décrivait comme
+  valide le mois 13, que la route refusait déjà) ; sa description dit « à partir de 2000 ». Les types du front,
+  régénérés, sont inchangés.
+
+### Vérifié
+- `cout-collecte`, deux contrôles de plus (75 en tout) : l'an 0000, en année puis en mois, reçoit 400 et le message
+  « à partir de 2000 » ; la borne tombe sur 2000 (1999-12 refusé, 2000-01 lu). Éprouvé à rebours : avant la
+  correction, ces deux contrôles échouent (`500|0|500|0`, `200|200`), et le journal de l'API montre l'erreur 22008.
+- Remise sur la v0.15.107 (jalon F, fusionné entre-temps) : sur l'état de cette version, contrat 520/520, lint du
+  backend et du web sans erreur, `cout-collecte` 75 contrôles réussis, types du front identiques ; le critère complet
+  sur une base neuve a tourné sur la pile entière, jusqu'à la v0.15.110 : voir cette entrée.
+
+### À savoir
+- **Le même défaut reste ouvert ailleurs** (JC-017, portée) : une date que le motif accepte — l'an 0000, un jour ou un
+  mois impossible — et que PostgreSQL refuse répond 500. Constaté en lecture sur six autres routes : `GET /pesees`
+  (`depuis`), `/observatoire/activite` (`debut`), `/references/caracterisation-retenue` (`date`),
+  `/volumetrie/tonnage`, `/exploitation/carnets` et `/exploitation/consommation` (`mois`). Les écritures n'ont pas été
+  éprouvées. À traiter à part : la borne d'une date ne peut pas être partout 2000 (une première mise en circulation,
+  un recrutement).
 ## [0.15.107] — 2026-11-30 — Jalon F : l'engin décrit, l'import d'un formulaire depuis l'application (application de terrain 0.7.0)
 
 **Décision écrite de Karim Larguech du 30/11/2026** (`docs/specs_metier/DECISIONS_2026-11-12.md` § 4 et § 5 ; le point ouvert 1

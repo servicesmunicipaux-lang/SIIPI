@@ -266,3 +266,17 @@ l'application (version de l'APK, modèle du téléphone `T1`, agent `A1`), port�
 | **Gravité** | Bloquant (fausse une donnée lue : un zéro mesuré pour un registre non tenu) |
 | **Correction** | v0.15.93, migration 101 : une période ne connaît que les établissements inscrits au plus tard à sa fin (jour de Tunis) |
 | **Contrôle ajouté** | `kpi-sources` : en 2022, sous une convention qui la couvre, M2-2 « non renseigné », source `commerces` non tenue (année et mois), série annuelle à un seul point, aucune ligne M2-2 le mois d'avant l'inscription ; éprouvé par un mutant (les définitions de 100 remises : quatre échecs) |
+
+### JC-017
+
+| | |
+|---|---|
+| **Date** | 3 décembre 2026 |
+| **Trouvé par** | Relecture (revue du lot G7b, dont la route `/assimiles/tableau` portait le même motif) |
+| **Où** | `GET /cout-collecte`, paramètre `periode` (écran *Coût de collecte* du pôle Pilotage) ; toute commune |
+| **Constat** | `periode=0000` ou `periode=0000-01` reçoit **500 « Erreur interne du serveur »**. On attendait un 400 qui dise la période attendue. |
+| **Cause** | Le motif de la période (`^\d{4}(-(0[1-9]\|1[0-2]))?$`) accepte l'année 0000 ; la route en tire la borne `0000-01-01`, que PostgreSQL refuse au cast en date (22008 : il n'y a pas d'année zéro), et le gestionnaire d'erreurs ne traite pas ce code. Présent depuis la v0.15.81 (lot C). |
+| **Portée** | Sur cette route, l'an 0000 seulement : les années 0001 à 1999 étaient lues et rendaient un coût vide, sans erreur. C'est une lecture : aucune donnée n'est écrite ni faussée ; le journal de l'API comptait une fausse erreur interne par appel. Le champ « année » de l'écran commence à 2000, mais ne vérifie que quatre chiffres. **Le même défaut existe ailleurs, non corrigé ici** : une date que le motif accepte (l'an 0000, un jour ou un mois impossible) et que PostgreSQL refuse répond 500. Constaté le 7 décembre 2026, en lecture, sur six autres routes : `GET /pesees` (`depuis`), `/observatoire/activite` (`debut`), `/references/caracterisation-retenue` (`date`), `/volumetrie/tonnage`, `/exploitation/carnets` et `/exploitation/consommation` (`mois`). Une quarantaine de schémas de date, de mois ou d'année des routes n'ont ni borne ni contrôle de validité ; ceux des écritures n'ont pas été éprouvés. `/periode-transitoire`, les grilles tarifaires et les campagnes de pesée refusent déjà l'an 0000. |
+| **Gravité** | Gênant |
+| **Correction** | v0.15.108 : la période commence en 2000 (raffinement du schéma de la route : « Période attendue à partir de 2000 : AAAA-MM (un mois) ou AAAA (une année). ») ; le contrat reprend ce schéma. Les autres routes : ouverte. |
+| **Contrôle ajouté** | `cout-collecte` : l'an 0000 (année, puis mois) reçoit 400 et le message ; 1999-12 refusé, 2000-01 lu. Éprouvé à rebours : avant la correction, ces deux contrôles échouent (`500\|0\|500\|0`, `200\|200`). |
