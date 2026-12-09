@@ -17,6 +17,7 @@ import { query, queryOne } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeDemandee } from '../perimetre.js';
+import { jourTunis } from '../dates.js';
 
 export const pointsSuggeresRouter = Router();
 export const pointsSuggeresCitoyenRouter = Router();
@@ -218,7 +219,7 @@ pointsSuggeresRouter.patch(
     );
 
     const observation =
-      `Proposé par un habitant le ${new Date().toISOString().slice(0, 10)}` +
+      `Proposé par un habitant le ${jourTunis()}` +
       (deduit ? ", rang déduit du point voisin le plus proche — à confirmer." : '.');
 
     const point = await queryOne<{ id: string }>(

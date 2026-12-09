@@ -17,6 +17,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ErreurApi, type ControleTerrain } from '../../lib/api';
+import { aujourdhuiTunis } from '../kpi/temps';
 
 const STYLE_ETAT: Record<string, string> = {
   fait: 'bg-siipi-100 text-siipi-800',
@@ -49,7 +50,8 @@ export function PanneauCircuit({
     setErreur(null);
     // Trente jours : au-delà, un constat ne dit plus rien de l'état d'une
     // tournée ; en deçà, on raterait un circuit hebdomadaire.
-    const depuis = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+    // Compté depuis le jour de Tunis, pas depuis celui de Greenwich.
+    const depuis = new Date(Date.parse(`${aujourdhuiTunis()}T00:00:00Z`) - 30 * 86_400_000).toISOString().slice(0, 10);
     api
       .controles(communeId, depuis)
       .then((tous) => {

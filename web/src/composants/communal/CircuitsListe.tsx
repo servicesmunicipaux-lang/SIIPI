@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { api, ErreurApi, type Circuit } from '../../lib/api';
 import { useFormats } from '../../lib/formats';
 import { Chargement, Erreur } from '../Elements';
+import { aujourdhuiTunis } from '../kpi/temps';
 
 const JOURS_COURTS = [1, 2, 3, 4, 5, 6, 7];
 
@@ -49,7 +50,8 @@ export function CircuitsListe({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [communeId, rechargement]);
 
-  const aujourdhui = new Date().toISOString().slice(0, 10);
+  // Le jour de Tunis : pris en UTC, un circuit fini la veille paraissait encore en cours entre minuit et 1 h.
+  const aujourdhui = aujourdhuiTunis();
   const estClos = (c: Circuit) =>
     !c.actif || (c.date_fin != null && String(c.date_fin).slice(0, 10) < aujourdhui);
 

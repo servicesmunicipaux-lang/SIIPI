@@ -158,7 +158,7 @@ citoyenRouter.get(
          LEFT JOIN circuits c ON c.id = a.circuit_id
         WHERE a.deleted_at IS NULL
           AND ($1::text IS NULL OR a.commune_id = $1)
-          AND ($2::boolean OR a.date_fin >= CURRENT_DATE)
+          AND ($2::boolean OR a.date_fin >= app.jour_tunis())
         ORDER BY a.date_debut DESC`,
       [communeId, archivees]
     );

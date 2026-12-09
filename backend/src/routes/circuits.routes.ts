@@ -212,7 +212,7 @@ circuitsRouter.post(
     // jamais avant (migration 026).
     if (!colonnes.includes('date_debut')) {
       colonnes.push('date_debut');
-      emplacements.push('CURRENT_DATE');
+      emplacements.push('app.jour_tunis()');
     }
 
     const cree = await queryOne<{ id: string }>(
@@ -312,7 +312,7 @@ circuitsRouter.post(
     const enregistre = await queryOne(
       `INSERT INTO controles_terrain
          (circuit_id, commune_id, date_controle, etat, remarque, photo_url, controle_par, voyage)
-       VALUES ($1, $2, COALESCE($3::date, CURRENT_DATE), $4, $5, $6, $7, COALESCE($8, 1))
+       VALUES ($1, $2, COALESCE($3::date, app.jour_tunis()), $4, $5, $6, $7, COALESCE($8, 1))
        ON CONFLICT (circuit_id, date_controle, voyage) DO UPDATE
          SET etat = EXCLUDED.etat,
              remarque = EXCLUDED.remarque,
@@ -383,8 +383,8 @@ circuitsRouter.get(
     const lignes = await query(
       `SELECT * FROM app.performance_prestataires(
           $1::text,
-          COALESCE($2::date, CURRENT_DATE - 30),
-          COALESCE($3::date, CURRENT_DATE))`,
+          COALESCE($2::date, app.jour_tunis() - 30),
+          COALESCE($3::date, app.jour_tunis()))`,
       [communeId, depuis, jusqua]
     );
     res.json(lignes);

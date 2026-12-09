@@ -15,6 +15,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ErreurApi, lireFichierLocal, type Circuit } from '../../lib/api';
 import { Erreur } from '../Elements';
+import { aujourdhuiTunis } from '../kpi/temps';
 
 const JOURS = [1, 2, 3, 4, 5, 6, 7];
 
@@ -41,7 +42,9 @@ export function FormulaireCircuit({
   const [voyagesParJour, setVoyagesParJour] = useState(1);
   const [prestataireId, setPrestataireId] = useState('');
   const [prestataires, setPrestataires] = useState<{ id: string; full_name: string }[]>([]);
-  const [dateDebut, setDateDebut] = useState(() => new Date().toISOString().slice(0, 10));
+  // Le jour de Tunis : pris en UTC, entre minuit et 1 h, la date proposée — et la plus tardive
+  // permise — étaient la veille.
+  const [dateDebut, setDateDebut] = useState(aujourdhuiTunis);
   const [fichiers, setFichiers] = useState<{ trace: File | null; points: File | null }>({ trace: null, points: null });
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -206,7 +209,7 @@ export function FormulaireCircuit({
           <input
             type="date"
             value={dateDebut}
-            max={new Date().toISOString().slice(0, 10)}
+            max={aujourdhuiTunis()}
             onChange={(e) => setDateDebut(e.target.value)}
             className={champ}
           />

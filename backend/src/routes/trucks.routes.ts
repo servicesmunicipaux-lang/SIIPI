@@ -20,7 +20,7 @@ export const trucksRouter = Router();
 const VEHICULE_SELECT = `
   SELECT v.*,
          a.registration AS attele_a_immat,
-         EXTRACT(year FROM age(CURRENT_DATE, v.date_premiere_circulation))::integer AS age_annees,
+         EXTRACT(year FROM age(app.jour_tunis(), v.date_premiere_circulation))::integer AS age_annees,
          t.classe AS travail_classe, t.volume_m3::float8 AS travail_volume_m3,
          t.volume_provenance AS travail_volume_provenance, t.porteur_immat AS travail_porteur_immat,
          t.manque AS travail_manque
@@ -353,7 +353,7 @@ trucksRouter.post(
           // Même règle que la modification à l'écran : un changement d'état
           // sans date dit « depuis aujourd'hui ».
           const depuis =
-            'etat' in champs && !('etatDepuis' in champs) && champs.etat !== _etatAvant ? ', etat_depuis = CURRENT_DATE' : '';
+            'etat' in champs && !('etatDepuis' in champs) && champs.etat !== _etatAvant ? ', etat_depuis = app.jour_tunis()' : '';
           await client.query(
             `UPDATE vehicules SET ${colonnes.map((c, i) => `${c} = ${emplacements[i]}`).join(', ')}${depuis}, last_update = now()
               WHERE id = $1 AND commune_id = $2 AND deleted_at IS NULL`,
@@ -394,7 +394,7 @@ trucksRouter.patch(
     // s'il est immobilisé depuis hier ou depuis deux ans. À défaut de date
     // fournie, on prend aujourd'hui — l'agent saisit au moment où il constate.
     if ('etat' in d && !('etatDepuis' in d)) {
-      clauses.push('etat_depuis = CURRENT_DATE');
+      clauses.push('etat_depuis = app.jour_tunis()');
     }
     valeurs.push(req.params.id);
 

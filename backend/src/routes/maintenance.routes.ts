@@ -253,7 +253,7 @@ maintenanceRouter.post(
       `INSERT INTO plans_entretien
          (commune_id, vehicule_id, type, libelle, intervalle_km, intervalle_jours,
           seuil_alerte_km, seuil_alerte_jours, reference_date, reference_km, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9::date, CURRENT_DATE), $10, $11)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9::date, app.jour_tunis()), $10, $11)
        RETURNING id`,
       [v.commune_id, v.id, d.type, d.libelle ?? null, d.intervalleKm ?? null, d.intervalleJours ?? null,
        // Préavis non précisé : celui que la commune a fixé dans ses paramètres.
@@ -360,7 +360,7 @@ maintenanceRouter.get(
            FROM vehicules v
            LEFT JOIN interventions_maintenance i
                   ON i.vehicule_id = v.id AND i.deleted_at IS NULL
-                 AND i.date_intervention > CURRENT_DATE - INTERVAL '12 months'
+                 AND i.date_intervention > app.jour_tunis() - INTERVAL '12 months'
           WHERE v.commune_id = $1 AND v.deleted_at IS NULL
           GROUP BY v.id, v.registration
           ORDER BY cout_12_mois_tnd DESC, v.registration`,
