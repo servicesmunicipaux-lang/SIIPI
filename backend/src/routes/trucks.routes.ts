@@ -7,6 +7,7 @@ import { exportable } from '../services/export.js';
 import { JEU_PARC } from '../services/jeuxExport.js';
 import { lireTableau, messageLecture, messagesValidation } from '../services/import.js';
 import { communeDemandee } from '../perimetre.js';
+import { jourIso, DEPUIS_1900 } from '../dates.js';
 
 export const trucksRouter = Router();
 
@@ -87,7 +88,8 @@ const vehiculeSchema = z.object({
   ]),
   categorie: z.enum(['poids_lourd', 'engin_lourd', 'tracteur', 'remorque']).nullable().optional(),
   marque: z.string().max(80).nullable().optional(),
-  datePremiereCirculation: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  // Un engin peut être en service depuis bien avant la plateforme : 1900, pas 2000.
+  datePremiereCirculation: jourIso(DEPUIS_1900).nullable().optional(),
   valeurAchatTnd: z.number().min(0).nullable().optional(),
   chargeUtileT: z.number().min(0).nullable().optional(),
   capacityM3: z.number().positive().nullable().optional(),
@@ -97,7 +99,7 @@ const vehiculeSchema = z.object({
   volumeProvenance: z.enum(['constructeur', 'mesure', 'declare']).nullable().optional(),
   domaineEmploi: z.string().max(200).nullable().optional(),
   etat: z.enum(['en_service', 'en_panne', 'a_reformer', 'reforme']).optional(),
-  etatDepuis: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  etatDepuis: jourIso(DEPUIS_1900).nullable().optional(),
   motifImmobilisation: z.string().max(500).nullable().optional(),
   atteleA: z.string().nullable().optional(),
 });

@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { query, queryOne } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
+import { jourIso, DEPUIS_2000 } from '../dates.js';
 
 export const enlevementsRouter = Router();
 
@@ -163,7 +164,8 @@ const demandeSchema = z.object({
   lat: z.number().min(-90).max(90).nullable().optional(),
   lng: z.number().min(-180).max(180).nullable().optional(),
   acces: z.enum(['rue', 'cour', 'etage', 'difficile']).nullable().optional(),
-  dateSouhaitee: z.string().nullable().optional(),
+  // Sans format, n'importe quel texte allait jusqu'à PostgreSQL, qui le refusait : 500 (JC-017).
+  dateSouhaitee: jourIso(DEPUIS_2000).nullable().optional(),
   photoUrl: z.string().nullable().optional(),
 });
 
@@ -234,8 +236,8 @@ const reponseSchema = z.object({
   statut: z
     .enum(['recue', 'planifiee', 'realisee', 'orientee_collecteur', 'refusee', 'annulee'])
     .optional(),
-  datePrevue: z.string().nullable().optional(),
-  dateRealisation: z.string().nullable().optional(),
+  datePrevue: jourIso(DEPUIS_2000).nullable().optional(),
+  dateRealisation: jourIso(DEPUIS_2000).nullable().optional(),
   montantDt: z.number().nonnegative().nullable().optional(),
   reponseCommune: z.string().nullable().optional(),
   collecteurId: z.string().uuid().nullable().optional(),

@@ -11,6 +11,7 @@ import { query, queryOne } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { config } from '../config.js';
+import { facultatif, jourIso, DEPUIS_2000 } from '../dates.js';
 
 export const citoyenRouter = Router();
 
@@ -98,9 +99,9 @@ const annonceSchema = z.object({
   communeId: z.string().min(1),
   circuitId: z.string().uuid().nullable().optional(),
   type: z.enum(['suppression', 'report', 'ajout', 'information']),
-  dateDebut: z.string(),
-  dateFin: z.string(),
-  dateReport: z.string().nullable().optional(),
+  dateDebut: jourIso(DEPUIS_2000),
+  dateFin: jourIso(DEPUIS_2000),
+  dateReport: jourIso(DEPUIS_2000).nullable().optional(),
   messageFr: z.string().min(3),
   messageAr: z.string().nullable().optional(),
   publiee: z.boolean().default(true),
@@ -225,11 +226,14 @@ citoyenRouter.delete(
 // l'identification du déclarant qui est retirée (loi organique 2004-63).
 // ---------------------------------------------------------------------------
 
+export const qCarteSchema = z.object({ depuis: facultatif(jourIso(DEPUIS_2000)) });
+
 citoyenRouter.get(
   '/carte',
   asyncHandler(async (req, res) => {
     const communeId = typeof req.query.communeId === 'string' ? req.query.communeId : null;
-    const depuis = typeof req.query.depuis === 'string' ? req.query.depuis : null;
+    // Publique : un « depuis » illisible y répondait 500 à n'importe qui (JC-017).
+    const depuis = qCarteSchema.parse(req.query).depuis ?? null;
     const lignes = await query('SELECT * FROM app.carte_publique($1, $2::date)', [
       communeId,
       depuis,

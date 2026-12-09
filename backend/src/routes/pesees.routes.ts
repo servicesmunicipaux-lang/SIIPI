@@ -5,6 +5,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { avecTraduction } from '../services/avisAr.js';
 import { communeDemandee } from '../perimetre.js';
+import { anneeIso, facultatif, jourIso, DEPUIS_2000 } from '../dates.js';
 
 export const peseesRouter = Router();
 
@@ -41,6 +42,13 @@ const PESEE_SELECT = `
 
 // --- Liste ------------------------------------------------------------------
 
+export const qPeseesSchema = z.object({
+  depuis: jourIso(DEPUIS_2000).optional(),
+  jusqua: jourIso(DEPUIS_2000).optional(),
+  circuitId: z.string().uuid().optional(),
+  typeDechet: z.enum(TYPES_DECHET).optional(),
+});
+
 peseesRouter.get(
   '/',
   requireAuth,
@@ -48,14 +56,7 @@ peseesRouter.get(
     const communeId = communeDemandee(req);
     if (!communeId) throw new ApiError(400, 'Commune requise.');
 
-    const q = z
-      .object({
-        depuis: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-        jusqua: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-        circuitId: z.string().uuid().optional(),
-        typeDechet: z.enum(TYPES_DECHET).optional(),
-      })
-      .parse(req.query);
+    const q = qPeseesSchema.parse(req.query);
 
     const conditions = ['p.deleted_at IS NULL', 'p.commune_id = $1'];
     const valeurs: unknown[] = [communeId];
@@ -89,13 +90,23 @@ peseesRouter.get(
  * ATTENDUS, avec la pesée en face quand elle existe — donc les trous. Une
  * liste des seules pesées saisies ne montre jamais ce qu'on a oublié.
  */
+// Ces paramètres se lisaient tels quels : une date que PostgreSQL refuse répondait 500, l'an 0000 se
+// lisait sans erreur, et une année illisible (« abc ») était ignorée en silence, l'année en cours
+// prenant sa place (JC-017). Laissés vides, ils valent « absents », comme avant.
+export const qJourPeseesSchema = z.object({ jour: facultatif(jourIso(DEPUIS_2000)) });
+export const qTonnagesSchema = z.object({
+  depuis: facultatif(jourIso(DEPUIS_2000)),
+  jusqua: facultatif(jourIso(DEPUIS_2000)),
+});
+export const qAnneePeseesSchema = z.object({ annee: facultatif(anneeIso(DEPUIS_2000)) });
+
 peseesRouter.get(
   '/attendues',
   requireAuth,
   asyncHandler(async (req, res) => {
     const communeId = communeDemandee(req);
     if (!communeId) throw new ApiError(400, 'Commune requise.');
-    const jour = typeof req.query.jour === 'string' && req.query.jour !== '' ? req.query.jour : null;
+    const jour = qJourPeseesSchema.parse(req.query).jour ?? null;
     res.json(
       jour
         ? await query('SELECT * FROM app.pesees_attendues($1, $2::date)', [communeId, jour])
@@ -110,8 +121,9 @@ peseesRouter.get(
   asyncHandler(async (req, res) => {
     const communeId = communeDemandee(req);
     if (!communeId) throw new ApiError(400, 'Commune requise.');
-    const depuis = typeof req.query.depuis === 'string' && req.query.depuis !== '' ? req.query.depuis : null;
-    const jusqua = typeof req.query.jusqua === 'string' && req.query.jusqua !== '' ? req.query.jusqua : null;
+    const q = qTonnagesSchema.parse(req.query);
+    const depuis = q.depuis ?? null;
+    const jusqua = q.jusqua ?? null;
     res.json(
       await query(
         `SELECT * FROM app.tonnages_commune($1,
@@ -128,8 +140,7 @@ peseesRouter.get(
   asyncHandler(async (req, res) => {
     const communeId = communeDemandee(req);
     if (!communeId) throw new ApiError(400, 'Commune requise.');
-    const annee = typeof req.query.annee === 'string' && /^\d{4}$/.test(req.query.annee)
-      ? Number(req.query.annee) : null;
+    const annee = qAnneePeseesSchema.parse(req.query).annee ?? null;
     res.json(await query('SELECT * FROM app.tonnage_mensuel($1, $2::integer)', [communeId, annee]));
   })
 );
@@ -143,8 +154,7 @@ peseesRouter.get(
   asyncHandler(async (req, res) => {
     const communeId = communeDemandee(req);
     if (!communeId) throw new ApiError(400, 'Commune requise.');
-    const annee = typeof req.query.annee === 'string' && /^\d{4}$/.test(req.query.annee)
-      ? Number(req.query.annee) : null;
+    const annee = qAnneePeseesSchema.parse(req.query).annee ?? null;
     res.json(
       await query(
         `SELECT annee, mois, tonnes::float, jours, population_permanente, source_population,
@@ -165,8 +175,7 @@ peseesRouter.get(
   asyncHandler(async (req, res) => {
     const communeId = communeDemandee(req);
     if (!communeId) throw new ApiError(400, 'Commune requise.');
-    const annee = typeof req.query.annee === 'string' && /^\d{4}$/.test(req.query.annee)
-      ? Number(req.query.annee) : null;
+    const annee = qAnneePeseesSchema.parse(req.query).annee ?? null;
     res.json(
       await query(
         `SELECT annee, mois, pesees::int, tonnes::float, tonnes_sans_taux::float, montant_tnd::float,
@@ -191,7 +200,7 @@ peseesRouter.get(
 // --- Saisie -----------------------------------------------------------------
 
 const peseeSchema = z.object({
-  datePesee: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  datePesee: jourIso(DEPUIS_2000).optional(),
   circuitId: z.string().uuid().nullable().optional(),
   voyage: z.number().int().min(1).optional(),
   vehiculeId: z.string().nullable().optional(),

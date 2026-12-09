@@ -17,6 +17,7 @@ import { query, queryOne } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeDemandee } from '../perimetre.js';
+import { jourIso, DEPUIS_1900 } from '../dates.js';
 
 export const rapportsEtudesRouter = Router();
 
@@ -71,7 +72,9 @@ const depotSchema = z.object({
   titre: z.string().trim().min(3).max(200),
   categorie: z.enum(CATEGORIES).optional(),
   auteur: z.string().max(200).optional(),
-  dateDocument: z.string().optional(),
+  // Sans format, n'importe quel texte allait jusqu'à PostgreSQL (500, JC-017). Un rapport ou une
+  // étude peut dater d'avant la plateforme : 1900, pas 2000.
+  dateDocument: jourIso(DEPUIS_1900).optional(),
   /** Chemin rendu par POST /fichiers, par exemple « /fichiers/<id> ». */
   fichierUrl: z.string().min(1).max(300),
   nomFichier: z.string().min(1).max(255),

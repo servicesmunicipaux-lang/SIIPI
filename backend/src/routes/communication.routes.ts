@@ -8,6 +8,7 @@ import { exportable } from '../services/export.js';
 import { JEU_DEPOUILLEMENT } from '../services/jeuxExport.js';
 import { communeDemandee } from '../perimetre.js';
 import { notifierPublication } from '../services/notifications.js';
+import { jourIso, DEPUIS_2000 } from '../dates.js';
 
 export const communicationRouter = Router();
 
@@ -145,7 +146,7 @@ communicationRouter.get(
 // envois individuels que la commune ne voit pas, et n'en rend que des totaux.
 // Un taux sans dénominateur est null, jamais 0.
 
-const dateIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.');
+const dateIso = jourIso(DEPUIS_2000);
 export const qIndicateursCommunicationSchema = z.object({
   communeId: z.string().min(1).optional(),
   debut: dateIso,
@@ -199,8 +200,8 @@ const publicationSchema = z.object({
   circuitIds: z.array(z.string().uuid()).nullable().optional(),
   perimetre: z.unknown().nullable().optional(),   // GeoJSON Polygon/MultiPolygon
   cibleTypes: z.array(z.enum(TYPES_FOYER)).nullable().optional(),
-  dateDebut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
-  dateFin: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  dateDebut: jourIso(DEPUIS_2000).nullable().optional(),
+  dateFin: jourIso(DEPUIS_2000).nullable().optional(),
   // Le porteur du projet (D5, migration 069) ; son nom est exigé par la base
   // quand ce n'est pas la commune.
   projetPorteur: z.enum(['commune', 'association', 'autre']).nullable().optional(),

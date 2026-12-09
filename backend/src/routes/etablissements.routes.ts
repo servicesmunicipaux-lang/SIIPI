@@ -33,6 +33,7 @@ import { JEU_ETABLISSEMENTS } from '../services/jeuxExport.js';
 import { empreinteCin, normaliserCin } from '../services/identites.js';
 import { communeRequise } from '../perimetre.js';
 import { UNITES_ECHELLE } from './listesAssimiles.routes.js';
+import { jourIso, DEPUIS_1900 } from '../dates.js';
 
 export const etablissementsRouter = Router();
 
@@ -41,14 +42,7 @@ export const SOURCES_ETABLISSEMENT = ['anterieur', 'saisie', 'import_tcl', 'open
 export const IDENTIFIANTS_ETABLISSEMENT = ['matricule', 'cin', 'a_completer'] as const;
 
 // L'an 0000 n'existe pas pour PostgreSQL (500) ; un 30 février non plus.
-const dateIso = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.')
-  .refine((j) => {
-    const d = new Date(`${j}T00:00:00Z`);
-    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === j;
-  }, 'Cette date n’existe pas : vérifiez le jour et le mois.')
-  .refine((j) => j >= '1900-01-01' && j <= '2100-12-31', 'Date hors de l’intervalle admis (1900 à 2100).');
+const dateIso = jourIso(DEPUIS_1900);
 // L'octet nul est du JSON valide, mais PostgreSQL refuse de le garder.
 const sansOctetNul = (t: string) => !t.includes('\u0000');
 const OCTET_NUL = 'Un texte ne peut pas contenir de caractère nul (\\u0000).';

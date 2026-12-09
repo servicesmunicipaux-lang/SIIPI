@@ -22,6 +22,7 @@ import { communeDemandee } from '../perimetre.js';
 import { agreger, calculerCommune, catalogue, charger, parametres, repartition, type Niveau, borneHaute } from '../services/kpi5Axes.js';
 import { exportable } from '../services/export.js';
 import { JEU_REPARTITION_COMMUNES, JEU_SERIE_INDICATEUR } from '../services/jeuxExport.js';
+import { jourIso, DEPUIS_2000 } from '../dates.js';
 
 export const kpi5AxesRouter = Router();
 
@@ -239,13 +240,7 @@ const saisieSchema = z
     source: z.string().trim().max(500).nullable().optional(),
     // Une date qui n'existe pas (le 30 février) est refusée ici : la base la
     // rejetterait d'une erreur de conversion, rendue en 500.
-    dateReference: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.')
-      .refine((j) => {
-        const d = new Date(`${j}T00:00:00Z`);
-        return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === j;
-      }, 'Cette date n’existe pas : vérifiez le jour et le mois.')
+    dateReference: jourIso(DEPUIS_2000)
       .nullable()
       .optional(),
   })
@@ -389,7 +384,7 @@ kpi5AxesRouter.get(
 // Le pas mensuel vient de app.serie_indicateur (migration 070), qui rejoue le
 // même calcul sur chaque mois.
 
-const dateIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.');
+const dateIso = jourIso(DEPUIS_2000);
 export const qSerieSchema = z.object({
   code: z.string().trim().min(1).max(40),
   debut: dateIso,

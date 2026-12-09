@@ -26,6 +26,7 @@ import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeDemandee } from '../perimetre.js';
 import { chiffrerSecret, nouveauSecretWebhook } from '../services/secretsGps.js';
 import { ErreurGps, interrogerFournisseur, recevoirWebhook, traduirePositions, type Correspondance } from '../services/gps.js';
+import { horodatageIso, jourIso, DEPUIS_2000 } from '../dates.js';
 
 export const gpsRouter = Router();
 
@@ -66,13 +67,14 @@ export const boitierSchema = z
   .object({
     identifiant: z.string().trim().min(1).max(120),
     vehiculeId: z.string().min(1),
-    dateDebut: z.string().datetime({ offset: true }).optional(),
+    dateDebut: horodatageIso(DEPUIS_2000).optional(),
   })
   .strict();
-export const clotureSchema = z.object({ dateFin: z.string().datetime({ offset: true }).optional() }).strict();
+export const clotureSchema = z.object({ dateFin: horodatageIso(DEPUIS_2000).optional() }).strict();
 export const tracesSchema = z.object({
   vehiculeId: z.string().optional(),
-  jour: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Jour attendu au format AAAA-MM-JJ.').optional(),
+  // Un 30 février passait ici sans erreur : la journée calculée était celle du 2 mars (JC-017).
+  jour: jourIso(DEPUIS_2000).optional(),
 });
 
 /** La commune demandée, dans le périmètre de l'appelant — sinon introuvable. */

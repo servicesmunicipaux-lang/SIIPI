@@ -47,6 +47,7 @@ import {
 } from '../services/fichiers.js';
 import { CORRESPONDANCES_FICHIERS, enginDecritDe, type Definition, type EnginDecrit, type Noeud } from '../services/xlsform.js';
 import { conserverFichierFormulaire, corpsRefusFormulaire, lireFichierFormulaire } from '../services/fichierFormulaire.js';
+import { instantTerrain } from '../dates.js';
 
 export const terrainRouter = Router();
 
@@ -119,31 +120,8 @@ const LISTE_RESERVEE = 'siipi_personnel';
 // ---------------------------------------------------------------------------
 const OCTET_NUL = 'Un texte ne peut pas contenir de caractère nul (\\u0000).';
 const sansOctetNul = (t: string) => !t.includes('\u0000');
-// Un instant AVEC son décalage (point ouvert 4, variante C du cadrage § 5.4) :
-// « 2026-11-19T08:40:12.123+01:00 », ou « Z ». Sans décalage, l'heure serait
-// ambiguë : elle est refusée, jamais devinée.
-const RE_INSTANT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,9})?(Z|[+-](\d{2}):(\d{2}))$/;
-const bissextile = (a: number) => (a % 4 === 0 && a % 100 !== 0) || a % 400 === 0;
-/**
- * Un instant que PostgreSQL lira tel qu'il est écrit. Date.parse admet le
- * 30 février ou l'an 0 ; la base les refuse (22008), et ce refus était rendu en
- * 500 — que le téléphone lit « réessayer plus tard » : l'envoi bouclait sans
- * fin. Le calendrier est donc contrôlé ici, avant toute écriture.
- */
-export function instantLisible(t: string): boolean {
-  const m = RE_INSTANT.exec(t);
-  if (!m) return false;
-  const [annee, mois, jour, heure, minute, seconde] = m.slice(1, 7).map(Number);
-  if (annee < 1 || mois < 1 || mois > 12 || heure > 23 || minute > 59 || seconde > 59) return false;
-  const joursDuMois = [31, bissextile(annee) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mois - 1];
-  if (jour < 1 || jour > joursDuMois) return false;
-  if (m[9] !== undefined && (Number(m[9]) > 15 || Number(m[10]) > 59)) return false;
-  return !Number.isNaN(Date.parse(t));
-}
-const instant = z
-  .string()
-  .regex(RE_INSTANT, 'Instant attendu avec son décalage (2026-11-19T08:40:12.123+01:00).')
-  .refine(instantLisible, 'Instant illisible : cette date ou cette heure n’existe pas au calendrier (30 février, mois 13, an 0, décalage au-delà de 15 h…). Vérifiez l’horloge du téléphone.');
+// L'instant d'un relevé : son contrôle vit dans src/dates.ts, avec toutes les dates reçues (JC-017).
+const instant = instantTerrain;
 const uuid = z.string().uuid();
 const nomQuestion = z.string().min(1).max(200).refine(sansOctetNul, OCTET_NUL);
 const valeurReponse = z.string().max(20000).refine(sansOctetNul, OCTET_NUL);

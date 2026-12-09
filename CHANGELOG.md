@@ -5,6 +5,68 @@ un lot de fonctionnalités groupées par dépendance réelle, pas par rubrique d
 cahier des charges. Chaque entrée renvoie aux identifiants du cahier des
 charges (`B5.5.2`, `C3.1`, …) tels que suivis dans la feuille de route.
 
+## [0.15.109] — 2026-12-09 — Les dates que PostgreSQL refuse : un 400 qui dit quoi écrire, jamais un 500 (JC-017, suite)
+
+La suite de JC-017 (v0.15.108 : `GET /cout-collecte`). L'inventaire du 8 décembre 2026, sondé sur un banc puis relu dans
+le code, a trouvé le même défaut partout où une date entre dans l'API : une date que le motif laissait passer — l'an
+0000, un 30 février, un texte quelconque, une heure de 25 h — allait jusqu'à PostgreSQL, qui la refusait, et la route
+répondait **500 « Erreur interne du serveur »** au lieu d'un refus qui dise quoi écrire.
+
+### Corrigé
+- **Une date reçue se contrôle à un seul endroit, `src/dates.ts`** : sa forme, son existence au calendrier (le 29 février
+  d'une année bissextile oui, le 30 non) et ses bornes, avec un seul message par refus. Deux bornes basses (décision du
+  08/12/2026) : **2000** pour l'activité et les filtres de lecture, **1900** pour un passé plus ancien (mise en
+  circulation et état d'un engin, recrutement et départ d'un agent, date d'un rapport, d'une étude de circuit ou d'une
+  pièce de carte, attributs date des points, référence WaPla, caractérisation à une date, textes légaux). **Là où la
+  base tient déjà un plancher** — paramètres nationaux, densités, date d'étude d'une déclaration ODD, résorption d'un
+  point noir —, **la route prend le même**, 2000 : elle dit plus tôt ce que la base refuserait, jamais autre chose.
+  Borne haute : 2100.
+- **Lectures** : 22 routes répondaient 500. Neuf lisaient la date telle quelle dans `req.query`, sans aucun contrôle,
+  dont la carte publique `/citoyen/carte`, ouverte sans compte ; elles passent par un schéma, et un paramètre laissé
+  vide vaut « absent ». Treize n'avaient que le motif.
+- **Lectures qui acceptaient en silence** : `/gps/traces` lisait le 30 février comme le 2 mars ; `/constats-assimiles`
+  lisait l'an 0000 ; `/pesees/mensuel`, `/production-specifique` et `/redevance` lisaient l'an 0000 et remplaçaient une
+  année illisible par l'année en cours. Toutes refusent (400).
+- **Écritures** : 13 champs de date ou d'heure n'avaient aucun format (annonces aux habitants, enlèvements, passages et
+  incidents, contrôles de terrain, rapports et études), 42 que le motif ; trois heures acceptaient 25:99 (départ et fin
+  d'un circuit, heure estimée d'un point). Tous passent par `src/dates.ts`.
+- **Jalon F** (fusionné entre-temps) : les filtres `du` et `au` des relevés de terrain contrôlaient le calendrier, pas
+  l'an 0000, qui répondait 500 ; ils prennent la règle commune (2000). L'instant d'un relevé envoyé par l'application
+  de terrain refusait déjà l'an 0000 et le 30 février : son contrôle passe tel quel dans `src/dates.ts` (`instantTerrain`).
+- **La feuille de présence s'ouvre sur le jour de Tunis** : l'écran le calculait en UTC, et l'API aussi quand aucun jour
+  n'était demandé (elle le lit désormais dans la base, `app.jour_tunis()`) ; entre minuit et 1 h, c'était la veille.
+- **Le contrat reprend les schémas des routes** pour les paramètres de requête (23 gagnent leur motif) ; les corps qu'il
+  décrit à la main (engin, agent, affectation, publication, pesée, point) prennent les mêmes fabriques et les mêmes
+  bornes. Les types du front, régénérés, sont inchangés.
+
+### Ajouté
+- `scripts/verifier-dates.mjs`, lancé par `npm run lint` du backend : il refuse, dans les routes, un motif de date écrit
+  à la main, une date lue brute dans `req.query`, une date ou une heure en texte libre, une année sans borne ; dans le
+  contrat — tous ses fichiers, dont `openapi/relevesTerrain.ts` du jalon F —, un motif écrit à la main.
+- La campagne `dates-impossibles` : chaque paramètre de lecture et chaque champ d'écriture touchés, refus d'abord (l'an
+  0000, le 30 février, un texte, la veille de la borne, 25 h), puis la borne acceptée et un 29 février. Elle n'écrit
+  rien — une acceptation se prouve sur un corps incomplet ou un identifiant inconnu — et prouve la base réelle intacte.
+
+### Vérifié
+- `dates-impossibles` : 96 contrôles, dont les filtres des relevés de terrain. Éprouvée à rebours contre le code de la
+  v0.15.108, servi à part le temps de la campagne : 82 échecs — chaque refus (31 jours lus, 8 mois et années, 42
+  écritures) et la carte publique au paramètre vide ; les acceptations et les preuves de la base réelle passent des
+  deux côtés.
+- `verifier-dates.mjs` : sur le code d'avant, 88 manquements (57 motifs écrits à la main, dont les deux du jalon F,
+  19 lectures brutes, 12 dates ou heures en texte libre) ; aucun après.
+- Sur l'état de cette version (banc chargé à neuf, 121 migrations, ordre de chargement de référence) : contrat
+  520/520 ; lint du backend (garde des dates compris) et du web sans erreur ; types du front identiques ;
+  `dates-impossibles` 96, `cout-collecte` 75, `validation-releves` 92, `api-terrain` 105, `import-terrain` 52
+  contrôles réussis. Le critère complet a tourné sur la pile entière, jusqu'à la v0.15.110 : voir cette entrée.
+
+### À savoir
+- Aucune campagne ne peut se placer entre minuit et 1 h : le jour par défaut de la feuille de présence est vérifié à la
+  lecture du code (l'API le prend dans `app.jour_tunis()`, que `rattachements-secondaires` éprouve sous UTC−12 et
+  UTC+14 ; l'écran le calcule comme le carnet de bord).
+- Trouvés en passant, non corrigés (sans effet sur une saisie) : l'écran des pesées calcule aussi « aujourd'hui » en
+  UTC ; le libellé « Proposé par un habitant le … », l'année d'un numéro de réclamation et le nom d'un fichier exporté
+  prennent le jour ou l'année UTC.
+
 ## [0.15.108] — 2026-12-09 — Coût de collecte : l'an 0000 est refusé (400), jamais une erreur du serveur
 
 Constaté le 3 décembre 2026 à la relecture du lot G7b (JC-017). `GET /cout-collecte?periode=0000` (ou `0000-01`)

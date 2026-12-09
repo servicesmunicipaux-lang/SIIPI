@@ -15,6 +15,7 @@ import { query, queryOne, withTransaction } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeDemandee } from '../perimetre.js';
+import { facultatif, jourIso, DEPUIS_1900 } from '../dates.js';
 
 export const referencesRouter = Router();
 
@@ -218,13 +219,16 @@ referencesRouter.post(
 
 // La composition retenue : la source la plus précise, puis la plus récente,
 // toujours avec son origine et son année. null : rien n'existe — non renseignée.
+// Une caractérisation peut dater d'avant la plateforme : la date se borne à 1900.
+export const qCaracterisationRetenueSchema = z.object({ date: facultatif(jourIso(DEPUIS_1900)) });
+
 referencesRouter.get(
   '/caracterisation-retenue',
   requireAuth,
   requireRole(...ROLES),
   asyncHandler(async (req, res) => {
     const communeId = await commune(req);
-    const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().parse(req.query.date);
+    const { date } = qCaracterisationRetenueSchema.parse(req.query);
     res.json(await queryOne('SELECT * FROM app.caracterisation_retenue($1, $2::date)', [communeId, date ?? null]));
   })
 );

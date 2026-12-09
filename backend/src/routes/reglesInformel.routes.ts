@@ -19,6 +19,7 @@ import { z } from 'zod';
 import { query, queryOne } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
+import { jourIso, DEPUIS_1900 } from '../dates.js';
 
 export const reglesInformelRouter = Router();
 
@@ -27,14 +28,7 @@ export const LISTES_NATIONALES = ['pieces_carte_precollecteur', 'jalons_accompag
 // Une date qui n'existe pas (le 30 février), ou une année que PostgreSQL ne
 // lit pas (0000), est refusée ici : la base la rejetterait d'une erreur de
 // conversion, rendue en 500.
-const dateIso = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.')
-  .refine((j) => {
-    const d = new Date(`${j}T00:00:00Z`);
-    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === j;
-  }, 'Cette date n’existe pas : vérifiez le jour et le mois.')
-  .refine((j) => j >= '1900-01-01' && j <= '2100-12-31', 'Date hors de l’intervalle admis (1900 à 2100).');
+const dateIso = jourIso(DEPUIS_1900);
 // zod compte les unités UTF-16, la base compte les caractères : un caractère hors
 // du plan de base en vaut deux pour zod, un pour la base. Une longueur minimale
 // se vérifie donc aussi en caractères — sinon la base refusait d'un message

@@ -29,6 +29,7 @@ import {
   type PointFichier,
 } from '../services/fichierCircuit.js';
 import { communeDemandee } from '../perimetre.js';
+import { heureIso, jourIso, DEPUIS_2000 } from '../dates.js';
 
 export const pointsRouter = Router();
 
@@ -286,10 +287,11 @@ const pointSchema = z.object({
   voyage: z.number().int().min(1).max(6).default(1),
   // Rang souhaité. Absent, le point se place à la fin du voyage.
   ordre: z.number().int().positive().optional(),
-  heureEstimee: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/).optional(),
+  // « 25:99 » passait le motif et PostgreSQL le refusait (500, JC-017).
+  heureEstimee: heureIso.optional(),
   observation: z.string().optional(),
   // Un point noir résorbé reste à l'inventaire, daté (lot K) ; null le rouvre.
-  resorbeLe: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.').nullable().optional(),
+  resorbeLe: jourIso(DEPUIS_2000).nullable().optional(),
 });
 
 pointsRouter.post(

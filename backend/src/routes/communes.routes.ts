@@ -4,6 +4,7 @@ import { query, queryOne, withTransaction } from '../db.js';
 import { requireAuth, requireRole, requireCommuneAccess } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { avecTraduction } from '../services/avisAr.js';
+import { jourIso, DEPUIS_2000 } from '../dates.js';
 
 export const communesRouter = Router();
 
@@ -395,7 +396,7 @@ communesRouter.put(
 export const recepisseInpdpSchema = z
   .object({
     numero: z.string().trim().min(1).max(100).nullable(),
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.').nullable(),
+    date: jourIso(DEPUIS_2000).nullable(),
   })
   .strict()
   .refine((d) => (d.numero === null) === (d.date === null), 'Le numéro et la date du récépissé vont ensemble.');

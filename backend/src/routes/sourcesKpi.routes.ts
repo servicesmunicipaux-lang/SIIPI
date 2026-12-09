@@ -23,12 +23,13 @@ import { query, queryOne } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeDemandee } from '../perimetre.js';
+import { jourIso, DEPUIS_2000 } from '../dates.js';
 
 export const poiRouter = Router();
 export const registresRouter = Router();
 
 const ROLES = ['admin_commune', 'super_admin_fnct'] as const;
-const dateIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.');
+const dateIso = jourIso(DEPUIS_2000);
 const aujourdhui = () => new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
 const pasDansLAvenir = { message: "Une saisie de registre porte sur ce qui a eu lieu : la date ne peut pas être dans l'avenir." };
 
