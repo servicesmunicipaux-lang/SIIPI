@@ -144,7 +144,7 @@ try {
     );
     const gabaritsProvisoires = Object.values(GABARITS).filter((g) => g.statut === 'provisoire').length;
     const entete = async (cle: string) =>
-      (await nombre('SELECT count(*) AS n FROM app.parametre_national($1, CURRENT_DATE)', [cle])) > 0;
+      (await nombre('SELECT count(*) AS n FROM app.parametre_national($1, app.jour_tunis())', [cle])) > 0;
     const autres = new Map<string, number>();
     for (const e of ecarts.filter((x) => x.gravite !== 'bloquant')) {
       const cle = `${e.gravite} · ${e.constat}`;

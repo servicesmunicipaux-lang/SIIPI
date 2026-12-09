@@ -5,6 +5,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { journaliserAccesCitoyens } from '../services/accessLog.js';
 import { notifierDecisionReclamation, renvoyerNotification } from '../services/notifications.js';
+import { jourTunis } from '../dates.js';
 
 export const ticketsRouter = Router();
 
@@ -71,7 +72,9 @@ ticketsRouter.post(
   requireRole('citoyen', 'super_admin_fnct'),
   asyncHandler(async (req, res) => {
     const data = createSchema.parse(req.body);
-    const ticketNumber = `TKT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    // L'année de Tunis : celle de l'horloge du serveur (UTC) était l'année d'avant le 1er janvier
+    // entre minuit et 1 h (JC-018).
+    const ticketNumber = `TKT-${jourTunis().slice(0, 4)}-${Math.floor(1000 + Math.random() * 9000)}`;
 
     // Relie le ticket au profil citoyen (points/badges) quand l'auteur est un citoyen
     // authentifié, pour permettre un futur écran "mes signalements" côté app citoyenne.

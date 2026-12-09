@@ -222,7 +222,7 @@ personnelRouter.put(
         `INSERT INTO presences (commune_id, personnel_id, jour, present, motif_absence,
                                 circuit_id, voyage, observation, saisi_par)
          VALUES ((SELECT commune_id FROM personnel WHERE id = $1),
-                 $1, COALESCE($2::date, CURRENT_DATE), $3, $4, $5, COALESCE($6, 1), $7, $8)
+                 $1, COALESCE($2::date, app.jour_tunis()), $3, $4, $5, COALESCE($6, 1), $7, $8)
          ON CONFLICT (personnel_id, jour) DO UPDATE
             SET present = EXCLUDED.present,
                 motif_absence = EXCLUDED.motif_absence,
@@ -587,7 +587,7 @@ personnelRouter.post(
     const d = affectationSchema.parse(req.body);
     const ligne = await queryOne(
       `INSERT INTO circuit_equipe (circuit_id, personnel_id, role, date_debut)
-       VALUES ($1, $2, COALESCE($3, 'agent'), COALESCE($4::date, CURRENT_DATE))
+       VALUES ($1, $2, COALESCE($3, 'agent'), COALESCE($4::date, app.jour_tunis()))
        RETURNING *`,
       [d.circuitId, req.params.id, d.role ?? null, d.dateDebut ?? null]
     );

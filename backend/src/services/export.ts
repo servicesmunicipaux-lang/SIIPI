@@ -25,6 +25,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { deflateRawSync } from 'node:zlib';
 import { ApiError } from '../middleware/errorHandler.js';
+import { jourTunis } from '../dates.js';
 
 export type TypeColonne = 'texte' | 'nombre' | 'date' | 'horodatage' | 'booleen';
 export type Langue = 'fr' | 'ar';
@@ -447,7 +448,7 @@ export function exportable(jeu: JeuExport, suffixe?: (req: Request) => string | 
       const fichier =
         format === 'csv' ? versCsv(jeuEffectif, corps, langue) : versXlsx(jeuEffectif, corps, langue);
       const complement = suffixe?.(req)?.replace(/[^A-Za-z0-9_-]/g, '');
-      const nom = `${jeu.nom}${complement ? `-${complement}` : ''}-${new Date().toISOString().slice(0, 10)}.${format}`;
+      const nom = `${jeu.nom}${complement ? `-${complement}` : ''}-${jourTunis()}.${format}`;
       res.setHeader('Content-Type', MIME[format as FormatExport]);
       res.setHeader('Content-Disposition', `attachment; filename="${nom}"`);
       // Des données de commune, parfois personnelles : aucun cache

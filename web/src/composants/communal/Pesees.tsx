@@ -31,6 +31,7 @@ import {
 import { useFormats } from '../../lib/formats';
 import { Chargement, Erreur } from '../Elements';
 import { TonnageEstime } from './TonnageEstime';
+import { aujourdhuiTunis } from '../kpi/temps';
 
 const TYPES_DECHET = ['menager', 'vert', 'ddc', 'encombrant', 'metal', 'tri', 'autre'] as const;
 type TypeDechet = (typeof TYPES_DECHET)[number];
@@ -49,7 +50,8 @@ const nombre = (n: unknown, d = 0) =>
     ? '—'
     : Number(n).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-const aujourdhui = () => new Date().toISOString().slice(0, 10);
+// Le jour de Tunis : pris en UTC, l'écran ouvert entre minuit et 1 h montrait la veille (JC-018).
+const aujourdhui = aujourdhuiTunis;
 
 export function Pesees({ communeId }: { communeId: string }) {
   const { t, i18n } = useTranslation();

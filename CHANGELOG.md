@@ -5,6 +5,59 @@ un lot de fonctionnalités groupées par dépendance réelle, pas par rubrique d
 cahier des charges. Chaque entrée renvoie aux identifiants du cahier des
 charges (`B5.5.2`, `C3.1`, …) tels que suivis dans la feuille de route.
 
+## [0.15.110] — 2026-12-09 — Le jour de Tunis partout : la base, l'API et les écrans (JC-018)
+
+Trouvé pendant JC-017 : la feuille de présence s'ouvrait sur le jour UTC. L'inventaire qui a suivi a montré la cause
+commune : **la session PostgreSQL et l'horloge du serveur sont en UTC**, et entre minuit et 1 h, heure de Tunis, leur
+« aujourd'hui » était la veille. Une pesée datée du jour était refusée « dans l'avenir » ; une ligne saisie sans date
+(contrôle, passage, incident, pointage, pesée, affectation, circuit) se rangeait la veille ; « dans cet état depuis »
+d'un engin se datait de la veille ; publications et horaires des habitants, échéances d'entretien et avis « À
+vérifier » se calculaient sur la veille ; le 1er janvier, un numéro de réclamation ou de demande d'enlèvement prenait
+l'année précédente ; plusieurs écrans s'ouvraient sur hier.
+
+### Corrigé
+- **Dans la base (migration 122)** : les 14 fonctions en vigueur qui lisaient `CURRENT_DATE` (ou `to_char(now(),
+  'YYYY')`) sont reprises **telles qu'en vigueur, seul le jour change** — `app.jour_tunis()` : contrôle des pesées
+  futures, équipes et pesées attendues du jour, tonnages, confrontation et performance par défaut, horaires et
+  publications des habitants, échéances d'entretien, âge des engins, avis des pesées et de la communication, clôture
+  des affectations d'un agent retiré, numéro des demandes d'enlèvement ; et les 8 valeurs par défaut de date. Aucune
+  donnée n'est réécrite.
+- **Dans l'API** : les 17 `CURRENT_DATE` du SQL des routes et d'un outil deviennent `app.jour_tunis()`, dont sept
+  écritures ; `jourTunis()` (`src/dates.ts`) date le libellé d'un point proposé, l'année d'un numéro de réclamation et
+  le nom d'un fichier exporté.
+- **Dans les écrans** : `aujourdhuiTunis()` (`composants/kpi/temps.ts`, qui existait) pour le formulaire de circuit
+  (date proposée et date la plus tardive permise), la liste et le panneau des circuits, l'écran des pesées et la feuille
+  de présence.
+
+### Ajouté
+- `scripts/verifier-dates.mjs` refuse aussi, dans tout `src/`, `CURRENT_DATE` et `now()::date` dans le SQL et un jour ou
+  une année tirés tels quels de l'horloge ; dans les migrations à partir de la 122, le jour de la session.
+  `web/scripts/verifier-jour.mjs`, dans `npm run lint` du web, refuse un « aujourd'hui » pris en UTC dans les écrans.
+- La campagne `jour-de-tunis` : une campagne ne choisit pas son heure, elle choisit le fuseau de sa session — UTC−12
+  avant midi, UTC+14 après, pour que son jour diffère de celui de Tunis — et vérifie que la base répond quand même par le
+  jour de Tunis : une pesée datée de demain refusée, d'aujourd'hui acceptée, les huit valeurs par défaut, les fonctions
+  en vigueur, l'année d'un numéro de demande.
+
+### Vérifié
+- `jour-de-tunis` : 14 contrôles. Contre la base d'avant la migration 122 et le code de la v0.15.109 : 7 échecs
+  (le 9 décembre à 10 h 43, session en UTC−12) ; 7 aussi le 8 décembre à 14 h (session en UTC+14), avant le jalon F.
+- Gardes, sur le code de la v0.15.109 : 19 manquements dans l'API (16 lignes de SQL, 3 calculs sur l'horloge), 5 dans
+  les écrans — les mêmes qu'avant le jalon F, qui n'en ajoute aucun ; aucun après.
+- Remise sur la v0.15.109 (après le jalon F) : la migration devient la 122. Les 14 fonctions et les 8 valeurs par
+  défaut qu'elle reprend sont identiques à la 108 et à la 121 (définitions relues dans la base ; régénérée sur la 121,
+  la migration ne diffère que par la place d'un point-virgule) : aucune n'a été redéfinie depuis.
+- Migration 122 rejouée une seconde fois, sans erreur. Critère sur une base neuve (000 → 122 ; ordre de chargement de
+  référence), pour toute la pile (v0.15.108 à v0.15.110) : `npm test` code 0 — contrat 520/520, 103 campagnes,
+  5 451 contrôles réussis, aucun échec ; 103 campagnes présentes, 103 enchaînées ; `audit-blocs.py` : 9 blocs sous
+  condition, tous leurs contrôles ont tourné. Lint du backend et du web (gardes compris) sans erreur ; les types du
+  front, régénérés, sont identiques.
+
+### À savoir
+- Une ligne déjà datée de la veille par ce défaut ne se distingue pas d'une saisie vraiment faite la veille : rien n'est
+  corrigé dans les données.
+- Les `getFullYear()` et les `ilYA()` des écrans suivent l'heure du navigateur, celle de Tunis sur un poste en Tunisie :
+  laissés tels quels.
+
 ## [0.15.109] — 2026-12-09 — Les dates que PostgreSQL refuse : un 400 qui dit quoi écrire, jamais un 500 (JC-017, suite)
 
 La suite de JC-017 (v0.15.108 : `GET /cout-collecte`). L'inventaire du 8 décembre 2026, sondé sur un banc puis relu dans

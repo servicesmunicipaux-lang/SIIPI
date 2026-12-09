@@ -106,6 +106,15 @@ export function horodatageIso(depuis: number) {
     });
 }
 
+/**
+ * Le jour de Tunis (UTC+1, sans heure d'été), AAAA-MM-JJ. L'horloge du serveur est en UTC :
+ * `new Date().toISOString()` y donne la veille entre minuit et 1 h (règle 1.3, JC-018). En SQL,
+ * c'est `app.jour_tunis()`, jamais `CURRENT_DATE` : la session PostgreSQL est en UTC elle aussi.
+ */
+export function jourTunis(): string {
+  return new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
+}
+
 /** Une heure HH:MM ou HH:MM:SS, de 00:00 à 23:59:59. */
 export const heureIso = z.string().regex(MOTIF_HEURE, 'Heure attendue au format HH:MM (de 00:00 à 23:59).');
 

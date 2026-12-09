@@ -63,9 +63,9 @@ peseesRouter.get(
     // Un mois par défaut : ouvrir le registre sur trois ans de lignes ne sert
     // personne, et la question du matin porte sur la semaine écoulée.
     valeurs.push(q.depuis ?? null);
-    conditions.push(`p.date_pesee >= COALESCE($${valeurs.length}::date, CURRENT_DATE - 30)`);
+    conditions.push(`p.date_pesee >= COALESCE($${valeurs.length}::date, app.jour_tunis() - 30)`);
     valeurs.push(q.jusqua ?? null);
-    conditions.push(`p.date_pesee <= COALESCE($${valeurs.length}::date, CURRENT_DATE)`);
+    conditions.push(`p.date_pesee <= COALESCE($${valeurs.length}::date, app.jour_tunis())`);
     if (q.circuitId) { valeurs.push(q.circuitId); conditions.push(`p.circuit_id = $${valeurs.length}`); }
     if (q.typeDechet) { valeurs.push(q.typeDechet); conditions.push(`p.type_dechet = $${valeurs.length}`); }
 
@@ -127,7 +127,7 @@ peseesRouter.get(
     res.json(
       await query(
         `SELECT * FROM app.tonnages_commune($1,
-            COALESCE($2::date, CURRENT_DATE - 30), COALESCE($3::date, CURRENT_DATE))`,
+            COALESCE($2::date, app.jour_tunis() - 30), COALESCE($3::date, app.jour_tunis()))`,
         [communeId, depuis, jusqua]
       )
     );
