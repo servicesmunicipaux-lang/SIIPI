@@ -47,7 +47,9 @@ const dinars = (n: unknown) =>
     ? '—'
     : `${Number(n).toLocaleString('fr-FR', { maximumFractionDigits: 0 })} TND`;
 
-const aujourdhui = () => new Date().toISOString().slice(0, 10);
+// Le jour de Tunis (UTC+1, sans heure d'été) : calculé en UTC, la feuille de présence ouverte entre
+// minuit et 1 h était celle de la veille (règle 1.3 de CLAUDE.md).
+const aujourdhui = () => new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
 
 export function Personnel({ communeId }: { communeId: string }) {
   const { t } = useTranslation();

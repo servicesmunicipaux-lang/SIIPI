@@ -7,6 +7,7 @@ import { communeDemandee } from '../perimetre.js';
 import { JEU_PERSONNEL } from '../services/jeuxExport.js';
 import { decoder, lireCsv, lireTableau, messageLecture, normaliser } from '../services/import.js';
 import { clesAgent, refusFichierPersonnel } from '../services/importPersonnel.js';
+import { facultatif, jourIso, DEPUIS_1900, DEPUIS_2000 } from '../dates.js';
 
 export const personnelRouter = Router();
 
@@ -103,13 +104,17 @@ personnelRouter.get(
   })
 );
 
+// Le jour se lisait tel quel et se castait en date dans PostgreSQL : « abc » ou un 30 février y
+// répondaient 500 (JC-017). Laissé vide, il vaut « absent », comme avant.
+export const qJourPersonnelSchema = z.object({ jour: facultatif(jourIso(DEPUIS_2000)) });
+
 personnelRouter.get(
   '/equipes',
   requireAuth,
   asyncHandler(async (req, res) => {
     const communeId = communeDemandee(req);
     if (!communeId) throw new ApiError(400, 'Commune requise.');
-    const jour = typeof req.query.jour === 'string' && req.query.jour !== '' ? req.query.jour : null;
+    const jour = qJourPersonnelSchema.parse(req.query).jour ?? null;
     res.json(
       jour
         ? await query('SELECT * FROM app.equipes_du_jour($1, $2::date)', [communeId, jour])
@@ -138,8 +143,11 @@ personnelRouter.get(
   asyncHandler(async (req, res) => {
     const communeId = communeDemandee(req);
     if (!communeId) throw new ApiError(400, 'Commune requise.');
-    const jour = typeof req.query.jour === 'string' && req.query.jour !== ''
-      ? req.query.jour : new Date().toISOString().slice(0, 10);
+    // Sans jour demandé, c'est celui de Tunis, donné par la base : calculé ici en UTC, la feuille
+    // ouverte entre minuit et 1 h était celle de la veille (règle 1.3).
+    const jour = qJourPersonnelSchema.parse(req.query).jour
+      ?? (await queryOne<{ jour: string }>('SELECT app.jour_tunis()::text AS jour'))?.jour
+      ?? null;
 
     // On rend TOUT l'effectif, pointé ou non. Un écran qui n'affiche que les
     // lignes déjà saisies ne montre jamais ceux qu'on a oubliés — or c'est
@@ -178,7 +186,7 @@ personnelRouter.get(
 
 const presenceSchema = z.object({
   personnelId: z.string().uuid(),
-  jour: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  jour: jourIso(DEPUIS_2000).optional(),
   present: z.boolean(),
   motifAbsence: z.enum(MOTIFS_ABSENCE).nullable().optional(),
   circuitId: z.string().uuid().nullable().optional(),
@@ -427,8 +435,9 @@ const agentSchema = z.object({
   statut: z.enum(STATUTS).optional(),
   service: z.enum(SERVICES).optional(),
   affectation: z.enum(AFFECTATIONS).nullable().optional(),
-  dateRecrutement: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
-  dateDepart: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  // Un agent peut avoir été recruté bien avant la plateforme : 1900, pas 2000.
+  dateRecrutement: jourIso(DEPUIS_1900).nullable().optional(),
+  dateDepart: jourIso(DEPUIS_1900).nullable().optional(),
   permis: z.array(z.string().max(8)).max(10).nullable().optional(),
   observation: z.string().max(500).nullable().optional(),
   actif: z.boolean().optional(),
@@ -567,7 +576,7 @@ personnelRouter.delete(
 const affectationSchema = z.object({
   circuitId: z.string().uuid(),
   role: z.enum(['chauffeur', 'agent', 'chef_equipe']).optional(),
-  dateDebut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  dateDebut: jourIso(DEPUIS_2000).optional(),
 });
 
 personnelRouter.post(
@@ -594,7 +603,7 @@ personnelRouter.patch(
   requireRole('admin_commune', 'super_admin_fnct'),
   asyncHandler(async (req, res) => {
     const d = z.object({
-      dateFin: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      dateFin: jourIso(DEPUIS_2000).nullable().optional(),
       role: z.enum(['chauffeur', 'agent', 'chef_equipe']).optional(),
     }).parse(req.body);
 

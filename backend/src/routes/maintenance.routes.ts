@@ -18,6 +18,7 @@ import { communeDemandee } from '../perimetre.js';
 import { exportable } from '../services/export.js';
 import { JEU_ECHEANCES, JEU_INTERVENTIONS } from '../services/jeuxExport.js';
 import { parametresDeCommune } from './communes.routes.js';
+import { jourIso, DEPUIS_2000 } from '../dates.js';
 
 export const maintenanceRouter = Router();
 
@@ -29,7 +30,7 @@ const NATURES = ['preventive', 'corrective'] as const;
 const STATUTS = ['en_retard', 'a_prevoir', 'a_verifier', 'a_jour'] as const;
 
 const ROLES = ['admin_commune', 'super_admin_fnct'] as const;
-const dateIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.');
+const dateIso = jourIso(DEPUIS_2000);
 
 /** Aujourd'hui à Tunis (UTC+1, sans heure d'été). */
 const aujourdhui = () => new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
@@ -95,6 +96,13 @@ const champsIntervention = {
 const interventionSchema = z.object(champsIntervention);
 const majInterventionSchema = z.object(champsIntervention).omit({ vehiculeId: true }).partial();
 
+export const qInterventionsSchema = z.object({
+  vehiculeId: z.string().optional(),
+  type: z.enum(TYPES).optional(),
+  depuis: dateIso.optional(),
+  jusqua: dateIso.optional(),
+});
+
 maintenanceRouter.get(
   '/interventions',
   requireAuth,
@@ -103,14 +111,7 @@ maintenanceRouter.get(
   asyncHandler(async (req, res) => {
     const communeId = communeDemandee(req);
     if (!communeId) throw new ApiError(400, 'Commune requise.');
-    const q = z
-      .object({
-        vehiculeId: z.string().optional(),
-        type: z.enum(TYPES).optional(),
-        depuis: dateIso.optional(),
-        jusqua: dateIso.optional(),
-      })
-      .parse(req.query);
+    const q = qInterventionsSchema.parse(req.query);
     res.json(
       await query(
         `${INTERVENTION_SELECT}

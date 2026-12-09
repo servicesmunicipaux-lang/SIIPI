@@ -12,6 +12,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { exportable } from '../services/export.js';
 import { JEU_ACTIVITE, JEU_COMMUNES, JEU_GOUVERNORATS } from '../services/jeuxExport.js';
+import { jourIso, DEPUIS_2000 } from '../dates.js';
 
 export const observatoireRouter = Router();
 
@@ -54,8 +55,8 @@ observatoireRouter.get(
 // migration 072) : ni la FNCT, ni les citoyens. La commune de démonstration
 // n'y est pas.
 export const qActiviteSchema = z.object({
-  debut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.'),
-  fin: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.'),
+  debut: jourIso(DEPUIS_2000),
+  fin: jourIso(DEPUIS_2000),
   niveau: z.enum(['national', 'gouvernorat', 'district']).default('national'),
 });
 

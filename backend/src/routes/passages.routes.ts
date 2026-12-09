@@ -12,6 +12,7 @@ import { query, queryOne } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeDemandee } from '../perimetre.js';
+import { facultatif, heureIso, jourIso, DEPUIS_2000 } from '../dates.js';
 
 export const passagesRouter = Router();
 
@@ -21,10 +22,11 @@ export const passagesRouter = Router();
 
 const passageSchema = z.object({
   circuitId: z.string().uuid(),
-  datePassage: z.string().optional(),
+  // Sans format, n'importe quel texte allait jusqu'à PostgreSQL, qui le refusait : 500 (JC-017).
+  datePassage: jourIso(DEPUIS_2000).optional(),
   statut: z.enum(['effectue', 'partiel', 'impossible']),
-  heureDebut: z.string().optional(),
-  heureFin: z.string().optional(),
+  heureDebut: heureIso.optional(),
+  heureFin: heureIso.optional(),
   // Conditions de la déclaration : ce sont elles qui en fixent la valeur
   // probante. Le client déclare ce qu'il sait ; le serveur ne l'invente pas.
   modeSaisie: z.enum(['terrain', 'bureau']).default('terrain'),
@@ -104,12 +106,20 @@ passagesRouter.post(
   })
 );
 
+// Ces bornes se lisaient telles quelles et se castaient en date dans PostgreSQL : « abc » ou un
+// 30 février y répondaient 500 (JC-017). Laissées vides, elles valent « absentes ».
+export const qPassagesSchema = z.object({ depuis: facultatif(jourIso(DEPUIS_2000)) });
+export const qConfrontationSchema = z.object({
+  depuis: facultatif(jourIso(DEPUIS_2000)),
+  jusqua: facultatif(jourIso(DEPUIS_2000)),
+});
+
 passagesRouter.get(
   '/',
   requireAuth,
   asyncHandler(async (req, res) => {
     const communeId = communeDemandee(req);
-    const depuis = typeof req.query.depuis === 'string' ? req.query.depuis : null;
+    const depuis = qPassagesSchema.parse(req.query).depuis ?? null;
 
     const lignes = await query(
       `SELECT d.id, d.circuit_id, c.nom AS circuit_nom, d.commune_id, d.date_passage, d.voyage,
@@ -135,7 +145,7 @@ passagesRouter.get(
 const incidentSchema = z.object({
   communeId: z.string(),
   circuitId: z.string().uuid().nullable().optional(),
-  dateIncident: z.string().optional(),
+  dateIncident: jourIso(DEPUIS_2000).optional(),
   type: z.enum([
     'acces_bloque',
     'point_sature',
@@ -259,8 +269,9 @@ passagesRouter.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const communeId = communeDemandee(req);
-    const depuis = typeof req.query.depuis === 'string' ? req.query.depuis : null;
-    const jusqua = typeof req.query.jusqua === 'string' ? req.query.jusqua : null;
+    const q = qConfrontationSchema.parse(req.query);
+    const depuis = q.depuis ?? null;
+    const jusqua = q.jusqua ?? null;
 
     const lignes = await query(
       `SELECT * FROM app.confrontation_passages(

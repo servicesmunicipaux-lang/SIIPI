@@ -24,6 +24,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeRequise } from '../perimetre.js';
 import { contientUnIdentifiant } from '../services/importPersonnel.js';
+import { jourIso, moisIso, DEPUIS_2000 } from '../dates.js';
 
 export const constatsAssimilesRouter = Router();
 
@@ -38,14 +39,7 @@ export const TYPES_CONSTAT = [
 export const STATUTS_CONSTAT = ['constate', 'leve', 'classe', 'annule'] as const;
 export const NATURES_SANCTION = ['arrete', 'proces_verbal', 'autre'] as const;
 
-const dateIso = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.')
-  .refine((j) => {
-    const d = new Date(`${j}T00:00:00Z`);
-    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === j;
-  }, 'Cette date n’existe pas : vérifiez le jour et le mois.')
-  .refine((j) => j >= '2000-01-01' && j <= '2100-12-31', 'Date hors de l’intervalle admis (2000 à 2100).');
+const dateIso = jourIso(DEPUIS_2000);
 const sansOctetNul = (t: string) => !t.includes('\u0000');
 const texte = (min: number, max: number, libelle: string) =>
   z
@@ -91,7 +85,8 @@ export const qConstats = z
     type: z.enum(TYPES_CONSTAT).optional(),
     statut: z.enum(STATUTS_CONSTAT).optional(),
     commerceId: z.string().uuid('Établissement : identifiant attendu.').optional(),
-    mois: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Mois attendu au format AAAA-MM.').optional(),
+    // L'an 0000 était lu sans erreur, et ne rendait rien (JC-017).
+    mois: moisIso(DEPUIS_2000).optional(),
   })
   .strict();
 

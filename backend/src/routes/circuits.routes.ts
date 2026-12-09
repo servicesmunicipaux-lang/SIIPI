@@ -13,6 +13,7 @@ import { query, queryOne } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeDemandee } from '../perimetre.js';
+import { facultatif, heureIso, jourIso, DEPUIS_1900, DEPUIS_2000 } from '../dates.js';
 
 export const circuitsRouter = Router();
 
@@ -67,9 +68,6 @@ circuitsRouter.get(
     res.json(lignes);
   })
 );
-
-// « HH:MM » ou « HH:MM:SS ».
-const HEURE = /^\d{2}:\d{2}(:\d{2})?$/;
 
 /**
  * Correspondance champ d'API → colonne, partagée par la création et la mise à
@@ -145,8 +143,8 @@ const circuitCreateSchema = z.object({
   // passages « non déclarés » qui n'ont jamais été dus (migration 026).
   // La commune la recule quand elle enregistre après coup une tournée qui
   // roule depuis des mois, et pose dateFin en fin de contrat.
-  dateDebut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  dateFin: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  dateDebut: jourIso(DEPUIS_2000).optional(),
+  dateFin: jourIso(DEPUIS_2000).nullable().optional(),
   // Mode de collecte : il décide de la nature des arrêts. En porte-à-porte,
   // les points sont des repères de tournée ; en conteneurs, ils désignent des
   // points fixes qui ont une identité et un état.
@@ -170,8 +168,9 @@ const circuitCreateSchema = z.object({
   secteurCode: z.string().max(20).nullable().optional(),
   secteurNom: z.string().max(120).nullable().optional(),
   poste: z.enum(['jour', 'nuit', 'mixte']).nullable().optional(),
-  heureDepart: z.string().regex(HEURE).nullable().optional(),
-  heureFin: z.string().regex(HEURE).nullable().optional(),
+  // « HH:MM » ou « HH:MM:SS » ; « 25:99 » passait le motif et PostgreSQL le refusait (500, JC-017).
+  heureDepart: heureIso.nullable().optional(),
+  heureFin: heureIso.nullable().optional(),
   lieuDechargement: z.string().max(160).nullable().optional(),
   vehiculeCode: z.string().max(40).nullable().optional(),
   vehiculeImmat: z.string().max(40).nullable().optional(),
@@ -179,7 +178,7 @@ const circuitCreateSchema = z.object({
   enginAppuiImmat: z.string().max(40).nullable().optional(),
 
   // --- Campagne d'observation : des MESURES, datées -----------------------
-  etudeDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  etudeDate: jourIso(DEPUIS_1900).nullable().optional(),
   etudeTempsParcMin: z.number().int().min(0).max(1440).nullable().optional(),
   etudeTempsDechargementMin: z.number().int().min(0).max(1440).nullable().optional(),
   etudeTempsRetourMin: z.number().int().min(0).max(1440).nullable().optional(),
@@ -283,7 +282,7 @@ circuitsRouter.delete(
 
 const controleSchema = z.object({
   circuitId: z.string().uuid(),
-  dateControle: z.string().optional(),
+  dateControle: jourIso(DEPUIS_2000).optional(),
   etat: z.enum(['fait', 'partiel', 'non_fait']),
   remarque: z.string().optional(),
   photoUrl: z.string().optional(),
@@ -336,12 +335,20 @@ circuitsRouter.post(
   })
 );
 
+// Ces bornes étaient lues telles quelles et castées en date par PostgreSQL : « abc » ou un 30 février
+// répondaient 500 (JC-017). Laissées vides, elles valent « absentes ».
+export const qControlesSchema = z.object({ depuis: facultatif(jourIso(DEPUIS_2000)) });
+export const qPerformanceSchema = z.object({
+  depuis: facultatif(jourIso(DEPUIS_2000)),
+  jusqua: facultatif(jourIso(DEPUIS_2000)),
+});
+
 circuitsRouter.get(
   '/controles',
   requireAuth,
   asyncHandler(async (req, res) => {
     const communeId = communeDemandee(req) ?? undefined;
-    const depuis = typeof req.query.depuis === 'string' ? req.query.depuis : null;
+    const depuis = qControlesSchema.parse(req.query).depuis ?? null;
 
     const lignes = await query(
       `SELECT ct.id, ct.circuit_id, c.nom AS circuit_nom, ct.commune_id,
@@ -369,8 +376,9 @@ circuitsRouter.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     const communeId = communeDemandee(req);
-    const depuis = typeof req.query.depuis === 'string' ? req.query.depuis : null;
-    const jusqua = typeof req.query.jusqua === 'string' ? req.query.jusqua : null;
+    const q = qPerformanceSchema.parse(req.query);
+    const depuis = q.depuis ?? null;
+    const jusqua = q.jusqua ?? null;
 
     const lignes = await query(
       `SELECT * FROM app.performance_prestataires(

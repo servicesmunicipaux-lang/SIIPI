@@ -51,23 +51,17 @@ import {
   type CircuitFichier,
   type PointFichier,
 } from '../services/fichierCircuit.js';
+import { jourIso, DEPUIS_2000 } from '../dates.js';
 
 export const relevesTerrainRouter = Router();
 
 const ETATS = ['recue', 'validee', 'rejetee', 'integree'] as const;
-const JOUR = /^\d{4}-\d{2}-\d{2}$/;
 const uuid = z.string().uuid();
 
-// Une date bien formée mais impossible (2026-02-30) passait la forme, puis la
-// base la refusait au transtypage : 500. Elle est refusée ici, en 400.
-const estJourReel = (j: string) => {
-  const d = new Date(`${j}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === j;
-};
-const jour = z
-  .string()
-  .regex(JOUR, 'Date attendue au format AAAA-MM-JJ.')
-  .refine(estJourReel, 'Cette date n’existe pas : indiquez un jour réel, au format AAAA-MM-JJ.');
+// Une date bien formée mais impossible (2026-02-30) passait la forme, puis la base la refusait au
+// transtypage : 500. Le calendrier était contrôlé ici, pas l'an 0000, que PostgreSQL refuse aussi
+// (JC-017) : les filtres du/au prennent la règle commune, à partir de 2000.
+const jour = jourIso(DEPUIS_2000);
 
 /** Le compte qui fait le geste ; sans lui, rien ne s'écrit (jamais un `!` : CLAUDE.md § 5). */
 function compteDe(req: { user?: { sub?: string } }): string {

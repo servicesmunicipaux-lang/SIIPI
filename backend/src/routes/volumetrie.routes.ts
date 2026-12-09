@@ -16,10 +16,11 @@ import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { exportable } from '../services/export.js';
 import { JEU_TONNAGE_ESTIME } from '../services/jeuxExport.js';
 import { communeDemandee } from '../perimetre.js';
+import { jourIso, moisIso, DEPUIS_2000 } from '../dates.js';
 
 export const volumetrieRouter = Router();
 
-const dateIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.');
+const dateIso = jourIso(DEPUIS_2000);
 // Le jour à Tunis (UTC+1, sans heure d'été).
 const aujourdhui = () => new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
 
@@ -126,7 +127,7 @@ volumetrieRouter.post(
   })
 );
 
-const moisSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Mois attendu au format AAAA-MM.');
+export const moisTonnageSchema = moisIso(DEPUIS_2000);
 
 volumetrieRouter.get(
   '/tonnage',
@@ -136,7 +137,7 @@ volumetrieRouter.get(
   asyncHandler(async (req, res) => {
     const communeId = communeDemandee(req);
     if (!communeId) throw new ApiError(400, 'Commune requise.');
-    const mois = moisSchema.parse(req.query.mois ?? aujourdhui().slice(0, 7));
+    const mois = moisTonnageSchema.parse(req.query.mois ?? aujourdhui().slice(0, 7));
     // Hors du périmètre, la commune est introuvable, pas « refusée ».
     const lisible = await queryOne<{ ok: boolean }>('SELECT app.can_read_commune($1) AS ok', [communeId]);
     if (!lisible?.ok) throw new ApiError(404, 'Commune introuvable.');

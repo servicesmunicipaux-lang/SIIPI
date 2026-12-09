@@ -27,6 +27,7 @@ import { exportable, type JeuExport } from '../services/export.js';
 import { comparer, indicateurs, INDICATEURS_COMPARES } from './comparaison.js';
 import { fiabilite, type EntreeBilan, type RoleEntree } from './fiabilite.js';
 import { calculerWapla, DEFAUTS_WAPLA, entreesSchema, ErreurMoteur, VERSION_MOTEUR, type ResultatWapla } from './moteur.js';
+import { jourIso, DEPUIS_1900 } from '../dates.js';
 
 export const waplaRouter = Router();
 
@@ -95,7 +96,8 @@ export const facteurReferenceSchema = z
     gouvernorat: z.string().trim().min(1).max(100),
     valeur: z.number(),
     source: z.string().trim().min(1, 'La source est obligatoire : un chiffre sans source ne se discute pas.').max(300),
-    dateEffet: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.'),
+    // Une référence (une normale climatique) peut dater d'avant la plateforme : 1900, pas 2000.
+    dateEffet: jourIso(DEPUIS_1900),
   })
   .strict()
   .superRefine((f, ctx) => {

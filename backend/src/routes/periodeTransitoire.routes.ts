@@ -25,6 +25,7 @@ import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { exportable } from '../services/export.js';
 import { JEU_CONVERSION_INFORMEL } from '../services/jeuxExport.js';
 import { communeDemandee, communeRequise } from '../perimetre.js';
+import { jourIso, DEPUIS_2000 } from '../dates.js';
 
 export const periodeTransitoireRouter = Router();
 
@@ -32,14 +33,7 @@ const LECTEURS = ['admin_commune', 'super_admin_fnct'] as const;
 // Une date bien formée doit aussi exister : « 2026-02-30 » passerait le motif et
 // ferait échouer PostgreSQL (500) au lieu d'un refus qui dit quoi corriger. L'an
 // 0000, que JavaScript accepte et PostgreSQL refuse, est hors des bornes du métier.
-const dateIso = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.')
-  .refine((d) => {
-    const t = new Date(`${d}T00:00:00Z`);
-    return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
-  }, 'Cette date n’existe pas au calendrier : vérifiez le jour et le mois (AAAA-MM-JJ).')
-  .refine((d) => d >= '2000-01-01' && d <= '2100-12-31', 'Date attendue entre le 01/01/2000 et le 31/12/2100.');
+const dateIso = jourIso(DEPUIS_2000);
 // Le jour à Tunis (UTC+1, sans heure d'été).
 const aujourdhui = () => new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
 const pasDansLAvenir = { message: "Cette date porte sur ce qui a eu lieu : elle ne peut pas être dans l'avenir." };

@@ -17,6 +17,7 @@ import { query, queryOne, withTransaction } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeDemandee } from '../perimetre.js';
+import { jourIso, DEPUIS_1900, DEPUIS_2000 } from '../dates.js';
 
 export const attributsPointsRouter = Router();
 
@@ -29,12 +30,10 @@ export const STATUTS_ACTION = ['planifiee', 'terminee', 'annulee'] as const;
 const MAX_CHAMPS = 40;
 const MAX_POINTS_LOT = 5000;
 
-const dateIso = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.')
-  .refine((d) => !Number.isNaN(new Date(`${d}T00:00:00Z`).getTime()) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d), {
-    message: 'Date inexistante.',
-  });
+const dateIso = jourIso(DEPUIS_2000);
+// Un attribut « date » d'un point peut dire un passé plus ancien que la plateforme (la pose d'un
+// conteneur, la construction d'un abri) : sa borne est celle de la mise en circulation d'un engin.
+const dateAttribut = jourIso(DEPUIS_1900);
 
 /** Aujourd'hui à Tunis (UTC+1, sans heure d'été). */
 const aujourdhui = () => new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
@@ -108,7 +107,8 @@ function normaliser(champ: Champ, brut: unknown): Valeur {
     }
     case 'date': {
       const texte = String(brut).trim();
-      if (!dateIso.safeParse(texte).success) throw new ApiError(400, `${nom} attend une date AAAA-MM-JJ.`);
+      const lu = dateAttribut.safeParse(texte);
+      if (!lu.success) throw new ApiError(400, `${nom} : ${lu.error.issues[0].message}`);
       return texte;
     }
   }

@@ -22,11 +22,12 @@ import { query, queryOne, withTransaction } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeDemandee } from '../perimetre.js';
+import { jourIso, DEPUIS_1900, DEPUIS_2000 } from '../dates.js';
 
 export const cartesPrecollecteurRouter = Router();
 
 const LECTEURS = ['admin_commune', 'super_admin_fnct'] as const;
-const dateIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.');
+const dateIso = jourIso(DEPUIS_2000);
 const estUuid = (s: string) => z.string().uuid().safeParse(s).success;
 
 const CADRE_INACTIF =
@@ -177,7 +178,8 @@ cartesPrecollecteurRouter.delete(
 export const pieceCarteSchema = z
   .object({
     pieceCode: z.string().trim().min(1).max(61),
-    datePiece: dateIso,
+    // Une pièce (un extrait, une attestation) peut dater d'avant la plateforme.
+    datePiece: jourIso(DEPUIS_1900),
     reference: z.string().trim().max(200).nullable().optional(),
   })
   .strict();

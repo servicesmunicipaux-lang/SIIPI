@@ -19,17 +19,15 @@ import { withLectureCoherente } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeRequise } from '../perimetre.js';
+import { periodeIso, DEPUIS_2000 } from '../dates.js';
 
 export const tableauAssimilesRouter = Router();
 
-export const periodeTableauSchema = z
-  .string()
-  .regex(/^\d{4}(-(0[1-9]|1[0-2]))?$/, 'Période attendue : AAAA-MM (un mois) ou AAAA (une année).')
-  // L'an 0000, que le motif accepte, PostgreSQL le refuse au cast de la date (22008 : il
-  // n'y a pas d'année zéro) : la réponse était une erreur du serveur (500). Les bornes du
-  // métier, comme les dates de /periode-transitoire et les années que l'écran propose. Une
-  // borne haute est inutile : une période qui commence après aujourd'hui est déjà refusée.
-  .refine((p) => p.slice(0, 4) >= '2000', 'Période attendue à partir de 2000 : AAAA-MM (un mois) ou AAAA (une année).');
+// L'an 0000, que le motif accepte, PostgreSQL le refuse au cast de la date (22008 : il n'y a pas
+// d'année zéro) : la réponse était une erreur du serveur (500). La borne du métier, comme les dates
+// de /periode-transitoire et les années que l'écran propose ; une période qui commence après
+// aujourd'hui est refusée plus loin.
+export const periodeTableauSchema = periodeIso(DEPUIS_2000);
 
 /** Les bornes d'une période « AAAA-MM » ou « AAAA », en texte (aucune conversion de date côté Node). */
 function bornes(periode: string): { debut: string; fin: string } {

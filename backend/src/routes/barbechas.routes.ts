@@ -25,6 +25,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeDemandee } from '../perimetre.js';
 import { empreinteCin, normaliserCin } from '../services/identites.js';
+import { moisIso, DEPUIS_2000 } from '../dates.js';
 
 export const barbechasRouter = Router();
 
@@ -44,7 +45,7 @@ barbechasRouter.get(
 
 // Déclarée AVANT /:id : sinon « revenus » serait pris pour un identifiant.
 const revenusSchema = z.object({
-  mois: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Mois attendu au format AAAA-MM.'),
+  mois: moisIso(DEPUIS_2000),
 });
 
 barbechasRouter.get(

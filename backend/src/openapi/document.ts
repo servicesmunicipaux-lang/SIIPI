@@ -26,7 +26,9 @@ import { z } from 'zod';
 import { loginSchema } from '../routes/auth.routes.js';
 import { communeUpdateSchema } from '../routes/communes.routes.js';
 import { truckPositionSchema, importParcSchema } from '../routes/trucks.routes.js';
-import { importPersonnelSchema } from '../routes/personnel.routes.js';
+import { importPersonnelSchema, qJourPersonnelSchema } from '../routes/personnel.routes.js';
+import { qPeseesSchema, qJourPeseesSchema, qTonnagesSchema, qAnneePeseesSchema } from '../routes/pesees.routes.js';
+import { heureIso, jourIso, DEPUIS_1900, DEPUIS_2000 } from '../dates.js';
 import {
   ticketCreateSchema,
   ticketRefuseSchema,
@@ -43,11 +45,15 @@ import {
   circuitCreateSchema,
   circuitUpdateSchema,
   controleSchema,
+  qControlesSchema,
+  qPerformanceSchema,
 } from '../routes/circuits.routes.js';
 import {
   passageSchema,
   incidentSchema,
   reponseIncidentSchema,
+  qPassagesSchema,
+  qConfrontationSchema,
 } from '../routes/passages.routes.js';
 import {
   adresseSchema,
@@ -55,11 +61,20 @@ import {
   majAnnonceSchema,
   photoSchema,
   souscriptionSchema,
+  qCarteSchema,
 } from '../routes/citoyen.routes.js';
 import { frontiereSchema, recepisseInpdpSchema, populationCommuneSchema } from '../routes/communes.routes.js';
 import { demandeDemoSchema } from '../routes/demo.routes.js';
 import { emissionSchema, annulationSchema } from '../routes/documents.routes.js';
-import { carnetSchema, retourSchema, bonCarburantSchema, quotaSchema, uniteCompteurSchema } from '../routes/exploitation.routes.js';
+import {
+  carnetSchema,
+  retourSchema,
+  bonCarburantSchema,
+  quotaSchema,
+  uniteCompteurSchema,
+  qCarnetsSchema,
+  qConsommationSchema,
+} from '../routes/exploitation.routes.js';
 import {
   configurationSchema as configurationGpsSchema,
   essaiSchema as essaiGpsSchema,
@@ -80,7 +95,7 @@ import {
   NATURES_PIECE,
 } from '../routes/declassement.routes.js';
 import { valeurParametreSchema, retraitValeurSchema } from '../routes/parametresNationaux.routes.js';
-import { valeurDensiteSchema, retraitDensiteSchema } from '../routes/volumetrie.routes.js';
+import { valeurDensiteSchema, retraitDensiteSchema, moisTonnageSchema } from '../routes/volumetrie.routes.js';
 import { chargementEtudeSchema } from '../routes/coutComplet.routes.js';
 import { periodeSchema as periodeCoutCollecteSchema } from '../routes/coutCollecte.routes.js';
 import { inscriptionActeurSchema, faitsActeurSchema, demarcheSchema } from '../routes/acteursInformels.routes.js';
@@ -222,6 +237,7 @@ import {
   TYPES_INTERVENTION,
   NATURES_INTERVENTION,
   STATUTS_ECHEANCE,
+  qInterventionsSchema,
 } from '../routes/maintenance.routes.js';
 import {
   preferencesSchema,
@@ -246,7 +262,7 @@ import {
   qSerieSchema,
   qSeriesCommuneSchema,
 } from '../routes/kpi5Axes.routes.js';
-import { caracterisationSchema, pcgdSchema } from '../routes/references.routes.js';
+import { caracterisationSchema, pcgdSchema, qCaracterisationRetenueSchema } from '../routes/references.routes.js';
 import { qIndicateursCommunicationSchema } from '../routes/communication.routes.js';
 // La couche WaPla documente ses routes ici, comme les autres : le contrat est un.
 import {
@@ -982,7 +998,7 @@ const vehiculeSchemaDoc = z.object({
   type: z.string(),
   categorie: z.enum(['poids_lourd', 'engin_lourd', 'tracteur', 'remorque']).nullable().optional(),
   marque: z.string().nullable().optional(),
-  datePremiereCirculation: z.string().nullable().optional(),
+  datePremiereCirculation: jourIso(DEPUIS_1900).nullable().optional(),
   valeurAchatTnd: z.number().nullable().optional(),
   chargeUtileT: z.number().nullable().optional(),
   capacityM3: z.number().positive().nullable().optional().openapi({ description: 'Volume de la benne (m³). Pour un attelage, il se porte sur la remorque.' }),
@@ -995,7 +1011,7 @@ const vehiculeSchemaDoc = z.object({
   }),
   domaineEmploi: z.string().nullable().optional(),
   etat: z.enum(['en_service', 'en_panne', 'a_reformer', 'reforme']).optional(),
-  etatDepuis: z.string().nullable().optional(),
+  etatDepuis: jourIso(DEPUIS_1900).nullable().optional(),
   motifImmobilisation: z.string().nullable().optional(),
   atteleA: z.string().nullable().optional(),
 });
@@ -2228,7 +2244,7 @@ registry.registerPath({
   description:
     'La source la plus précise, puis la plus récente : étude ANGeD de la commune, PCGD, autre étude, moyenne nationale ANGeD — avec son niveau et son année. `null` : rien n’existe, la composition est non renseignée (jamais supposée).',
   security: SECURISE,
-  request: { query: pCommuneRef.extend({ date: z.string().optional().openapi({ example: '2026-10-12' }) }) },
+  request: { query: pCommuneRef.extend({ date: qCaracterisationRetenueSchema.shape.date.openapi({ example: '2026-10-12' }) }) },
   responses: { 200: json(z.union([CaracterisationRetenue, z.null()]), 'Composition retenue, ou null.'), ...REPONSES_COMMUNES },
 });
 registry.registerPath({
@@ -3075,7 +3091,7 @@ const SortieCarnet = registry.register(
   })
 );
 
-const paramMois = z.string().openapi({ param: { name: 'mois', in: 'query' }, example: '2026-07', description: 'Mois au format AAAA-MM.' });
+const paramMois = qConsommationSchema.shape.mois.openapi({ param: { name: 'mois', in: 'query' }, example: '2026-07', description: 'Mois au format AAAA-MM.' });
 
 registry.registerPath({
   method: 'get',
@@ -3083,7 +3099,7 @@ registry.registerPath({
   tags: ['Exploitation'],
   summary: 'Carnet de bord (sorties des engins)',
   security: SECURISE,
-  request: { query: z.object({ communeId: paramCommuneId.optional(), vehiculeId: z.string().optional(), mois: paramMois.optional() }) },
+  request: { query: z.object({ communeId: paramCommuneId.optional(), vehiculeId: qCarnetsSchema.shape.vehiculeId, mois: paramMois.optional() }) },
   responses: { 200: json(z.array(SortieCarnet), 'Sorties.'), ...REPONSES_COMMUNES },
 });
 
@@ -3806,7 +3822,7 @@ registry.registerPath({
   request: {
     query: z.object({
       communeId: paramCommuneId.optional(),
-      mois: z.string().regex(/^\d{4}-\d{2}$/).optional().openapi({ description: 'AAAA-MM ; le mois en cours par défaut.' }),
+      mois: moisTonnageSchema.optional().openapi({ description: 'AAAA-MM ; le mois en cours par défaut.' }),
       ...paramsExport,
     }),
   },
@@ -7017,8 +7033,8 @@ const agentSchemaDoc = z.object({
   statut: z.enum(STATUTS_AGENT).optional(),
   service: z.enum(SERVICES_AGENT).optional(),
   affectation: z.enum(AFFECTATIONS_AGENT).nullable().optional(),
-  dateRecrutement: z.string().nullable().optional(),
-  dateDepart: z.string().nullable().optional(),
+  dateRecrutement: jourIso(DEPUIS_1900).nullable().optional(),
+  dateDepart: jourIso(DEPUIS_1900).nullable().optional(),
   permis: z.array(z.string()).nullable().optional(),
   observation: z.string().nullable().optional(),
   actif: z.boolean().optional(),
@@ -7221,7 +7237,7 @@ registry.registerPath({
   request: {
     query: z.object({
       communeId: paramCommuneId.optional(),
-      jour: z.string().optional().openapi({ description: 'AAAA-MM-JJ. Aujourd’hui par défaut.' }),
+      jour: qJourPersonnelSchema.shape.jour.openapi({ description: 'AAAA-MM-JJ. Aujourd’hui par défaut.' }),
     }),
   },
   responses: { 200: json(z.array(EquipeDuJour), 'Équipes.'), ...REPONSES_COMMUNES },
@@ -7255,7 +7271,7 @@ registry.registerPath({
   request: {
     query: z.object({
       communeId: paramCommuneId.optional(),
-      jour: z.string().optional(),
+      jour: qJourPersonnelSchema.shape.jour.openapi({ description: 'AAAA-MM-JJ. Le jour de Tunis par défaut.' }),
     }),
   },
   responses: { 200: json(z.array(LignePresence), 'Feuille de présence.'), ...REPONSES_COMMUNES },
@@ -7377,7 +7393,7 @@ registry.registerPath({
           schema: z.object({
             circuitId: z.string().uuid(),
             role: z.enum(['chauffeur', 'agent', 'chef_equipe']).optional(),
-            dateDebut: z.string().optional(),
+            dateDebut: jourIso(DEPUIS_2000).optional(),
           }),
         },
       },
@@ -7403,7 +7419,7 @@ registry.registerPath({
       content: {
         'application/json': {
           schema: z.object({
-            dateFin: z.string().nullable().optional(),
+            dateFin: jourIso(DEPUIS_2000).nullable().optional(),
             role: z.enum(['chauffeur', 'agent', 'chef_equipe']).optional(),
           }),
         },
@@ -7495,8 +7511,8 @@ const publicationSchemaDoc = z.object({
   circuitIds: z.array(z.string().uuid()).nullable().optional(),
   perimetre: z.unknown().nullable().optional(),
   cibleTypes: z.array(z.enum(TYPES_FOYER_DOC)).nullable().optional(),
-  dateDebut: z.string().nullable().optional(),
-  dateFin: z.string().nullable().optional(),
+  dateDebut: jourIso(DEPUIS_2000).nullable().optional(),
+  dateFin: jourIso(DEPUIS_2000).nullable().optional(),
   projetPorteur: z.enum(['commune', 'association', 'autre']).nullable().optional(),
   projetPorteurNom: z.string().nullable().optional().openapi({ description: 'Obligatoire quand le porteur n’est pas la commune (400 sinon).' }),
   projetEtat: z.enum(['en_preparation', 'actif', 'termine']).nullable().optional(),
@@ -7994,7 +8010,7 @@ const PeseeCommunale = registry.register(
 );
 
 const peseeSchemaDoc = z.object({
-  datePesee: z.string().optional(),
+  datePesee: jourIso(DEPUIS_2000).optional(),
   circuitId: z.string().uuid().nullable().optional(),
   voyage: z.number().int().optional(),
   vehiculeId: z.string().nullable().optional(),
@@ -8065,8 +8081,8 @@ registry.registerPath({
   request: {
     query: z.object({
       communeId: paramCommuneId.optional(),
-      depuis: z.string().optional(),
-      jusqua: z.string().optional(),
+      depuis: qPeseesSchema.shape.depuis,
+      jusqua: qPeseesSchema.shape.jusqua,
       circuitId: z.string().uuid().optional(),
       typeDechet: z.enum(TYPES_DECHET_DOC).optional(),
     }),
@@ -8082,7 +8098,7 @@ registry.registerPath({
   description:
     "La route qui décide si le registre sera tenu ou non. Elle rend les voyages ATTENDUS d'après les jours de passage et le nombre de voyages de la fiche, avec la pesée en face quand elle existe. Les circuits confiés à un prestataire en sont exclus : ce n'est pas la commune qui pèse ses tonnages.",
   security: SECURISE,
-  request: { query: z.object({ communeId: paramCommuneId.optional(), jour: z.string().optional() }) },
+  request: { query: z.object({ communeId: paramCommuneId.optional(), jour: qJourPeseesSchema.shape.jour }) },
   responses: { 200: json(z.array(PeseeAttendue), 'Voyages attendus.'), ...REPONSES_COMMUNES },
 });
 
@@ -8093,7 +8109,7 @@ registry.registerPath({
   summary: 'Tonnage par circuit et par flux',
   security: SECURISE,
   request: {
-    query: z.object({ communeId: paramCommuneId.optional(), depuis: z.string().optional(), jusqua: z.string().optional() }),
+    query: z.object({ communeId: paramCommuneId.optional(), depuis: qTonnagesSchema.shape.depuis, jusqua: qTonnagesSchema.shape.jusqua }),
   },
   responses: { 200: json(z.array(TonnageCircuit), 'Tonnages.'), ...REPONSES_COMMUNES },
 });
@@ -8105,7 +8121,7 @@ registry.registerPath({
   summary: 'Tonnage mensuel et production spécifique',
   description: 'La saisonnalité demandée à l’axe 1 des indicateurs, et les kg par habitant et par jour — le seul chiffre qui permette de se comparer à une commune de taille différente.',
   security: SECURISE,
-  request: { query: z.object({ communeId: paramCommuneId.optional(), annee: z.string().optional() }) },
+  request: { query: z.object({ communeId: paramCommuneId.optional(), annee: qAnneePeseesSchema.shape.annee }) },
   responses: { 200: json(z.array(TonnageMensuel), 'Tonnage mensuel.'), ...REPONSES_COMMUNES },
 });
 
@@ -8119,7 +8135,7 @@ registry.registerPath({
     '(source_population le dit). Pour un mois de saison, le ratio retenu est celui de la population présente. L’écart au repère ' +
     'théorique de la commune s’affiche ; il ne se corrige pas. Une population ou un repère absents rendent null, jamais 0.',
   security: SECURISE,
-  request: { query: z.object({ communeId: paramCommuneId.optional(), annee: z.string().optional() }) },
+  request: { query: z.object({ communeId: paramCommuneId.optional(), annee: qAnneePeseesSchema.shape.annee }) },
   responses: {
     200: json(
       z.array(
@@ -8155,7 +8171,7 @@ registry.registerPath({
     'jour du calcul. Une pesée antérieure à toute valeur n’a pas de taux : son tonnage est compté à part et le montant porte sur le ' +
     'reste ; montant null s’il n’y a rien de taxable. « provisoire » : un taux provisoire a servi (barème officiel non saisi).',
   security: SECURISE,
-  request: { query: z.object({ communeId: paramCommuneId.optional(), annee: z.string().optional() }) },
+  request: { query: z.object({ communeId: paramCommuneId.optional(), annee: qAnneePeseesSchema.shape.annee }) },
   responses: {
     200: json(
       z.array(
@@ -8370,9 +8386,9 @@ const pointCreateSchema = z.object({
   lng: z.number(),
   voyage: z.number().int().optional(),
   ordre: z.number().int().optional(),
-  heureEstimee: z.string().optional(),
+  heureEstimee: heureIso.optional(),
   observation: z.string().optional(),
-  resorbeLe: z.string().nullable().optional().openapi({
+  resorbeLe: jourIso(DEPUIS_2000).nullable().optional().openapi({
     description: 'Pour un point noir : le jour où il a été résorbé (lot K). Il reste à l’inventaire ; null le rouvre. Refusé pour un autre type, ou dans l’avenir.',
   }),
 });
@@ -8758,7 +8774,7 @@ registry.registerPath({
   request: {
     query: z.object({
       communeId: paramCommuneId.optional(),
-      depuis: z.string().optional().openapi({ param: { name: 'depuis', in: 'query' }, example: '2026-09-01' }),
+      depuis: qControlesSchema.shape.depuis.openapi({ param: { name: 'depuis', in: 'query' }, example: '2026-09-01' }),
     }),
   },
   responses: { 200: json(z.array(ControleTerrain), 'Constats visibles.'), 401: REPONSES_COMMUNES[401] },
@@ -8775,8 +8791,8 @@ registry.registerPath({
   request: {
     query: z.object({
       communeId: paramCommuneId.optional(),
-      depuis: z.string().optional().openapi({ param: { name: 'depuis', in: 'query' } }),
-      jusqua: z.string().optional().openapi({ param: { name: 'jusqua', in: 'query' } }),
+      depuis: qPerformanceSchema.shape.depuis.openapi({ param: { name: 'depuis', in: 'query' } }),
+      jusqua: qPerformanceSchema.shape.jusqua.openapi({ param: { name: 'jusqua', in: 'query' } }),
     }),
   },
   responses: { 200: json(z.array(PerformancePrestataire), 'Performance sur la période.'), 401: REPONSES_COMMUNES[401] },
@@ -8872,7 +8888,7 @@ registry.registerPath({
   request: {
     query: z.object({
       communeId: paramCommuneId.optional(),
-      depuis: z.string().optional().openapi({ param: { name: 'depuis', in: 'query' } }),
+      depuis: qPassagesSchema.shape.depuis.openapi({ param: { name: 'depuis', in: 'query' } }),
     }),
   },
   responses: { 200: json(z.array(DeclarationPassage), 'Passages visibles.'), 401: REPONSES_COMMUNES[401] },
@@ -8930,8 +8946,8 @@ registry.registerPath({
   request: {
     query: z.object({
       communeId: paramCommuneId.optional(),
-      depuis: z.string().optional().openapi({ param: { name: 'depuis', in: 'query' } }),
-      jusqua: z.string().optional().openapi({ param: { name: 'jusqua', in: 'query' } }),
+      depuis: qConfrontationSchema.shape.depuis.openapi({ param: { name: 'depuis', in: 'query' } }),
+      jusqua: qConfrontationSchema.shape.jusqua.openapi({ param: { name: 'jusqua', in: 'query' } }),
     }),
   },
   responses: { 200: json(z.array(LigneConfrontation), 'Confrontation sur la période.'), 401: REPONSES_COMMUNES[401] },
@@ -9163,7 +9179,7 @@ registry.registerPath({
   request: {
     query: z.object({
       communeId: paramCommuneId.optional(),
-      depuis: z.string().optional().openapi({ param: { name: 'depuis', in: 'query' } }),
+      depuis: qCarteSchema.shape.depuis.openapi({ param: { name: 'depuis', in: 'query' } }),
     }),
   },
   responses: { 200: json(z.array(PointCartePublique), 'Signalements publiés.') },
@@ -10494,8 +10510,8 @@ registry.registerPath({
       communeId: z.string().optional(),
       vehiculeId: z.string().optional(),
       type: z.enum(TYPES_INTERVENTION).optional(),
-      depuis: z.string().optional(),
-      jusqua: z.string().optional(),
+      depuis: qInterventionsSchema.shape.depuis,
+      jusqua: qInterventionsSchema.shape.jusqua,
       ...paramsExport,
     }),
   },

@@ -34,6 +34,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeRequise } from '../perimetre.js';
 import { formeEntete, lireTableur, problemesCorrespondanceDe, proposerCorrespondanceDe } from '../services/tableur.js';
+import { jourIso, DEPUIS_2000 } from '../dates.js';
 import {
   CHAMPS_PESEES,
   CLES_CHAMPS_PESEES,
@@ -47,14 +48,7 @@ import {
 export const campagnesPeseeRouter = Router();
 export const densitesAssimilesRouter = Router();
 
-const dateIso = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.')
-  .refine((j) => {
-    const d = new Date(`${j}T00:00:00Z`);
-    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === j;
-  }, 'Cette date n’existe pas : vérifiez le jour et le mois.')
-  .refine((j) => j >= '2000-01-01' && j <= '2100-12-31', 'Date hors de l’intervalle admis (2000 à 2100).');
+const dateIso = jourIso(DEPUIS_2000);
 const sansOctetNul = (t: string) => !t.includes('\u0000');
 const OCTET_NUL = 'Un texte ne peut pas contenir de caractère nul (\\u0000).';
 const texte = (min: number, max: number, libelle: string) =>

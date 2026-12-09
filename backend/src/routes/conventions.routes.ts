@@ -40,6 +40,7 @@ import { query, queryOne, withTransaction } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler, ApiError } from '../middleware/errorHandler.js';
 import { communeRequise } from '../perimetre.js';
+import { estJourExistant, jourIso, DEPUIS_2000 } from '../dates.js';
 
 export const conventionsRouter = Router();
 
@@ -49,14 +50,7 @@ export const TYPES_CONVENTION = ['collecte', 'nettoyage', 'tri', 'autre'] as con
 export const MODES_TARIFICATION = ['forfait_annuel', 'forfait_mensuel', 'reel_levee', 'reel_poids'] as const;
 
 // L'an 0000 n'existe pas pour PostgreSQL (500) ; un 30 février non plus.
-const dateIso = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.')
-  .refine((j) => {
-    const d = new Date(`${j}T00:00:00Z`);
-    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === j;
-  }, 'Cette date n’existe pas : vérifiez le jour et le mois.')
-  .refine((j) => j >= '2000-01-01' && j <= '2100-12-31', 'Date hors de l’intervalle admis (2000 à 2100).');
+const dateIso = jourIso(DEPUIS_2000);
 const sansOctetNul = (t: string) => !t.includes('\u0000');
 const OCTET_NUL = 'Un texte ne peut pas contenir de caractère nul (\\u0000).';
 const texte = (min: number, max: number, libelle: string) =>
@@ -78,7 +72,7 @@ function finMaximale(debut: string): string {
   // zod exécute le .refine même quand la date est déjà refusée par son format :
   // une date illisible ne doit pas lever ici (RangeError, donc 500), mais laisser
   // le refus du format répondre 400.
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(debut)) return '9999-12-31';
+  if (!estJourExistant(debut)) return '9999-12-31';
   const [a, m, j] = debut.split('-').map(Number);
   const jours = new Date(Date.UTC(a + 1, m, 0)).getUTCDate();
   const d = new Date(Date.UTC(a + 1, m - 1, Math.min(j, jours)));
